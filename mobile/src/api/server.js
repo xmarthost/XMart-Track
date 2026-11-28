@@ -70,6 +70,24 @@ export async function login(server, email, password) {
   return user;
 }
 
+// New customer account (only when the server allows sign-up), then signs in.
+export async function register(server, name, email, password) {
+  setBase(server);
+  await api('api/users', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, email, password }),
+  });
+  return login(server, email, password);
+}
+
+// Server settings that can be read before signing in (sign-up allowed, title).
+export async function publicServer(server) {
+  const response = await fetch(`${server.trim().replace(/\/+$/, '')}/api/server`, { headers: { Accept: 'application/json' } });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return response.json();
+}
+
 export async function restoreSession() {
   const raw = await SecureStore.getItemAsync(SESSION_KEY);
   if (!raw) return null;

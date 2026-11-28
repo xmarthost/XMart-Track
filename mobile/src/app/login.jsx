@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Linking,
   ActivityIndicator,
@@ -12,7 +12,7 @@ import {
   View,
 } from 'react-native';
 import { router } from 'expo-router';
-import { login, getBase } from '../api/server';
+import { getBase, login, publicServer, register } from '../api/server';
 import { useApp } from '../state/AppState';
 import { colors } from '../state/status';
 
@@ -24,16 +24,45 @@ export default function Login() {
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [showServer, setShowServer] = useState(false);
+  const [canRegister, setCanRegister] = useState(false);
+  const [mode, setMode] = useState('login'); // login | register
+  const [name, setName] = useState('');
+  const [confirm, setConfirm] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    publicServer(server)
+      .then((s) => active && setCanRegister(Boolean(s.registration)))
+      .catch(() => active && setCanRegister(false));
+    return () => {
+      active = false;
+    };
+  }, [server]);
+
+  const registering = mode === 'register';
+  const ready = registering
+    ? name.trim() && email.trim() && password.length >= 6 && password === confirm
+    : email && password;
 
   const submit = async () => {
     setBusy(true);
     setError(null);
     try {
-      const user = await login(server, email.trim(), password);
+      const user = registering
+        ? await register(server, name.trim(), email.trim(), password)
+        : await login(server, email.trim(), password);
       setUser(user);
-      router.replace('/(tabs)');
-    } catch {
-      setError('Login failed. Check email and password.');
+      // a new customer starts by linking a tracker
+      router.replace(registering ? '/link-tracker' : '/(tabs)');
+    } catch (e) {
+      const text = String(e?.message || '');
+      setError(
+        registering
+          ? /duplicate|unique|exists/i.test(text)
+            ? 'This email / phone already has an account. Log in instead.'
+            : 'Could not create the account. Try again.'
+          : 'Login failed. Check email / phone and password.',
+      );
     } finally {
       setBusy(false);
     }
@@ -49,12 +78,15 @@ export default function Login() {
           XMart <Text style={{ color: '#7DD3DC' }}>Track</Text>
         </Text>
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>Sign in</Text>
+          <Text style={styles.cardTitle}>{registering ? 'Create account' : 'Sign in'}</Text>
+          {registering && (
+            <TextInput style={styles.input} placeholder="Your name" value={name} onChangeText={setName} placeholderTextColor="#94A3B8" />
+          )}
           <TextInput
             style={styles.input}
-            placeholder="Email"
+            placeholder="Email or phone number"
             autoCapitalize="none"
-            keyboardType="email-address"
+            keyboardType="default"
             value={email}
             onChangeText={setEmail}
           />
@@ -64,8 +96,18 @@ export default function Login() {
             secureTextEntry
             value={password}
             onChangeText={setPassword}
-            onSubmitEditing={submit}
+            onSubmitEditing={registering ? undefined : submit}
           />
+          {registering && (
+            <TextInput
+              style={styles.input}
+              placeholder="Repeat password (at least 6 characters)"
+              secureTextEntry
+              value={confirm}
+              onChangeText={setConfirm}
+              placeholderTextColor="#94A3B8"
+            />
+          )}
           {showServer && (
             <TextInput
               style={styles.input}
@@ -77,12 +119,17 @@ export default function Login() {
           )}
           {error && <Text style={styles.error}>{error}</Text>}
           <Pressable
-            style={[styles.button, (!email || !password || busy) && { opacity: 0.6 }]}
+            style={[styles.button, (!ready || busy) && { opacity: 0.6 }]}
             onPress={submit}
-            disabled={!email || !password || busy}
+            disabled={!ready || busy}
           >
-            {busy ? <ActivityIndicator color="#FFF" /> : <Text style={styles.buttonText}>Log in</Text>}
+            {busy ? <ActivityIndicator color="#FFF" /> : <Text style={styles.buttonText}>{registering ? 'Create account' : 'Log in'}</Text>}
           </Pressable>
+          {(canRegister || registering) && (
+            <Pressable onPress={() => { setMode(registering ? 'login' : 'register'); setError(null); }}>
+              <Text style={styles.link}>{registering ? 'I already have an account – Log in' : 'New customer? Create an account'}</Text>
+            </Pressable>
+          )}
           <Pressable onPress={() => setShowServer(!showServer)}>
             <Text style={styles.link}>{showServer ? 'Hide server' : 'Change server'}</Text>
           </Pressable>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useLocalSearchParams } from 'expo-router';
+import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { Alert, Image, Linking, Pressable, ScrollView, Text, View } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { api, apiJson, getBase } from '../api/server';
@@ -7,6 +7,8 @@ import { useApp } from '../state/AppState';
 import { colors, formatDateTime } from '../state/status';
 import { ICON_COLOR_KEY, ICON_KEY, STATUS_COLOR, fixedColors, iconColors, vehicleImages, vehicleTypes } from '../state/vehicleLook';
 import { Button, Card, Chips, Code, Empty, Field, SwitchRow, ui, useContentStyle } from '../components/ui';
+import LinkCodeCard from '../components/LinkCodeCard';
+import { isManager } from '../state/role';
 
 const models = [
   { value: 'WanWay G19S (Wired)', label: 'WanWay G19S', port: 5023 },
@@ -41,7 +43,8 @@ const toEditing = (device) => ({
 
 export default function Devices() {
   const contentStyle = useContentStyle();
-  const { devices, refresh } = useApp();
+  const { devices, refresh, user } = useApp();
+  const manager = isManager(user);
   const { id: openId } = useLocalSearchParams();
   const [editing, setEditing] = useState(null);
   const [host, setHost] = useState('');
@@ -123,6 +126,25 @@ export default function Devices() {
       },
     ]);
 
+  // customer: takes the vehicle off this account only (the tracker and its history stay with the dealer)
+  const unlink = (device) =>
+    Alert.alert('Remove vehicle', `Remove ${device.name} from your account? You can link it again with its link code.`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Remove',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await apiJson(`api/xmart/link/${device.id}`, 'DELETE');
+            await refresh().catch(() => {});
+            setEditing(null);
+          } catch (error) {
+            Alert.alert('Remove failed', String(error.message || error));
+          }
+        },
+      },
+    ]);
+
   const sms = (phone, text) => Linking.openURL(`sms:${phone || ''}?body=${encodeURIComponent(text)}`);
 
   const setupCard = (device) => (
@@ -153,6 +175,7 @@ export default function Devices() {
             label="IMEI"
             value={editing.uniqueId}
             onChangeText={(uniqueId) => setEditing({ ...editing, uniqueId })}
+            editable={manager || !editing.id}
             keyboardType="number-pad"
             placeholder="15 digits on the tracker label"
           />
@@ -254,16 +277,19 @@ export default function Devices() {
             Sent as an alarm: keep "Alarms" switched on in Me → SMS & WhatsApp alerts. Needs the ignition (ACC) wire.
           </Text>
         </Card>
+        {editing.id && manager && <LinkCodeCard device={editing} />}
         {editing.id && setupCard(editing)}
         <Button title="Save" icon="check" loading={saving} onPress={save} />
         <Button title="Cancel" outline color={colors.muted} onPress={() => setEditing(null)} />
-        {editing.id && <Button title="Delete device" icon="delete-outline" color={colors.offline} onPress={() => remove(editing)} />}
+        {editing.id && manager && <Button title="Delete device" icon="delete-outline" color={colors.offline} onPress={() => remove(editing)} />}
+        {editing.id && !manager && <Button title="Remove from my account" icon="link-off" color={colors.offline} onPress={() => unlink(editing)} />}
       </ScrollView>
     );
   }
 
   return (
     <ScrollView style={ui.screen} contentContainerStyle={contentStyle}>
+      <Stack.Screen options={{ title: manager ? 'Devices' : 'My vehicles' }} />
       {added && (
         <>
           <Card title={`${added.name} added`} subtitle="Now send the setup SMS to the tracker." />
@@ -271,7 +297,11 @@ export default function Devices() {
           <Button title="Done" outline onPress={() => setAdded(null)} />
         </>
       )}
-      <Button title="Add device by IMEI" icon="add-circle-outline" onPress={() => setEditing({ ...blank, whatsapp: '' })} />
+      {manager ? (
+        <Button title="Add device by IMEI" icon="add-circle-outline" onPress={() => setEditing({ ...blank, whatsapp: '' })} />
+      ) : (
+        <Button title="Link a tracker" icon="add-link" onPress={() => router.push('/link-tracker')} />
+      )}
       <Card>
         {list.length === 0 && <Empty text="No devices yet" />}
         {list.map((device) => (

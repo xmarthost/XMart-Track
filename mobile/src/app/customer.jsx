@@ -1,0 +1,215 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
+import { Stack, router, useLocalSearchParams } from 'expo-router';
+import { MaterialIcons } from '@expo/vector-icons';
+import { api, apiJson } from '../api/server';
+import { useApp } from '../state/AppState';
+import { colors, formatDateTime } from '../state/status';
+import { isAdmin, isDealer } from '../state/role';
+import { Button, Card, Chips, Field, SwitchRow, ui, useContentStyle } from '../components/ui';
+
+const validity = [
+  { value: 'keep', label: 'Keep' },
+  { value: '0', label: 'No expiry' },
+  { value: '30', label: '1 month' },
+  { value: '180', label: '6 months' },
+  { value: '365', label: '1 year' },
+  { value: '730', label: '2 years' },
+];
+
+// One customer (or dealer) account: login, validity, rights and the vehicles on the account.
+export default function Customer() {
+  const contentStyle = useContentStyle();
+  const { id, new: isNew, dealer: newDealer } = useLocalSearchParams();
+  const { user, devices } = useApp();
+  const admin = isAdmin(user);
+  const [account, setAccount] = useState(null);
+  const [password, setPassword] = useState('');
+  const [valid, setValid] = useState(isNew ? '365' : 'keep');
+  const [linked, setLinked] = useState([]);
+  const [picking, setPicking] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [mine, setMine] = useState(null); // vehicles that can be given to this account
+
+  useEffect(() => {
+    if (isNew) {
+      setAccount({
+        name: '',
+        email: '',
+        phone: '',
+        disabled: false,
+        limitCommands: false,
+        // dealers: their own vehicles and customers; customers: vehicles come from the dealer / link code
+        deviceLimit: newDealer ? -1 : 0,
+        userLimit: newDealer ? 100 : 0,
+        attributes: {},
+      });
+    } else {
+      api(`api/users/${id}`).then(setAccount).catch((e) => Alert.alert('Account', String(e.message || e)));
+    }
+  }, [id, isNew, newDealer]);
+
+  const loadLinked = useCallback(() => {
+    if (!id) return;
+    api(`api/devices?userId=${id}`).then(setLinked).catch(() => setLinked([]));
+  }, [id]);
+  useEffect(loadLinked, [loadLinked]);
+  useEffect(() => {
+    // the administrator can give any vehicle on the server, a dealer their own
+    api(admin ? 'api/devices?all=true&excludeAttributes=true' : 'api/devices?excludeAttributes=true').then(setMine).catch(() => setMine(null));
+  }, [admin]);
+
+  if (!account) return <View style={ui.screen} />;
+  const dealerAccount = isDealer(account) || Boolean(newDealer && isNew);
+  const set = (changes) => setAccount({ ...account, ...changes });
+
+  const save = async () => {
+    if (!account.name.trim() || !account.email.trim()) {
+      Alert.alert('Account', 'Name and login (email or phone) are required.');
+      return;
+    }
+    if (isNew && password.length < 6) {
+      Alert.alert('Account', 'Password: at least 6 characters.');
+      return;
+    }
+    const body = { ...account, name: account.name.trim(), email: account.email.trim() };
+    if (password) body.password = password;
+    if (valid !== 'keep') body.expirationTime = valid === '0' ? null : new Date(Date.now() + Number(valid) * 864e5).toISOString();
+    setSaving(true);
+    try {
+      const saved = isNew ? await apiJson('api/users', 'POST', body) : await apiJson(`api/users/${account.id}`, 'PUT', body);
+      setPassword('');
+      if (isNew) {
+        Alert.alert('Account created', `${saved.name} can now sign in with "${saved.email}" and the password you set.`, [
+          { text: 'Add vehicles', onPress: () => router.replace(`/customer?id=${saved.id}`) },
+        ]);
+      } else {
+        setAccount(saved);
+        setValid('keep');
+        Alert.alert('Saved', `${saved.name} is updated.`);
+      }
+    } catch (e) {
+      const text = String(e.message || e);
+      Alert.alert('Save failed', /duplicate|unique/i.test(text) ? 'This login is already used by another account.' : text);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const permission = async (deviceId, add) => {
+    try {
+      await apiJson('api/permissions', add ? 'POST' : 'DELETE', { userId: Number(id), deviceId });
+      loadLinked();
+    } catch (e) {
+      Alert.alert('Vehicles', String(e.message || e));
+    }
+  };
+
+  const remove = () =>
+    Alert.alert('Delete account', `Delete ${account.name}? Their vehicles stay on the server and with you.`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await apiJson(`api/users/${account.id}`, 'DELETE');
+            router.back();
+          } catch (e) {
+            Alert.alert('Delete failed', String(e.message || e));
+          }
+        },
+      },
+    ]);
+
+  const linkedIds = new Set(linked.map((d) => d.id));
+  const available = (mine || Object.values(devices)).filter((d) => !linkedIds.has(d.id)).sort((a, b) => a.name.localeCompare(b.name));
+
+  return (
+    <ScrollView style={ui.screen} contentContainerStyle={contentStyle} keyboardShouldPersistTaps="handled">
+      <Stack.Screen options={{ title: isNew ? (dealerAccount ? 'New dealer' : 'New customer') : account.name }} />
+      <Card title={dealerAccount ? 'Dealer account' : 'Customer account'}>
+        <Field label="Name" value={account.name} onChangeText={(name) => set({ name })} placeholder="Customer name" />
+        <Field label="Login (email or phone)" value={account.email} onChangeText={(email) => set({ email })} autoCapitalize="none" placeholder="03001234567" />
+        <Field label="Contact phone" value={account.phone || ''} onChangeText={(phone) => set({ phone })} keyboardType="phone-pad" placeholder="03001234567" />
+        <Field
+          label={isNew ? 'Password' : 'New password (leave empty to keep)'}
+          value={password}
+          onChangeText={setPassword}
+          secureTextEntry
+          placeholder="At least 6 characters"
+        />
+      </Card>
+
+      <Card title="Validity" subtitle={account.expirationTime ? `Now valid until ${formatDateTime(account.expirationTime, false)}` : 'Now: no expiry'}>
+        <Chips options={isNew ? validity.filter((v) => v.value !== 'keep') : validity} value={valid} onChange={setValid} />
+        <Text style={[ui.help, { marginTop: 8 }]}>After this date the customer cannot sign in until you renew the account.</Text>
+      </Card>
+
+      <Card title="Rights">
+        <SwitchRow label="Account active" value={!account.disabled} onValueChange={(on) => set({ disabled: !on })} />
+        <SwitchRow label="Can send commands (fuel cut, settings)" value={!account.limitCommands} onValueChange={(on) => set({ limitCommands: !on })} />
+        {admin && (
+          <>
+            <SwitchRow
+              label="Dealer (can create customer accounts)"
+              value={account.userLimit !== 0}
+              onValueChange={(on) => set({ userLimit: on ? 100 : 0, deviceLimit: on ? -1 : account.deviceLimit })}
+            />
+            {account.userLimit !== 0 && (
+              <Field
+                label="Customer accounts this dealer can create (-1 = no limit)"
+                value={String(account.userLimit)}
+                onChangeText={(v) => set({ userLimit: Number(v.replace(/[^0-9-]/g, '')) || 0 })}
+                keyboardType="numbers-and-punctuation"
+              />
+            )}
+            <Field
+              label="Vehicles this account can add itself (-1 = no limit, 0 = only by link code)"
+              value={String(account.deviceLimit)}
+              onChangeText={(v) => set({ deviceLimit: Number(v.replace(/[^0-9-]/g, '')) || 0 })}
+              keyboardType="numbers-and-punctuation"
+            />
+          </>
+        )}
+      </Card>
+
+      <Button title={isNew ? 'Create account' : 'Save'} icon="check" loading={saving} onPress={save} />
+
+      {!isNew && (
+        <Card title={`Vehicles on this account (${linked.length})`} subtitle="The customer sees only these vehicles.">
+          {linked.length === 0 && <Text style={ui.help}>No vehicles yet. Add one below, or send the customer a vehicle's link code.</Text>}
+          {linked.map((d) => (
+            <View key={d.id} style={ui.row}>
+              <MaterialIcons name="directions-car" size={24} color={d.status === 'online' ? colors.moving : colors.inactive} />
+              <View style={{ flex: 1 }}>
+                <Text style={ui.rowTitle}>{d.name}</Text>
+                <Text style={ui.rowSub}>{d.uniqueId}</Text>
+              </View>
+              <Pressable hitSlop={10} onPress={() => permission(d.id, false)}>
+                <MaterialIcons name="link-off" size={22} color={colors.offline} />
+              </Pressable>
+            </View>
+          ))}
+          <Button title={picking ? 'Close list' : 'Add a vehicle'} icon={picking ? 'expand-less' : 'add'} outline style={{ marginTop: 10 }} onPress={() => setPicking(!picking)} />
+          {picking &&
+            (available.length === 0 ? (
+              <Text style={[ui.help, { marginTop: 8 }]}>All your vehicles are already on this account.</Text>
+            ) : (
+              available.map((d) => (
+                <Pressable key={d.id} style={ui.row} onPress={() => permission(d.id, true)}>
+                  <MaterialIcons name="add-circle-outline" size={24} color={colors.teal} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={ui.rowTitle}>{d.name}</Text>
+                    <Text style={ui.rowSub}>{d.uniqueId}</Text>
+                  </View>
+                </Pressable>
+              ))
+            ))}
+        </Card>
+      )}
+
+      {!isNew && <Button title="Delete account" icon="delete-outline" color={colors.offline} onPress={remove} />}
+    </ScrollView>
+  );
+}

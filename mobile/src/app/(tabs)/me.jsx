@@ -7,23 +7,27 @@ import { getBase, logout } from '../../api/server';
 import { unregisterPush } from '../../state/push';
 import { useApp } from '../../state/AppState';
 import { colors } from '../../state/status';
+import { isAdmin, isManager, roleName } from '../../state/role';
 
 export default function Me() {
   const { user, setUser, connected } = useApp();
   const web = (path) => Linking.openURL(`${getBase()}/${path}`);
 
+  const manager = isManager(user);
   const items = [
+    ...(manager ? [['groups', isAdmin(user) ? 'Customers & dealers' : 'Dealer portal: my customers', () => router.push('/customers')]] : []),
+    ['add-link', 'Link a tracker', () => router.push('/link-tracker')],
     ['dashboard', 'Fleet overview', () => router.push('/overview')],
     ['assessment', 'Reports', () => router.push('/reports')],
     ['sms', 'SMS & WhatsApp alerts', () => router.push('/alert-settings')],
     ['notifications-active', 'Notification setup (app closed)', () => router.push('/notification-setup')],
-    ['devices', 'Devices (add by IMEI)', () => router.push('/devices')],
+    ['devices', manager ? 'Devices (add by IMEI)' : 'My vehicles', () => router.push('/devices')],
     ['hexagon', 'Geofences', () => router.push('/geofences')],
     ['dashboard-customize', 'Layout & theme', () => router.push('/appearance')],
     ['security', 'Account, password & delete account', () => router.push('/account')],
     ['policy', 'Privacy policy', () => Linking.openURL(`${getBase()}/privacy.html`)],
     ['bug-report', 'Diagnostics & logs', () => router.push('/diagnostics')],
-    ['admin-panel-settings', 'Server admin (website)', () => web('settings/integrations')],
+    ...(manager ? [['admin-panel-settings', isAdmin(user) ? 'Server admin (website)' : 'Dealer portal (website)', () => web(isAdmin(user) ? 'settings/integrations' : 'settings/users')]] : []),
   ];
 
   return (
@@ -35,7 +39,7 @@ export default function Me() {
           </View>
           <View>
             <Text style={styles.name}>{user?.name}</Text>
-            <Text style={styles.email}>{user?.email}</Text>
+            <Text style={styles.email}>{`${user?.email} • ${roleName(user)}`}</Text>
             <Text style={styles.email}>{connected ? '● Live connected' : '○ Reconnecting…'}</Text>
           </View>
         </View>

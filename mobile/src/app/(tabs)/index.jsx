@@ -430,7 +430,21 @@ export default function Monitor() {
                   scrollEventThrottle={16}
                   overScrollMode="never"
                   contentContainerStyle={{ paddingBottom: 24 }}
-                  ListEmptyComponent={<Text style={styles.empty}>No devices found</Text>}
+                  ListEmptyComponent={
+                    Object.keys(devices).length === 0 ? (
+                      // a new customer account: start by linking the tracker
+                      <View style={styles.welcome}>
+                        <MaterialIcons name="add-link" size={44} color={colors.teal} />
+                        <Text style={styles.welcomeTitle}>Add your first vehicle</Text>
+                        <Text style={styles.welcomeText}>Enter the tracker IMEI and the link code from your dealer.</Text>
+                        <Pressable style={styles.welcomeButton} onPress={() => router.push('/link-tracker')}>
+                          <Text style={styles.welcomeButtonText}>Link a tracker</Text>
+                        </Pressable>
+                      </View>
+                    ) : (
+                      <Text style={styles.empty}>No devices found</Text>
+                    )
+                  }
                 />
               )}
             </PullToRefresh>
@@ -518,6 +532,11 @@ const styles = StyleSheet.create({
   },
   cardSelected: { borderWidth: 2, borderColor: colors.teal },
   avatar: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },
+  welcome: { alignItems: 'center', padding: 28, margin: 12, backgroundColor: colors.card, borderRadius: 20 },
+  welcomeTitle: { fontSize: 19, fontWeight: '800', color: colors.text, marginTop: 8 },
+  welcomeText: { fontSize: 14, color: colors.muted, textAlign: 'center', marginTop: 6 },
+  welcomeButton: { marginTop: 14, backgroundColor: colors.teal, borderRadius: 14, paddingHorizontal: 22, paddingVertical: 12 },
+  welcomeButtonText: { color: '#FFF', fontWeight: '800', fontSize: 15 },
   avatarOn: { borderWidth: 3, borderColor: '#16A34A', backgroundColor: '#16A34A1F' },
   cardName: { fontSize: 16, fontWeight: '700', color: colors.text },
   cardSub: { fontSize: 13, color: colors.muted, marginTop: 2, fontWeight: '500' },

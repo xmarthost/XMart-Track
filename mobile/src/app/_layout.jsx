@@ -131,6 +131,9 @@ function Gate() {
         <Stack.Screen name="appearance" options={headerOptions('Layout & theme')} />
         <Stack.Screen name="device/[id]/trips" options={headerOptions('Trips')} />
         <Stack.Screen name="device/[id]/more" options={headerOptions('More')} />
+        <Stack.Screen name="link-tracker" options={headerOptions('Link a tracker')} />
+        <Stack.Screen name="customers" options={headerOptions('Customers')} />
+        <Stack.Screen name="customer" options={headerOptions('Customer')} />
       </Stack>
       <EventBanner />
       {ready && <UpdatePrompt />}
