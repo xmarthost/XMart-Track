@@ -1678,6 +1678,9 @@ public class Jt808ProtocolDecoder extends BaseProtocolDecoder {
         String text = (type >= 0x20 && type < 0x7F ? String.valueOf((char) type) : "")
                 + new String(bytes, StandardCharsets.US_ASCII);
         text = text.replaceAll("[\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F\\x7F]", "").trim();
+        if (text.startsWith("SMS,")) {
+            text = text.substring(4); // MiCODUS: "SMS,SET TIMER OK"
+        }
         long printable = text.chars().filter(c -> c >= 0x20 && c < 0x7F || c == '\n' || c == '\r').count();
         if (text.length() < 2 || printable < text.length() * 0.9) {
             return null;
