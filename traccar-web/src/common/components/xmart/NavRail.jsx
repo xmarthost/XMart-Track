@@ -7,6 +7,7 @@ import BarChartIcon from '@mui/icons-material/BarChart';
 import HexagonOutlinedIcon from '@mui/icons-material/HexagonOutlined';
 import InventoryIcon from '@mui/icons-material/Inventory2';
 import PeopleIcon from '@mui/icons-material/People';
+import StorefrontIcon from '@mui/icons-material/Storefront';
 import NotificationsActiveIcon from '@mui/icons-material/NotificationsActive';
 import AdminPanelSettingsIcon from '@mui/icons-material/AdminPanelSettings';
 import SmsIcon from '@mui/icons-material/Sms';
@@ -112,6 +113,13 @@ const NavRail = () => {
         !pathname.startsWith('/settings/sms-alerts') &&
         !pathname.startsWith('/settings/integrations') &&
         !pathname.startsWith('/settings/server'),
+    },
+    manager && {
+      key: 'dealer',
+      label: admin ? 'Portal' : 'Dealer',
+      icon: <StorefrontIcon />,
+      path: '/dealer',
+      active: pathname.startsWith('/dealer'),
     },
     manager && {
       key: 'customer',

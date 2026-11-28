@@ -1,3 +1,4 @@
+import dayjs from 'dayjs';
 import { useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate, Link as RouterLink } from 'react-router-dom';
@@ -43,7 +44,7 @@ import DriverValue from './DriverValue';
 import EngineControlDialog from './xmart/EngineControlDialog';
 import { formatDistance, formatPercentage, formatTime, formatVoltage } from '../util/formatter';
 import { speedFromKnots, speedUnitString } from '../util/converter';
-import { daysUntil, getDeviceState, sinceNow, stateColors } from '../util/xmartStatus';
+import { daysUntil, getDeviceState, isExpired, sinceNow, stateColors } from '../util/xmartStatus';
 
 import { useTranslation } from './LocalizationProvider';
 import RemoveDialog from './RemoveDialog';
@@ -376,14 +377,31 @@ const StatusCard = ({ deviceId, position, onClose, disableActions, desktopPaddin
                     className={classes.stateDot}
                     style={{ backgroundColor: stateColors[state] }}
                   />
-                  {state === 'offline'
-                    ? `${stateLabel} (${sinceNow(device.lastUpdate)})`
-                    : stateLabel}
+                  {isExpired(device)
+                    ? 'Expired'
+                    : state === 'offline'
+                      ? `${stateLabel} (${sinceNow(device.lastUpdate)})`
+                      : stateLabel}
                 </div>
                 <IconButton size="small" onClick={onClose} onTouchStart={onClose}>
                   <CloseIcon fontSize="small" />
                 </IconButton>
               </div>
+              {isExpired(device) && (
+                <div
+                  style={{
+                    margin: '8px 16px 0',
+                    padding: '8px 12px',
+                    borderRadius: 8,
+                    background: '#FEE2E2',
+                    color: '#B91C1C',
+                    fontWeight: 600,
+                    fontSize: 13,
+                  }}
+                >
+                  {`Subscription expired on ${dayjs(device.expirationTime).format('YYYY-MM-DD')}. Tracking is paused – contact your dealer to renew.`}
+                </div>
+              )}
               {position && (
                 <CardContent className={classes.content}>
                   <div className={classes.grid}>

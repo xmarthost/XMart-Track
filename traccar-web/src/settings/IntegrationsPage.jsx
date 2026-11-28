@@ -491,7 +491,7 @@ const IntegrationsPage = () => {
             />
             <TextField
               label={t('xmServerCommandOverride')}
-              placeholder="SERVER,1,{host},{port},0#"
+              placeholder="SERVER,{mode},{host},{port},0#"
               helperText={t('xmServerCommandHelp')}
               value={attributes['xm.serverCommand'] || ''}
               onChange={(e) => setAttribute('xm.serverCommand', e.target.value)}

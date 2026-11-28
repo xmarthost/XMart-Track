@@ -4,20 +4,13 @@ import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import { api, apiJson } from '../api/server';
 import { useApp } from '../state/AppState';
-import { colors, formatDateTime } from '../state/status';
+import { colors } from '../state/status';
 import { isAdmin, isDealer } from '../state/role';
-import { Button, Card, Chips, Field, SwitchRow, ui, useContentStyle } from '../components/ui';
+import { Button, Card, Field, SwitchRow, ui, useContentStyle } from '../components/ui';
+import ExpiryPicker, { expiryColor, expiryText } from '../components/ExpiryPicker';
 
-const validity = [
-  { value: 'keep', label: 'Keep' },
-  { value: '0', label: 'No expiry' },
-  { value: '30', label: '1 month' },
-  { value: '180', label: '6 months' },
-  { value: '365', label: '1 year' },
-  { value: '730', label: '2 years' },
-];
 
-// One customer (or dealer) account: login, validity, rights and the vehicles on the account.
+// One customer (or dealer) account: login, rights and the vehicles on the account (each vehicle has its own expiry; accounts never expire).
 export default function Customer() {
   const contentStyle = useContentStyle();
   const { id, new: isNew, dealer: newDealer } = useLocalSearchParams();
@@ -25,7 +18,8 @@ export default function Customer() {
   const admin = isAdmin(user);
   const [account, setAccount] = useState(null);
   const [password, setPassword] = useState('');
-  const [valid, setValid] = useState(isNew ? '365' : 'keep');
+  const [expiryFor, setExpiryFor] = useState(null); // vehicle whose expiry is being changed
+  const [expiryValue, setExpiryValue] = useState(null);
   const [linked, setLinked] = useState([]);
   const [picking, setPicking] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -73,8 +67,8 @@ export default function Customer() {
       return;
     }
     const body = { ...account, name: account.name.trim(), email: account.email.trim() };
+    body.expirationTime = null; // accounts stay live; expiry is set on each vehicle
     if (password) body.password = password;
-    if (valid !== 'keep') body.expirationTime = valid === '0' ? null : new Date(Date.now() + Number(valid) * 864e5).toISOString();
     setSaving(true);
     try {
       const saved = isNew ? await apiJson('api/users', 'POST', body) : await apiJson(`api/users/${account.id}`, 'PUT', body);
@@ -85,7 +79,6 @@ export default function Customer() {
         ]);
       } else {
         setAccount(saved);
-        setValid('keep');
         Alert.alert('Saved', `${saved.name} is updated.`);
       }
     } catch (e) {
@@ -102,6 +95,18 @@ export default function Customer() {
       loadLinked();
     } catch (e) {
       Alert.alert('Vehicles', String(e.message || e));
+    }
+  };
+
+  // the vehicle's subscription: after this date it turns red and stops updating (other vehicles keep working)
+  const saveExpiry = async () => {
+    try {
+      const device = await api(`api/devices/${expiryFor.id}`);
+      await apiJson(`api/devices/${expiryFor.id}`, 'PUT', { ...device, expirationTime: expiryValue });
+      setExpiryFor(null);
+      loadLinked();
+    } catch (e) {
+      Alert.alert('Expiry', String(e.message || e));
     }
   };
 
@@ -141,10 +146,6 @@ export default function Customer() {
         />
       </Card>
 
-      <Card title="Validity" subtitle={account.expirationTime ? `Now valid until ${formatDateTime(account.expirationTime, false)}` : 'Now: no expiry'}>
-        <Chips options={isNew ? validity.filter((v) => v.value !== 'keep') : validity} value={valid} onChange={setValid} />
-        <Text style={[ui.help, { marginTop: 8 }]}>After this date the customer cannot sign in until you renew the account.</Text>
-      </Card>
 
       <Card title="Rights">
         <SwitchRow label="Account active" value={!account.disabled} onValueChange={(on) => set({ disabled: !on })} />
@@ -185,13 +186,28 @@ export default function Customer() {
               <View style={{ flex: 1 }}>
                 <Text style={ui.rowTitle}>{d.name}</Text>
                 <Text style={ui.rowSub}>{d.uniqueId}</Text>
+                <Text style={[ui.rowSub, { color: expiryColor(d.expirationTime), fontWeight: '700' }]}>{expiryText(d.expirationTime)}</Text>
               </View>
+              <Pressable hitSlop={10} style={{ marginRight: 14 }} onPress={() => { setExpiryFor(d); setExpiryValue(d.expirationTime || null); }}>
+                <MaterialIcons name="event" size={22} color={colors.amber} />
+              </Pressable>
               <Pressable hitSlop={10} onPress={() => permission(d.id, false)}>
                 <MaterialIcons name="link-off" size={22} color={colors.offline} />
               </Pressable>
             </View>
           ))}
-          <Button title={picking ? 'Close list' : 'Add a vehicle'} icon={picking ? 'expand-less' : 'add'} outline style={{ marginTop: 10 }} onPress={() => setPicking(!picking)} />
+          {expiryFor && (
+            <View style={{ marginTop: 10, padding: 12, borderRadius: 12, backgroundColor: colors.subtle }}>
+              <Text style={ui.rowTitle}>{`Expiry – ${expiryFor.name}`}</Text>
+              <ExpiryPicker value={expiryValue} onChange={setExpiryValue} />
+              <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+                <Button title="Save expiry" icon="check" style={{ flex: 1 }} onPress={saveExpiry} />
+                <Button title="Cancel" outline color={colors.muted} style={{ flex: 1 }} onPress={() => setExpiryFor(null)} />
+              </View>
+            </View>
+          )}
+          <Button title="Add a new tracker for this customer" icon="add-circle-outline" style={{ marginTop: 10 }} onPress={() => router.push(`/devices?add=1&customer=${id}`)} />
+          <Button title={picking ? 'Close list' : 'Give one of my vehicles'} icon={picking ? 'expand-less' : 'add'} outline style={{ marginTop: 10 }} onPress={() => setPicking(!picking)} />
           {picking &&
             (available.length === 0 ? (
               <Text style={[ui.help, { marginTop: 8 }]}>All your vehicles are already on this account.</Text>

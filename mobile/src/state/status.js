@@ -27,7 +27,11 @@ export const carImages = {
   inactive: require('../../assets/cars/car-inactive.png'),
 };
 
+// a vehicle whose subscription (expiry set by the dealer) has ended: red, it stops updating
+export const isExpired = (device) => Boolean(device?.expirationTime) && new Date(device.expirationTime).getTime() < Date.now();
+
 export const getState = (device, position) => {
+  if (isExpired(device)) return 'offline';
   if (!device || device.status === 'unknown') return 'inactive';
   if (device.status === 'offline') return 'offline';
   // "moving" only from a recent GPS fix: an old fix (tracker not reporting) is not shown as driving

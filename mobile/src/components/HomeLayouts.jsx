@@ -3,7 +3,7 @@ import { FlatList, Image, Pressable, RefreshControl, StyleSheet, Text, View, use
 import { router } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import { api } from '../api/server';
-import { colors, duration, getState, kmh, since } from '../state/status';
+import { colors, duration, getState, isExpired, kmh, since } from '../state/status';
 import { vehicleIcon } from '../state/vehicleLook';
 import { useAddress } from './VehicleSheet';
 import ShareLinkModal from './ShareLinkModal';
@@ -24,7 +24,7 @@ export const stateText = (device, position) => {
     text: {
       moving: `Moving ${kmh(position?.speed)} km/h`,
       static: `Parked${position?.attributes?.ignition ? ' (ACC ON)' : ''}`,
-      offline: `Offline ${since(device.lastUpdate)}`,
+      offline: isExpired(device) ? 'Expired' : `Offline ${since(device.lastUpdate)}`,
       inactive: 'Not connected yet',
     }[state],
   };

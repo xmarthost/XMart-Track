@@ -15,8 +15,12 @@ export default function Me() {
 
   const manager = isManager(user);
   const items = [
-    ...(manager ? [['groups', isAdmin(user) ? 'Customers & dealers' : 'Dealer portal: my customers', () => router.push('/customers')]] : []),
-    ['add-link', 'Link a tracker', () => router.push('/link-tracker')],
+    ...(manager
+      ? [
+          ['storefront', isAdmin(user) ? 'Admin portal: customers & dealers' : 'Dealer portal: dashboard & customers', () => router.push('/customers')],
+          ['add-circle-outline', 'Add a tracker', () => router.push('/devices?add=1')],
+        ]
+      : []),
     ['dashboard', 'Fleet overview', () => router.push('/overview')],
     ['assessment', 'Reports', () => router.push('/reports')],
     ['sms', 'SMS & WhatsApp alerts', () => router.push('/alert-settings')],

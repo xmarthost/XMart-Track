@@ -30,7 +30,7 @@ import { useTranslation } from '../LocalizationProvider';
 import { useCatch } from '../../../reactHelper';
 import fetchOrThrow from '../../util/fetchOrThrow';
 import { devicesActions } from '../../../store';
-import { apnPresets, fillCommand, trackerModels } from './trackerModels';
+import { apnPresets, fillCommand, isIp, trackerModels } from './trackerModels';
 
 const useStyles = makeStyles()((theme) => ({
   form: {
@@ -143,7 +143,7 @@ const QuickAddDeviceDialog = ({ open, onClose }) => {
   const device = useSelector((state) => (deviceId ? state.devices.items[deviceId] : null));
   const model = trackerModels.find((it) => it.id === modelId);
   const apn = apnPresets.find((it) => it.id === apnId)?.apn;
-  const values = { host, port: model.port, apn };
+  const values = { host, mode: isIp(host) ? 0 : 1, port: model.port, apn };
   const serverCommand = fillCommand(
     serverAttributes['xm.serverCommand'] || model.serverCommand,
     values,

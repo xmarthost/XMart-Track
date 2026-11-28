@@ -7,7 +7,7 @@ import { useApp } from '../state/AppState';
 import { colors, formatDateTime } from '../state/status';
 import { ICON_COLOR_KEY, ICON_KEY, STATUS_COLOR, fixedColors, iconColors, vehicleImages, vehicleTypes } from '../state/vehicleLook';
 import { Button, Card, Chips, Code, Empty, Field, SwitchRow, ui, useContentStyle } from '../components/ui';
-import LinkCodeCard from '../components/LinkCodeCard';
+import ExpiryPicker, { expiryColor, expiryText } from '../components/ExpiryPicker';
 import { isManager } from '../state/role';
 
 const models = [
@@ -45,18 +45,38 @@ export default function Devices() {
   const contentStyle = useContentStyle();
   const { devices, refresh, user } = useApp();
   const manager = isManager(user);
-  const { id: openId } = useLocalSearchParams();
+  const { id: openId, add, customer: customerParam } = useLocalSearchParams();
   const [editing, setEditing] = useState(null);
   const [host, setHost] = useState('');
   const [apn, setApn] = useState(apns[0].value);
   const [saving, setSaving] = useState(false);
   const [added, setAdded] = useState(null);
+  const [customers, setCustomers] = useState([]); // dealer / admin: customers a new vehicle can be given to
+  const [giveTo, setGiveTo] = useState(customerParam ? Number(customerParam) : null);
 
   useEffect(() => {
     api('api/server')
       .then((server) => setHost(server.attributes?.['xm.deviceHost'] || baseHost()))
       .catch(() => setHost(baseHost()));
   }, []);
+
+  useEffect(() => {
+    if (!manager) return;
+    api('api/xmart/dealer')
+      .then((d) => setCustomers(d.customers.filter((c) => !c.dealer)))
+      .catch(() => setCustomers([]));
+  }, [manager]);
+
+  // "Add a tracker" from Me / the dealer portal: open the add form directly
+  useEffect(() => {
+    if (add && manager) {
+      const inYear = new Date();
+      inYear.setFullYear(inYear.getFullYear() + 1);
+      inYear.setHours(23, 59, 59, 0);
+      setEditing({ ...blank, whatsapp: '', expirationTime: inYear.toISOString() });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [add]);
 
   // opened from the vehicle card (pencil): edit that vehicle directly
   useEffect(() => {
@@ -98,6 +118,12 @@ export default function Devices() {
       const body = { ...rest, attributes, name: editing.name.trim(), uniqueId: imei, phone: editing.phone.trim() || null };
       if (!body.id) delete body.id;
       const saved = await apiJson(editing.id ? `api/devices/${editing.id}` : 'api/devices', editing.id ? 'PUT' : 'POST', body);
+      // a new vehicle can go straight to a customer's account (it stays on the dealer's too)
+      if (!editing.id && manager && giveTo) {
+        await apiJson('api/permissions', 'POST', { userId: giveTo, deviceId: saved.id }).catch((e) =>
+          Alert.alert('Customer', `Vehicle added, but giving it to the customer failed: ${e.message || e}`),
+        );
+      }
       await refresh().catch(() => {});
       if (!editing.id) setAdded(saved);
       setEditing(null);
@@ -121,25 +147,6 @@ export default function Devices() {
             setEditing(null);
           } catch (error) {
             Alert.alert('Delete failed', String(error.message || error));
-          }
-        },
-      },
-    ]);
-
-  // customer: takes the vehicle off this account only (the tracker and its history stay with the dealer)
-  const unlink = (device) =>
-    Alert.alert('Remove vehicle', `Remove ${device.name} from your account? You can link it again with its link code.`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Remove',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await apiJson(`api/xmart/link/${device.id}`, 'DELETE');
-            await refresh().catch(() => {});
-            setEditing(null);
-          } catch (error) {
-            Alert.alert('Remove failed', String(error.message || error));
           }
         },
       },
@@ -277,12 +284,29 @@ export default function Devices() {
             Sent as an alarm: keep "Alarms" switched on in Me → SMS & WhatsApp alerts. Needs the ignition (ACC) wire.
           </Text>
         </Card>
-        {editing.id && manager && <LinkCodeCard device={editing} />}
+        {manager ? (
+          <Card title="Subscription (expiry)" subtitle="When this date passes the vehicle turns red, shows Expired and stops updating. Other vehicles of the customer keep working.">
+            <ExpiryPicker value={editing.expirationTime || null} onChange={(expirationTime) => setEditing({ ...editing, expirationTime })} />
+          </Card>
+        ) : editing.expirationTime ? (
+          <Card title="Subscription">
+            <Text style={[ui.help, { color: expiryColor(editing.expirationTime), fontWeight: '700' }]}>{expiryText(editing.expirationTime)}</Text>
+            <Text style={[ui.help, { marginTop: 4 }]}>Your dealer renews the subscription.</Text>
+          </Card>
+        ) : null}
+        {manager && !editing.id && (
+          <Card title="Customer" subtitle="Give the new vehicle to a customer now, or keep it on your account and give it later.">
+            <Chips
+              options={[{ value: 0, label: 'On my account' }, ...customers.map((c) => ({ value: c.id, label: c.name }))]}
+              value={giveTo || 0}
+              onChange={(value) => setGiveTo(value || null)}
+            />
+          </Card>
+        )}
         {editing.id && setupCard(editing)}
         <Button title="Save" icon="check" loading={saving} onPress={save} />
         <Button title="Cancel" outline color={colors.muted} onPress={() => setEditing(null)} />
         {editing.id && manager && <Button title="Delete device" icon="delete-outline" color={colors.offline} onPress={() => remove(editing)} />}
-        {editing.id && !manager && <Button title="Remove from my account" icon="link-off" color={colors.offline} onPress={() => unlink(editing)} />}
       </ScrollView>
     );
   }
@@ -297,10 +321,8 @@ export default function Devices() {
           <Button title="Done" outline onPress={() => setAdded(null)} />
         </>
       )}
-      {manager ? (
-        <Button title="Add device by IMEI" icon="add-circle-outline" onPress={() => setEditing({ ...blank, whatsapp: '' })} />
-      ) : (
-        <Button title="Link a tracker" icon="add-link" onPress={() => router.push('/link-tracker')} />
+      {manager && (
+        <Button title="Add a tracker" icon="add-circle-outline" onPress={() => router.setParams({ add: String(Date.now()) })} />
       )}
       <Card>
         {list.length === 0 && <Empty text="No devices yet" />}
@@ -314,6 +336,9 @@ export default function Devices() {
                 <Text style={ui.rowSub}>{`WhatsApp: ${splitNumbers(device.attributes[WA_NUMBERS]).join(', ')}`}</Text>
               ) : null}
               <Text style={ui.rowSub}>{`${device.status} • ${formatDateTime(device.lastUpdate)}`}</Text>
+              {device.expirationTime ? (
+                <Text style={[ui.rowSub, { color: expiryColor(device.expirationTime), fontWeight: '700' }]}>{`Subscription: ${expiryText(device.expirationTime)}`}</Text>
+              ) : null}
             </View>
             <MaterialIcons name="edit" size={20} color="#94A3B8" />
           </Pressable>

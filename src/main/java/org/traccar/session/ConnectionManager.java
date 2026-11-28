@@ -110,6 +110,12 @@ public class ConnectionManager implements BroadcastInterface {
         unknownByEndpoint.values().removeIf(entry -> entry.timestamp() < cutoff);
     }
 
+    private boolean isExpired(long deviceId) {
+        Device device = cacheManager.getObject(Device.class, deviceId);
+        return device != null && (device.getDisabled() || device.getExpirationTime() != null
+                && System.currentTimeMillis() > device.getExpirationTime().getTime());
+    }
+
     public DeviceSession getDeviceSession(long deviceId) {
         return sessionsByDeviceId.get(deviceId);
     }
@@ -127,6 +133,10 @@ public class ConnectionManager implements BroadcastInterface {
                 for (String uniqueId : uniqueIds) {
                     DeviceSession deviceSession = endpointSessions.get(uniqueId);
                     if (deviceSession != null) {
+                        // XMart: a vehicle that expires while connected stops updating at once
+                        if (isExpired(deviceSession.getDeviceId())) {
+                            return null;
+                        }
                         deviceSession.setLastUpdate(System.currentTimeMillis());
                         return deviceSession;
                     }
@@ -136,6 +146,9 @@ public class ConnectionManager implements BroadcastInterface {
             if (endpointSessions != null) {
                 DeviceSession deviceSession = endpointSessions.values().stream().findAny().orElse(null);
                 if (deviceSession != null) {
+                    if (isExpired(deviceSession.getDeviceId())) {
+                        return null;
+                    }
                     deviceSession.setLastUpdate(System.currentTimeMillis());
                 }
                 return deviceSession;

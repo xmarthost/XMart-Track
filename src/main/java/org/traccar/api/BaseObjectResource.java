@@ -19,6 +19,7 @@ package org.traccar.api;
 import org.traccar.api.security.ServiceAccountUser;
 import org.traccar.helper.LogAction;
 import org.traccar.model.BaseModel;
+import org.traccar.model.Device;
 import org.traccar.model.Group;
 import org.traccar.model.ObjectOperation;
 import org.traccar.model.Permission;
@@ -42,6 +43,7 @@ import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.Response;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 public abstract class BaseObjectResource<T extends BaseModel> extends BaseResource {
@@ -113,6 +115,16 @@ public abstract class BaseObjectResource<T extends BaseModel> extends BaseResour
         }
 
         permissionsService.checkEdit(getUserId(), entity, false, skipReadonly);
+
+        // XMart: a vehicle's expiry (subscription) and disabled state are set by the dealer / admin only
+        if (entity instanceof Device after) {
+            Device before = storage.getObject(Device.class, new Request(
+                    new Columns.Include("expirationTime", "disabled"), new Condition.Equals("id", entity.getId())));
+            if (before != null && (!Objects.equals(before.getExpirationTime(), after.getExpirationTime())
+                    || before.getDisabled() != after.getDisabled())) {
+                permissionsService.checkManager(getUserId());
+            }
+        }
 
         if (entity instanceof Group group) {
             checkGroupHierarchy(group, false);

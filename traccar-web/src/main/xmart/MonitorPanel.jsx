@@ -46,7 +46,7 @@ import usePersistedState from '../../common/util/usePersistedState';
 import { useAsyncTask } from '../../reactHelper';
 import fetchOrThrow from '../../common/util/fetchOrThrow';
 import { speedFromKnots, speedUnitString } from '../../common/util/converter';
-import { getDeviceState, sinceNow, stateColors } from '../../common/util/xmartStatus';
+import { getDeviceState, isExpired, sinceNow, stateColors } from '../../common/util/xmartStatus';
 import EngineControlDialog from '../../common/components/xmart/EngineControlDialog';
 import QuickAddDeviceDialog from '../../common/components/xmart/QuickAddDeviceDialog';
 import TrackerSmsDialog from '../../common/components/xmart/TrackerSmsDialog';
@@ -264,7 +264,7 @@ const DeviceStateText = ({ device, position }) => {
       text = t('xmStatic');
       break;
     case 'offline':
-      text = `${t('xmOffline')} ${sinceNow(device.lastUpdate)}`;
+      text = isExpired(device) ? 'Expired' : `${t('xmOffline')} ${sinceNow(device.lastUpdate)}`;
       break;
     default:
       text = t('xmInactive');

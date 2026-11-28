@@ -2,9 +2,10 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
-import { colors, formatDateTime, getState, kmh, since } from '../state/status';
+import { colors, formatDateTime, getState, isExpired, kmh, since } from '../state/status';
 import { useAccSince, useAddress, useVoltage } from './VehicleSheet';
 import ShareLinkModal from './ShareLinkModal';
+import ExpiredNote from './ExpiredNote';
 import { useApp } from '../state/AppState';
 
 // Navigator layout (id 'pro'; full-screen map while a vehicle is open):
@@ -27,11 +28,12 @@ export function ProTopCard({ device, position, onBack }) {
           <MaterialIcons name="arrow-back" size={24} color={colors.text} />
         </Pressable>
         <Text style={styles.name} numberOfLines={1}>{device.name}</Text>
-        <Text style={[styles.badge, { backgroundColor: colors[state] }]}>{stateLabel[state]}</Text>
+        <Text style={[styles.badge, { backgroundColor: colors[state] }]}>{isExpired(device) ? 'Expired' : stateLabel[state]}</Text>
         <Pressable onPress={() => setSharing(true)} hitSlop={12}>
           <MaterialIcons name="share" size={22} color={colors.teal} />
         </Pressable>
       </View>
+      {isExpired(device) && <ExpiredNote device={device} />}
       <Text style={styles.address} numberOfLines={1}>
         {position ? address || `${position.latitude.toFixed(5)}, ${position.longitude.toFixed(5)}` : 'No location yet'}
       </Text>
@@ -72,7 +74,7 @@ export function ProCallout({ device, position, onClose }) {
       <Pressable style={styles.callout} onPress={onClose}>
         <View style={styles.calloutHead}>
           <Text style={styles.imei} numberOfLines={1}>{device.name}</Text>
-          <Text style={[styles.smallBadge, { backgroundColor: colors[state] }]}>{stateLabel[state]}</Text>
+          <Text style={[styles.smallBadge, { backgroundColor: colors[state] }]}>{isExpired(device) ? 'Expired' : stateLabel[state]}</Text>
         </View>
         <View style={styles.grid}>
           {rows.map(([label, value, color]) => (

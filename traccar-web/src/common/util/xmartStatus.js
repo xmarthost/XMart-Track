@@ -11,7 +11,14 @@ export const stateColors = {
   inactive: '#94A3B8',
 };
 
+// a vehicle whose subscription (expiry set by the dealer) has ended: shown red, it stops updating
+export const isExpired = (device) =>
+  Boolean(device?.expirationTime) && new Date(device.expirationTime).getTime() < Date.now();
+
 export const getDeviceState = (device, position) => {
+  if (isExpired(device)) {
+    return 'offline';
+  }
   if (!device || device.status === 'unknown') {
     return 'inactive';
   }

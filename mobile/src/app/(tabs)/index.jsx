@@ -3,8 +3,9 @@ import { FlatList, Image, Modal, Pressable, StyleSheet, Text, TextInput, View } 
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router, useNavigation } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
+import { isManager } from '../../state/role';
 import { useApp } from '../../state/AppState';
-import { colors, getState, kmh, since } from '../../state/status';
+import { colors, getState, kmh, since, isExpired } from '../../state/status';
 import VehicleSheet from '../../components/VehicleSheet';
 import MapButtons from '../../components/MapButtons';
 import PullToRefresh from '../../components/PullToRefresh';
@@ -249,7 +250,7 @@ export default function Monitor() {
     const stateLabel = {
       moving: `${kmh(position?.speed)} km/h`,
       static: 'Static',
-      offline: `Offline ${since(item.lastUpdate)}`,
+      offline: isExpired(item) ? 'Expired' : `Offline ${since(item.lastUpdate)}`,
       inactive: 'Inactive',
     }[state];
     const acc = position?.attributes?.ignition;
@@ -432,14 +433,20 @@ export default function Monitor() {
                   contentContainerStyle={{ paddingBottom: 24 }}
                   ListEmptyComponent={
                     Object.keys(devices).length === 0 ? (
-                      // a new customer account: start by linking the tracker
+                      // a new account: dealers add a tracker, customers wait for their dealer
                       <View style={styles.welcome}>
-                        <MaterialIcons name="add-link" size={44} color={colors.teal} />
-                        <Text style={styles.welcomeTitle}>Add your first vehicle</Text>
-                        <Text style={styles.welcomeText}>Enter the tracker IMEI and the link code from your dealer.</Text>
-                        <Pressable style={styles.welcomeButton} onPress={() => router.push('/link-tracker')}>
-                          <Text style={styles.welcomeButtonText}>Link a tracker</Text>
-                        </Pressable>
+                        <MaterialIcons name={isManager(user) ? 'add-circle-outline' : 'directions-car'} size={44} color={colors.teal} />
+                        <Text style={styles.welcomeTitle}>{isManager(user) ? 'Add your first tracker' : 'No vehicle yet'}</Text>
+                        <Text style={styles.welcomeText}>
+                          {isManager(user)
+                            ? 'Add a tracker with its IMEI, then give it to a customer.'
+                            : 'Your dealer adds your vehicle to this account. It shows here as soon as it is added.'}
+                        </Text>
+                        {isManager(user) && (
+                          <Pressable style={styles.welcomeButton} onPress={() => router.push('/devices?add=1')}>
+                            <Text style={styles.welcomeButtonText}>Add a tracker</Text>
+                          </Pressable>
+                        )}
                       </View>
                     ) : (
                       <Text style={styles.empty}>No devices found</Text>

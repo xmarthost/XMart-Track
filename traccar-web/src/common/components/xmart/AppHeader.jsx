@@ -364,7 +364,7 @@ const AppHeader = () => {
         </Button>
       )}
       {manager && (
-        <Button variant="outlined" onClick={() => navigate('/settings/users')}>
+        <Button variant="outlined" onClick={() => navigate('/dealer')}>
           {t('xmCustomer')}
         </Button>
       )}

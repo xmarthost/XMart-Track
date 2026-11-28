@@ -52,8 +52,7 @@ export default function Login() {
         ? await register(server, name.trim(), email.trim(), password)
         : await login(server, email.trim(), password);
       setUser(user);
-      // a new customer starts by linking a tracker
-      router.replace(registering ? '/link-tracker' : '/(tabs)');
+      router.replace('/(tabs)');
     } catch (e) {
       const text = String(e?.message || '');
       setError(

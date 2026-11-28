@@ -242,6 +242,10 @@ set_config status.ignoreOffline 'gt06,jt808'
 if [ "$FIRST_INSTALL" -eq 0 ]; then
   mysql -u root xmarttrack -e "UPDATE tc_servers SET map='googleRoad' WHERE map IS NULL OR map='openFreeMap';" 2>/dev/null || true
 fi
+# trackers are pointed to this server by IP (SERVER,0,IP,PORT#): keep the IP shown in the apps current
+if [ "$FIRST_INSTALL" -eq 0 ] && [ -n "$PUBLIC_IP" ]; then
+  mysql -u root xmarttrack -e "UPDATE tc_servers SET attributes = JSON_SET(COALESCE(NULLIF(attributes, ''), '{}'), '\$.\"xm.deviceHost\"', '$PUBLIC_IP');" 2>/dev/null || true
+fi
 
 # ---------------------------------------------------------------- service
 log "Configuring service"
@@ -400,7 +404,7 @@ s['registration'] = False
 s['map'] = 'googleRoad'
 a = s.setdefault('attributes', {})
 a.update({'timezone': '$TIMEZONE', 'speedUnit': 'kmh', 'distanceUnit': 'km',
-          'xm.deviceHost': '$HOST', 'title': 'XMart Track'})
+          'xm.deviceHost': '$PUBLIC_IP', 'title': 'XMart Track'})
 print(json.dumps(s))
 ")"
     curl -fs -X PUT -u "$EMAIL:$ADMIN_PASSWORD" -H 'Content-Type: application/json' \
@@ -414,10 +418,9 @@ Web panel     : $( [ "$SSL_STATUS" = "enabled (auto renew)" ] && echo "https://$
 Admin email   : $EMAIL
 Admin password: $ADMIN_PASSWORD
 
-Tracker server: $HOST
-GT06 / G19S   : port 5023
-JT808         : port 5015
-Set server SMS: SERVER,1,$HOST,5023,0#
+Tracker server: $PUBLIC_IP (trackers connect by IP)
+GT06 / G19S   : port 5023   SMS: SERVER,0,$PUBLIC_IP,5023,0#
+MiCODUS MV710G: port 5015   SMS: SERVER,0,$PUBLIC_IP,5015#
 
 Database      : MariaDB, name xmarttrack, user xmarttrack (password in $APP_DIR/conf/traccar.xml)
 Install path  : $APP_DIR

@@ -5,8 +5,9 @@ import { MaterialIcons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
 import { api } from '../api/server';
 import ShareLinkModal from './ShareLinkModal';
+import ExpiredNote from './ExpiredNote';
 import { logWarn } from '../state/log';
-import { colors, duration, formatDateTime, getState, kmh, since } from '../state/status';
+import { colors, duration, formatDateTime, getState, isExpired, kmh, since } from '../state/status';
 
 const actionColors = {
   geofence: '#DC2626',
@@ -197,7 +198,7 @@ export default function VehicleSheet({ device, position, onClose, onHeight, vari
   const stateText = {
     moving: `Moving ${kmh(position?.speed)} km/h`,
     static: `${attributes.ignition ? 'Idle' : 'Static'} ${!attributes.ignition && extras.accSince ? since(extras.accSince) : ''} ${position?.valid === false ? 'LBS' : 'GPS'}`,
-    offline: `Offline ${since(device.lastUpdate)}`,
+    offline: isExpired(device) ? 'Expired' : `Offline ${since(device.lastUpdate)}`,
     inactive: 'Inactive',
   }[state];
 
@@ -278,6 +279,7 @@ export default function VehicleSheet({ device, position, onClose, onHeight, vari
           <Text style={[styles.pill, { color: colors[state], backgroundColor: `${colors[state]}1A` }, big && { fontSize: 18 }]}>
             {stateText}
           </Text>
+          {isExpired(device) && <ExpiredNote device={device} />}
           {!big && (
             <Text style={styles.compactMeta} numberOfLines={1}>
               {[speed, acc, voltage.power != null ? `${Number(voltage.power).toFixed(1)} V` : null].filter(Boolean).join('  •  ')}
@@ -344,6 +346,7 @@ export default function VehicleSheet({ device, position, onClose, onHeight, vari
           <Text style={[styles.pill, { color: colors[state], backgroundColor: `${colors[state]}1A` }]}>
             {stateText}
           </Text>
+          {isExpired(device) && <ExpiredNote device={device} />}
           <View style={styles.actions}>
             {actions.map((action) => (
               <Pressable key={action.key} style={styles.action} onPress={action.onPress}>
@@ -380,7 +383,7 @@ export default function VehicleSheet({ device, position, onClose, onHeight, vari
             <Text style={styles.meta}>Mileage: {(attributes.totalDistance / 1000).toFixed(1)} km</Text>
           )}
           {device.expirationTime && <Text style={styles.meta}>Expires: {formatDateTime(device.expirationTime, false)}</Text>}
-          <Text style={styles.meta}>Last update {since(device.lastUpdate)} ago</Text>
+          <Text style={styles.meta}>{device.lastUpdate ? `Last update ${since(device.lastUpdate)} ago` : 'No data from the tracker yet'}</Text>
         </View>
       </ScrollView>
       <ShareLinkModal device={device} visible={sharing} onClose={() => setSharing(false)} />
