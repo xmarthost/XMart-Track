@@ -9,11 +9,11 @@ import { Button, ui, useContentStyle } from '../components/ui';
 
 const layoutInfo = [
   { id: 'classic', name: 'Classic', icon: 'map', who: 'Like common tracking apps', text: 'List and Map tabs, buttons on both sides, big vehicle card with all details.' },
-  { id: 'pro', name: 'Pro', icon: 'apps', who: 'Everything with icons', text: 'Vehicles list, map with address and details cards, five big buttons (Track, Playback, Geo-fence, Commands, More) and a More page with all functions.' },
-  { id: 'fullmap', name: 'Full Map', icon: 'fullscreen', who: 'Everyone who wants a big map', text: 'Map on the whole screen, options in a bar at the bottom, small vehicle card.' },
-  { id: 'dashboard', name: 'Dashboard', icon: 'space-dashboard', who: 'Owners', text: "Today's km, engine time, top speed and alerts above a small map; compact map buttons." },
-  { id: 'split', name: 'Split View', icon: 'vertical-split', who: 'Office, tablet', text: 'Map and list together; side by side when the phone is turned.' },
-  { id: 'simple', name: 'Simple Mode', icon: 'touch-app', who: 'Elders, drivers', text: 'Big cards and big buttons: Map, Share, Playback.' },
+  { id: 'pro', name: 'Navigator', icon: 'explore', who: 'Full control with icons', text: 'Full-screen map with a small card on top, a details popup on the car, five big buttons (Track, Playback, Geo-fence, Commands, More) and a More page with every function.' },
+  { id: 'fullmap', name: 'Explorer', icon: 'fullscreen', who: 'Everyone who wants a big map', text: 'Map on the whole screen, options in a bar at the bottom, small vehicle card.' },
+  { id: 'dashboard', name: 'Command Center', icon: 'space-dashboard', who: 'Owners and fleet managers', text: "Today's km, engine time, top speed and alerts, moving / parked / offline counts and the fleet list over the map." },
+  { id: 'split', name: 'Fleet Desk', icon: 'vertical-split', who: 'Office, tablet', text: 'Map and fleet list together; side by side when the phone is turned.' },
+  { id: 'simple', name: 'Easy Drive', icon: 'touch-app', who: 'Elders, drivers', text: 'Big cards, big status and big buttons: Map, Share, Playback.' },
 ];
 
 // little picture of each layout
@@ -79,7 +79,7 @@ export default function Appearance() {
       })}
 
       <Text style={styles.section}>Theme</Text>
-      <View style={{ flexDirection: 'row', gap: 10 }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
         {Object.entries(themes).map(([id, t]) => {
           const active = theme === id;
           return (
@@ -118,7 +118,7 @@ const styles = StyleSheet.create({
   name: { fontSize: 16, fontWeight: '800', color: colors.text },
   who: { fontSize: 12, fontWeight: '700', color: colors.teal, marginTop: 2 },
   text: { fontSize: 13, color: colors.muted, marginTop: 2 },
-  theme: { flex: 1, borderRadius: 16, padding: 8, borderWidth: 2, borderColor: colors.border },
+  theme: { width: '47.5%', borderRadius: 16, padding: 8, borderWidth: 2, borderColor: colors.border },
   themeHeader: { height: 14, borderRadius: 4, marginBottom: 6, borderWidth: 1, borderColor: 'rgba(0,0,0,0.08)' },
   themeCard: { borderRadius: 6, padding: 8 },
   themeName: { fontWeight: '800', textAlign: 'center', marginTop: 8 },

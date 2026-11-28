@@ -1,6 +1,6 @@
 import { palette } from './theme';
 
-// theme colours (Light / XMart Teal / Dark, see theme.js) + fixed status colours
+// theme colours (Arctic / Ocean / Graphite / Midnight, see theme.js) + fixed status colours
 export const colors = {
   teal: palette.teal,
   tealDark: palette.tealDark,

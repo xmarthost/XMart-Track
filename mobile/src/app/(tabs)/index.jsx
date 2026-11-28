@@ -259,7 +259,8 @@ export default function Monitor() {
         onPress={() => openVehicle(item.id)}
         android_ripple={{ color: colors.border }}
       >
-        <View style={[styles.avatar, { backgroundColor: `${colors[state]}1F` }]}>
+        {/* engine ON (and online): a full green ring round the vehicle; back to normal when it is off */}
+        <View style={[styles.avatar, { backgroundColor: `${colors[state]}1F` }, acc && state !== 'offline' && styles.avatarOn]}>
           <Image source={vehicleIcon(item, state).image} style={{ width: 38, height: 38 }} />
         </View>
         <View style={{ flex: 1 }}>
@@ -314,7 +315,7 @@ export default function Monitor() {
             onCarPress={openVehicle}
             callout={
               proOpen && calloutOpen
-                ? { carId: selectedId, content: <ProCallout device={selected} position={selectedPosition} onClose={() => setCalloutOpen(false)} /> }
+                ? { carId: selectedId, key: `${selectedPosition?.id}-${selectedPosition?.fixTime}`, content: <ProCallout device={selected} position={selectedPosition} onClose={() => setCalloutOpen(false)} /> }
                 : null
             }
           />
@@ -517,6 +518,7 @@ const styles = StyleSheet.create({
   },
   cardSelected: { borderWidth: 2, borderColor: colors.teal },
   avatar: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },
+  avatarOn: { borderWidth: 3, borderColor: '#16A34A', backgroundColor: '#16A34A1F' },
   cardName: { fontSize: 16, fontWeight: '700', color: colors.text },
   cardSub: { fontSize: 13, color: colors.muted, marginTop: 2, fontWeight: '500' },
   statePill: { fontSize: 13, fontWeight: '700', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, overflow: 'hidden' },

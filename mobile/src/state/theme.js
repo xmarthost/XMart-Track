@@ -8,7 +8,7 @@ export const LAYOUT_KEY = 'xm_layout';
 
 export const themes = {
   light: {
-    label: 'Light',
+    label: 'Arctic',
     dark: false,
     background: '#F4F8FD',
     card: '#FFFFFF',
@@ -22,7 +22,7 @@ export const themes = {
     headerText: '#0F172A',
   },
   teal: {
-    label: 'XMart Teal',
+    label: 'Ocean',
     dark: false,
     background: '#EEF6F7',
     card: '#FFFFFF',
@@ -35,8 +35,22 @@ export const themes = {
     header: '#007080',
     headerText: '#FFFFFF',
   },
+  graphite: {
+    label: 'Graphite',
+    dark: false,
+    background: '#F3F4F6',
+    card: '#FFFFFF',
+    text: '#111827',
+    muted: '#4B5563',
+    border: '#E5E7EB',
+    subtle: '#F3F4F6',
+    teal: '#0F766E',
+    tealDark: '#134E4A',
+    header: '#1F2937',
+    headerText: '#F9FAFB',
+  },
   dark: {
-    label: 'Dark',
+    label: 'Midnight',
     dark: true,
     background: '#0B1220',
     card: '#151E2E',

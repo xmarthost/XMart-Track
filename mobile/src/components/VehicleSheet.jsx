@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -60,39 +60,66 @@ async function lookupAddress(latitude, longitude) {
   }
 }
 
+// Address of the vehicle, kept up to date while it drives: looked up again when the vehicle has
+// moved about 50 m, at most every 10 s, and re-checked every 30 s (a failed lookup is retried then).
+const ADDRESS_MOVE_M = 50;
+const ADDRESS_MIN_GAP_MS = 10000;
+const ADDRESS_TICK_MS = 30000;
+const metres = (a, b) => {
+  const k = Math.cos((a.latitude * Math.PI) / 180);
+  return Math.hypot((a.latitude - b.latitude) * 111320, (a.longitude - b.longitude) * 111320 * k);
+};
+
 export function useAddress(position) {
   const [address, setAddress] = useState(position?.address);
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => setAttempt(0), [position?.latitude, position?.longitude]);
-  useEffect(() => {
-    if (!position) return;
-    if (position.address) {
-      setAddress(position.address);
+  const latest = useRef(position);
+  latest.current = position;
+  const state = useRef({ done: null, at: 0, busy: false }); // last looked-up point
+
+  const check = useCallback(() => {
+    const p = latest.current;
+    if (!p) return;
+    if (p.address) {
+      setAddress(p.address);
+      state.current.done = p;
       return;
     }
-    const key = `${position.latitude.toFixed(4)},${position.longitude.toFixed(4)}`;
+    const st = state.current;
+    // another vehicle (or a long jump): do not keep showing the old address
+    const jumped = st.done && metres(st.done, p) > 2000;
+    if (jumped) {
+      setAddress(undefined);
+      st.done = null;
+      st.at = 0;
+    }
+    if (st.busy || Date.now() - st.at < ADDRESS_MIN_GAP_MS) return;
+    if (st.done && metres(st.done, p) < ADDRESS_MOVE_M) return;
+    const key = `${p.latitude.toFixed(4)},${p.longitude.toFixed(4)}`;
     if (addressCache.has(key)) {
       setAddress(addressCache.get(key));
+      st.done = p;
       return;
     }
-    let active = true;
-    let retry;
-    lookupAddress(position.latitude, position.longitude)
+    st.busy = true;
+    st.at = Date.now();
+    lookupAddress(p.latitude, p.longitude)
       .then((text) => {
         if (!text) return;
         addressCache.set(key, text);
-        if (active) setAddress(text);
+        setAddress(text);
+        st.done = p;
       })
-      .catch((error) => {
-        logWarn('address', `lookup failed (try ${attempt + 1})`, error);
-        // usually a short network drop: try again a few times
-        if (active && attempt < 4) retry = setTimeout(() => setAttempt(attempt + 1), 10000);
+      .catch((error) => logWarn('address', 'lookup failed, trying again soon', error))
+      .finally(() => {
+        st.busy = false;
       });
-    return () => {
-      active = false;
-      clearTimeout(retry);
-    };
-  }, [position?.latitude, position?.longitude, position?.address, attempt]);
+  }, []);
+
+  useEffect(check, [position?.latitude, position?.longitude, position?.address, check]);
+  useEffect(() => {
+    const timer = setInterval(check, ADDRESS_TICK_MS);
+    return () => clearInterval(timer);
+  }, [check]);
   return address;
 }
 
@@ -120,10 +147,17 @@ export function useVoltage(deviceId, attributes) {
   return found || { battery: attributes.battery };
 }
 
+const accCache = new Map(); // `${deviceId}:${ignition}` -> { at, value }
+
 export function useAccSince(deviceId, ignition) {
-  const [value, setValue] = useState({});
+  const cacheKey = `${deviceId}:${ignition}`;
+  const [value, setValue] = useState(() => accCache.get(cacheKey)?.value || {});
   useEffect(() => {
     let active = true;
+    const cached = accCache.get(cacheKey);
+    if (cached) setValue(cached.value);
+    // fetched again at most once a minute (popups are redrawn on every fix)
+    if (cached && Date.now() - cached.at < 60000) return undefined;
     const now = new Date();
     const from = new Date(now.getTime() - 7 * 24 * 3600 * 1000).toISOString();
     const start = new Date(now);
@@ -138,13 +172,16 @@ export function useAccSince(deviceId, ignition) {
           (latest, e) => (!latest || new Date(e.eventTime) > new Date(latest.eventTime) ? e : latest),
           null,
         );
-        setValue({ accSince: last?.eventTime, today: summary[0]?.distance });
+        const result = { accSince: last?.eventTime, accOn: last ? last.type === 'ignitionOn' : undefined, today: summary[0]?.distance };
+        accCache.set(cacheKey, { at: Date.now(), value: result });
+        setValue(result);
       })
       .catch(() => {});
     return () => {
       active = false;
     };
-  }, [deviceId, ignition]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cacheKey]);
   return value;
 }
 
@@ -172,8 +209,6 @@ export default function VehicleSheet({ device, position, onClose, onHeight, vari
       icon: 'history',
       onPress: () => router.push(`/device/${device.id}/playback`),
     },
-    // Trips, reports and every tracker function are on the More page
-    { key: 'more', label: 'More', icon: 'apps', onPress: () => router.push(`/device/${device.id}/more`) },
     {
       key: 'commands',
       label: 'Commands',
@@ -190,6 +225,8 @@ export default function VehicleSheet({ device, position, onClose, onHeight, vari
           `https://www.google.com/maps/dir/?api=1&destination=${position.latitude},${position.longitude}`,
         ),
     },
+    // last: Trips, reports and every tracker function are on the More page
+    { key: 'more', label: 'More', icon: 'apps', onPress: () => router.push(`/device/${device.id}/more`) },
   ];
 
   const rows = [
@@ -266,7 +303,7 @@ export default function VehicleSheet({ device, position, onClose, onHeight, vari
             </View>
           ) : (
             <View style={styles.chips}>
-              {[...actions, { key: 'trips', label: 'Trips', icon: 'timeline', onPress: () => router.push(`/device/${device.id}/trips`) }, { key: 'share', label: 'Share', icon: 'share', onPress: () => setSharing(true) }].map((action) => (
+              {[...actions.filter((a) => a.key !== 'more'), { key: 'trips', label: 'Trips', icon: 'timeline', onPress: () => router.push(`/device/${device.id}/trips`) }, { key: 'share', label: 'Share', icon: 'share', onPress: () => setSharing(true) }, ...actions.filter((a) => a.key === 'more')].map((action) => (
                 <Pressable key={action.key} style={styles.chip} onPress={action.onPress}>
                   <MaterialIcons name={action.icon} size={18} color={actionColors[action.key] || colors.teal} />
                   <Text style={styles.chipText}>{action.label}</Text>

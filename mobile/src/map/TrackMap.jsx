@@ -150,7 +150,8 @@ const TrackMap = forwardRef(function TrackMap(
         {callout && (() => {
           const car = smoothCars.find((c) => c.id === callout.carId);
           return car ? (
-            <ViewAnnotation id="car-callout" lngLat={[car.longitude, car.latitude]} anchor="bottom" offset={[0, -26]}>
+            // keyed by the newest fix: the native popup is drawn again so speed and the rest stay live
+            <ViewAnnotation key={callout.key} id="car-callout" lngLat={[car.longitude, car.latitude]} anchor="bottom" offset={[0, -26]}>
               {callout.content}
             </ViewAnnotation>
           ) : null;

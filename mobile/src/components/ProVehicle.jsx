@@ -5,8 +5,9 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { colors, formatDateTime, getState, kmh, since } from '../state/status';
 import { useAccSince, useAddress, useVoltage } from './VehicleSheet';
 import ShareLinkModal from './ShareLinkModal';
+import { useApp } from '../state/AppState';
 
-// Pro layout (full-screen map while a vehicle is open):
+// Navigator layout (id 'pro'; full-screen map while a vehicle is open):
 //  - ProTopCard: one small card on top (back, name, state, share; address on one line)
 //  - ProCallout: a small details popup that sits on the car itself (tap the car to show / hide it)
 //  - ProActionBar: five big buttons along the bottom (Track, Playback, Geo-fence, Commands, More)
@@ -44,6 +45,12 @@ export function ProCallout({ device, position, onClose }) {
   const state = getState(device, position);
   const voltage = useVoltage(device.id, attributes);
   const extras = useAccSince(device.id, attributes.ignition);
+  const { trails } = useApp();
+  // driving: time since the engine went ON (the green line starts there too); parked: since it went OFF
+  const journeyStart = trails?.[device.id]?.[0]?.time;
+  const sinceTime = attributes.ignition
+    ? (extras.accOn && extras.accSince) || journeyStart || extras.accSince
+    : (extras.accOn === false && extras.accSince) || device.lastUpdate;
   const rows = [
     ['Connection', device.status === 'online' ? 'Online' : 'Offline', device.status === 'online' ? colors.moving : colors.offline],
     ['Mode', position?.valid === false ? 'LBS' : 'GPS'],
@@ -53,7 +60,7 @@ export function ProCallout({ device, position, onClose }) {
     ['Voltage', voltage.power != null ? `${Number(voltage.power).toFixed(1)} V` : '--'],
     ['ACC', attributes.ignition === undefined ? '--' : attributes.ignition ? 'ON' : 'OFF', attributes.ignition ? colors.moving : undefined],
     ['Today', extras.today != null ? `${(extras.today / 1000).toFixed(1)} km` : '--'],
-    [state === 'moving' ? 'Moving' : 'Static', extras.accSince ? since(extras.accSince) : since(device.lastUpdate)],
+    [attributes.ignition ? 'Driving' : 'Parked', sinceTime ? since(sinceTime) : '--'],
     // only for trackers that report them (e.g. MiCODUS MV710G: armed, door, battery %)
     ...(attributes.armed !== undefined ? [['Armed', attributes.armed ? 'Yes' : 'No', attributes.armed ? colors.amber : undefined]] : []),
     ...(attributes.door !== undefined ? [['Door', attributes.door ? 'Open' : 'Closed', attributes.door ? colors.offline : undefined]] : []),
@@ -64,7 +71,7 @@ export function ProCallout({ device, position, onClose }) {
     <View style={styles.calloutWrap} collapsable={false}>
       <Pressable style={styles.callout} onPress={onClose}>
         <View style={styles.calloutHead}>
-          <Text style={styles.imei}>{device.uniqueId}</Text>
+          <Text style={styles.imei} numberOfLines={1}>{device.name}</Text>
           <Text style={[styles.smallBadge, { backgroundColor: colors[state] }]}>{stateLabel[state]}</Text>
         </View>
         <View style={styles.grid}>
@@ -121,7 +128,7 @@ const styles = StyleSheet.create({
   calloutWrap: { alignItems: 'center' },
   callout: { width: 250, backgroundColor: colors.card, borderRadius: 12, padding: 9, elevation: 8 },
   calloutHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 },
-  imei: { fontSize: 12, fontWeight: '700', color: colors.text },
+  imei: { flex: 1, marginRight: 6, fontSize: 13, fontWeight: '800', color: colors.text },
   smallBadge: { color: '#FFF', fontWeight: '800', fontSize: 11, paddingHorizontal: 7, paddingVertical: 1, borderRadius: 6, overflow: 'hidden' },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   cell: { width: '50%', paddingVertical: 1.5 },

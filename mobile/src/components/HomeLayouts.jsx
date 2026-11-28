@@ -7,6 +7,7 @@ import { colors, duration, getState, kmh, since } from '../state/status';
 import { vehicleIcon } from '../state/vehicleLook';
 import { useAddress } from './VehicleSheet';
 import ShareLinkModal from './ShareLinkModal';
+import IconBadge from './IconBadge';
 
 // Home screens of the Dashboard, Split and Simple layouts (Classic and List First use the list in
 // the Monitor screen). The map stays underneath; transparent parts of a layout show it.
@@ -64,15 +65,40 @@ function useTodayStats(deviceIds) {
 
 function CompactRow({ device, position, onPress, right }) {
   const { state, text } = stateText(device, position);
+  const acc = position?.attributes?.ignition && state !== 'offline';
   return (
     <Pressable style={styles.row} onPress={onPress} android_ripple={{ color: colors.border }}>
-      <Image source={vehicleIcon(device, state).image} style={styles.rowIcon} />
+      <View style={[styles.stripe, { backgroundColor: colors[state] }]} />
+      <View style={[styles.rowAvatar, { backgroundColor: `${colors[state]}1A` }, acc && styles.rowAvatarOn]}>
+        <Image source={vehicleIcon(device, state).image} style={styles.rowIcon} />
+      </View>
       <View style={{ flex: 1 }}>
         <Text style={styles.rowName} numberOfLines={1}>{device.name}</Text>
         <Text style={[styles.rowState, { color: colors[state] }]} numberOfLines={1}>{text}</Text>
       </View>
       {right}
     </Pressable>
+  );
+}
+
+// moving / parked / offline counts as coloured chips
+function StatusChips({ list, positions }) {
+  const count = (s) => list.filter((d) => getState(d, positions[d.id]) === s).length;
+  const chips = [
+    ['moving', 'Moving', count('moving')],
+    ['static', 'Parked', count('static')],
+    ['offline', 'Offline', count('offline') + count('inactive')],
+  ];
+  return (
+    <View style={styles.chips}>
+      {chips.map(([key, label, n]) => (
+        <View key={key} style={[styles.chip, { backgroundColor: `${colors[key]}14`, borderColor: `${colors[key]}55` }]}>
+          <View style={[styles.chipDot, { backgroundColor: colors[key] }]} />
+          <Text style={[styles.chipNumber, { color: colors[key] }]}>{n}</Text>
+          <Text style={styles.chipLabel}>{label}</Text>
+        </View>
+      ))}
+    </View>
   );
 }
 
@@ -89,25 +115,29 @@ export function DashboardHome({ list, positions, onOpen, onFit }) {
   }, [top, bottom, list.length]);
 
   const cards = [
-    ['route', stats ? `${(stats.distance / 1000).toFixed(1)} km` : '…', 'Driven today'],
-    ['timer', stats ? duration(stats.driving) || '0m' : '…', 'Engine on'],
-    ['speed', stats ? `${kmh(stats.maxSpeed)} km/h` : '…', 'Top speed'],
-    ['notifications-active', stats ? String(stats.alerts) : '…', 'Alerts today'],
+    ['route', 'blue', stats ? `${(stats.distance / 1000).toFixed(1)} km` : '…', 'Driven today'],
+    ['timer', 'teal', stats ? duration(stats.driving) || '0m' : '…', 'Engine on'],
+    ['speed', 'amber', stats ? `${kmh(stats.maxSpeed)} km/h` : '…', 'Top speed'],
+    ['notifications-active', 'red', stats ? String(stats.alerts) : '…', 'Alerts today'],
   ];
 
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
       <View style={styles.panelTop} onLayout={(e) => setTop(e.nativeEvent.layout.height)}>
         <View style={styles.summaryRow}>
-          <Text style={styles.summaryText}>{`${list.length} vehicles • ${online} online • ${moving} moving`}</Text>
-          <Pressable onPress={reload} hitSlop={10}>
+          <View>
+            <Text style={styles.summaryTitle}>Today</Text>
+            <Text style={styles.summaryText}>{`${list.length} vehicles • ${online} online • ${moving} moving`}</Text>
+          </View>
+          <Pressable onPress={reload} hitSlop={10} style={styles.refresh}>
             <MaterialIcons name="refresh" size={20} color={colors.teal} />
           </Pressable>
         </View>
+        <StatusChips list={list} positions={positions} />
         <View style={styles.grid}>
-          {cards.map(([icon, value, label]) => (
+          {cards.map(([icon, badge, value, label]) => (
             <View key={label} style={styles.stat}>
-              <MaterialIcons name={icon} size={22} color={colors.teal} />
+              <IconBadge icon={icon} color={badge} size={40} />
               <View style={{ flex: 1 }}>
                 <Text style={styles.statValue} numberOfLines={1}>{value}</Text>
                 <Text style={styles.statLabel}>{label}</Text>
@@ -147,6 +177,11 @@ export function SplitHome({ list, positions, onOpen, onFocus, onFit, focusId }) 
       style={[styles.panelBottom, landscape ? styles.splitSide : styles.splitBottom]}
       onLayout={(e) => setSize(landscape ? e.nativeEvent.layout.width : e.nativeEvent.layout.height)}
     >
+      {!landscape && <View style={styles.grabber} />}
+      <View style={styles.splitHeader}>
+        <Text style={styles.splitTitle}>{`Fleet • ${list.length}`}</Text>
+        <StatusChips list={list} positions={positions} />
+      </View>
       <FlatList
         data={list}
         keyExtractor={(d) => String(d.id)}
@@ -181,12 +216,12 @@ function SimpleCard({ device, position, onOpen, onShare }) {
   const { state, text } = stateText(device, position);
   const address = useAddress(position);
   return (
-    <View style={styles.simpleCard}>
+    <View style={[styles.simpleCard, { borderTopColor: colors[state] }]}>
       <View style={styles.simpleHead}>
         <Image source={vehicleIcon(device, state).image} style={styles.simpleIcon} />
         <View style={{ flex: 1 }}>
           <Text style={styles.simpleName} numberOfLines={1}>{device.name}</Text>
-          <Text style={[styles.simpleState, { color: colors[state] }]}>{text}</Text>
+          <Text style={[styles.simpleState, { color: colors[state], backgroundColor: `${colors[state]}17` }]}>{text}</Text>
         </View>
       </View>
       {position && (
@@ -196,12 +231,12 @@ function SimpleCard({ device, position, onOpen, onShare }) {
       )}
       <View style={styles.simpleButtons}>
         {[
-          ['map', 'Map', colors.teal, () => onOpen(device.id)],
-          ['share-location', 'Share', '#2563EB', () => onShare(device)],
-          ['history', 'Playback', '#10B981', () => router.push(`/device/${device.id}/playback`)],
-        ].map(([icon, label, color, action]) => (
-          <Pressable key={label} style={[styles.bigButton, { backgroundColor: color }]} onPress={action}>
-            <MaterialIcons name={icon} size={28} color="#FFF" />
+          ['map', 'Map', 'teal', () => onOpen(device.id)],
+          ['share-location', 'Share', 'blue', () => onShare(device)],
+          ['history', 'Playback', 'green', () => router.push(`/device/${device.id}/playback`)],
+        ].map(([icon, label, badge, action]) => (
+          <Pressable key={label} style={styles.bigButton} onPress={action}>
+            <IconBadge icon={icon} color={badge} size={50} />
             <Text style={styles.bigButtonText}>{label}</Text>
           </Pressable>
         ))}
@@ -242,29 +277,42 @@ export function SimpleHome({ list, positions, onOpen, refresh, bottomInset }) {
 const styles = StyleSheet.create({
   panelTop: { backgroundColor: colors.background, padding: 12, paddingBottom: 10, borderBottomLeftRadius: 18, borderBottomRightRadius: 18, elevation: 4 },
   summaryRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
-  summaryText: { color: colors.muted, fontWeight: '600' },
+  summaryTitle: { fontSize: 20, fontWeight: '800', color: colors.text },
+  summaryText: { color: colors.muted, fontWeight: '600', marginTop: 1 },
+  refresh: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center', elevation: 2 },
+  chips: { flexDirection: 'row', gap: 8, marginBottom: 8 },
+  chip: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 5, borderWidth: 1, borderRadius: 12, paddingHorizontal: 8, paddingVertical: 6 },
+  chipDot: { width: 8, height: 8, borderRadius: 4 },
+  chipNumber: { fontSize: 15, fontWeight: '800' },
+  chipLabel: { fontSize: 12, color: colors.muted, fontWeight: '600' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  stat: { width: '48.5%', flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.card, borderRadius: 14, padding: 12 },
+  stat: { width: '48.5%', flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.card, borderRadius: 16, padding: 10, elevation: 1 },
   statValue: { fontSize: 17, fontWeight: '800', color: colors.text },
   statLabel: { fontSize: 12, color: colors.muted },
   panelBottom: { backgroundColor: colors.card, elevation: 8 },
-  splitBottom: { height: '45%', borderTopLeftRadius: 18, borderTopRightRadius: 18, paddingTop: 6 },
+  splitBottom: { height: '45%', borderTopLeftRadius: 22, borderTopRightRadius: 22, paddingTop: 6 },
+  grabber: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: colors.border, marginBottom: 4 },
+  splitHeader: { paddingHorizontal: 12, paddingTop: 4 },
+  splitTitle: { fontSize: 16, fontWeight: '800', color: colors.text, marginBottom: 6 },
   splitSide: { width: '40%', borderTopRightRadius: 18, borderBottomRightRadius: 18 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: colors.border },
-  rowIcon: { width: 40, height: 40 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingRight: 14, paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: colors.border },
+  stripe: { width: 4, alignSelf: 'stretch', borderTopRightRadius: 3, borderBottomRightRadius: 3 },
+  rowAvatar: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  rowAvatarOn: { borderWidth: 3, borderColor: '#16A34A' },
+  rowIcon: { width: 34, height: 34 },
   rowName: { fontSize: 15, fontWeight: '700', color: colors.text },
   rowState: { fontSize: 13, fontWeight: '600', marginTop: 1 },
   focused: { backgroundColor: colors.subtle },
   detailsButton: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 14, borderWidth: 1, borderColor: colors.teal },
   detailsText: { color: colors.teal, fontWeight: '700', fontSize: 12 },
-  simpleCard: { backgroundColor: colors.card, borderRadius: 20, padding: 16, elevation: 2 },
+  simpleCard: { backgroundColor: colors.card, borderRadius: 22, padding: 16, elevation: 3, borderTopWidth: 5 },
   simpleHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   simpleIcon: { width: 64, height: 64 },
   simpleName: { fontSize: 22, fontWeight: '800', color: colors.text },
-  simpleState: { fontSize: 18, fontWeight: '700', marginTop: 2 },
+  simpleState: { alignSelf: 'flex-start', fontSize: 16, fontWeight: '800', marginTop: 4, paddingHorizontal: 10, paddingVertical: 3, borderRadius: 10, overflow: 'hidden' },
   simpleAddress: { fontSize: 16, color: colors.muted, marginTop: 10, lineHeight: 22 },
   simpleButtons: { flexDirection: 'row', gap: 10, marginTop: 14 },
-  bigButton: { flex: 1, height: 72, borderRadius: 16, alignItems: 'center', justifyContent: 'center', gap: 4 },
-  bigButtonText: { color: '#FFF', fontSize: 16, fontWeight: '800' },
+  bigButton: { flex: 1, height: 96, borderRadius: 18, alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: colors.subtle },
+  bigButtonText: { color: colors.text, fontSize: 16, fontWeight: '800' },
   empty: { textAlign: 'center', color: colors.muted, marginTop: 40, fontSize: 16 },
 });
