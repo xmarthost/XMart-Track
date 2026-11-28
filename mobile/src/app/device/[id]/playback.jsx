@@ -34,7 +34,10 @@ export default function Playback() {
     setPlaying(false);
     setIndex(0);
     Promise.all([api(`api/reports/route?${query}`), api(`api/reports/trips?${query}`), api(`api/reports/stops?${query}`)])
-      .then(([positions, trips, stops]) => {
+      .then(([all, trips, stops]) => {
+        // only real GPS fixes, in time order (trackers send stored points late after a signal loss)
+        const gps = all.filter((p) => p.valid !== false && (p.latitude || p.longitude));
+        const positions = (gps.length > 1 ? gps : all).sort((a, b) => new Date(a.fixTime) - new Date(b.fixTime));
         setRoute(positions);
         setSegments(
           [...trips.map((t) => ({ ...t, kind: 'trip' })), ...stops.map((s) => ({ ...s, kind: 'stop' }))].sort(

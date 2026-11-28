@@ -49,8 +49,9 @@ const TrackMap = forwardRef(function TrackMap(
   const { active, tiles, notice, traffic, trafficStamp } = useMapState();
   const renderedRef = useRef(false);
   // cars glide between fixes; the green line follows the roads and ends under the moving car
-  const smoothCars = useSmoothCars(cars, smooth);
   const roadLine = useMatchedTrail(trail);
+  // the followed car drives along the road line between fixes (bends, U-turns, roundabouts)
+  const smoothCars = useSmoothCars(cars, smooth, trailCarId != null ? { [trailCarId]: roadLine } : null);
   const trailCar = trailCarId != null ? smoothCars.find((c) => c.id === trailCarId) : null;
   const line = trailCar && roadLine.length > 1 ? trimLineToCar(roadLine, [trailCar.longitude, trailCar.latitude]) : roadLine;
   const lastFailRef = useRef(0);

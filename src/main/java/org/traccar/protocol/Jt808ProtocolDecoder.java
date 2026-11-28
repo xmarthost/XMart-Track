@@ -645,6 +645,13 @@ public class Jt808ProtocolDecoder extends BaseProtocolDecoder {
 
         }
 
+        // XMart: MiCODUS trackers may answer text commands in their own message types
+        String replyModel = getDeviceModel(deviceSession);
+        if (replyModel != null && isMicodus(replyModel) && type != MSG_TERMINAL_GENERAL_RESPONSE) {
+            sendGeneralResponse(channel, remoteAddress, id, type, index);
+            return decodeTextReply(deviceSession, buf, -1);
+        }
+
         return null;
     }
 

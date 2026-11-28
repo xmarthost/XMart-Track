@@ -16,6 +16,16 @@ public class Jt808ProtocolDecoderTest extends ProtocolTest {
                 "7e0900000a012345678901000152454c41593a31204f4be67e"),
                 position(Checks.ATTRIBUTES).attribute(Position.KEY_RESULT, "RELAY:1 OK"));
 
+        // XMart: MiCODUS MV710G location (power 12.5 V in field 0x82)
+        verifyDecode(decoder, binary(
+                "7e0200003f01921012279600a5000000000000000201df125c046bcaad00cd0000001426112819034201040000000030011f31011c32010b33010b340106570800000000000000008202007d02287e"),
+                position().attribute(Position.KEY_POWER, 12.5));
+
+        // XMart: MiCODUS MV710G location without a GPS fix, with the cell tower text in field 0x9f
+        verifyDecode(decoder, binary(
+                "7e020000540192101227960025000000000000000001df1253046bc93a00000000000026112819141901040000000030011f310100320100330100340100570800000000000000009f133431302c30312c323933302c363138662c33318202007f3f7e"),
+                position().attribute(Position.KEY_POWER, 12.7));
+
         verifyDecode(decoder, binary(
                 "7e0704003e0184380000500084000101003900000000000c000f01d792b7034f72e600c90000009b26101319020901040000000030011f31010ad00400000000d40164d7030100beda0105e17e"),
                 position().attribute(Position.KEY_ARCHIVE, true));

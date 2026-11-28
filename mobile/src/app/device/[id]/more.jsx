@@ -6,18 +6,33 @@ import { useApp } from '../../../state/AppState';
 import { colors, formatDateTime } from '../../../state/status';
 import { useContentStyle } from '../../../components/ui';
 import ShareLinkModal from '../../../components/ShareLinkModal';
+import { commandGroups, commandKey, trackerName } from '../../../state/trackerCommands';
 
 // Pro layout "More": every function of one vehicle in one place, grouped like common tracker apps.
 export default function More() {
   const { id } = useLocalSearchParams();
   const deviceId = Number(id);
-  const { devices } = useApp();
+  const { devices, positions } = useApp();
   const device = devices[deviceId];
   const contentStyle = useContentStyle();
   const [sharing, setSharing] = useState(false);
   if (!device) return null;
 
   const go = (path) => () => router.push(path);
+  // every function of this tracker (detected from its protocol), each opens its command directly
+  const palette = ['#16A34A', '#EF4444', '#F59E0B', '#3B82F6', '#8B5CF6', '#0EA5E9', '#14B8A6', '#64748B'];
+  const trackerGroups = commandGroups(device, positions[deviceId])
+    .filter((g) => g.title !== 'Custom')
+    .map((g, i) => ({
+      title: g.title,
+      round: true,
+      items: g.items.map((item) => [
+        item.icon,
+        item.label,
+        item.danger ? '#DC2626' : palette[i % palette.length],
+        go(`/device/${deviceId}/commands?cmd=${commandKey(item)}`),
+      ]),
+    }));
   const groups = [
     {
       title: 'Common functions',
@@ -77,6 +92,24 @@ export default function More() {
         <MaterialIcons name="chevron-right" size={26} color={colors.muted} />
       </Pressable>
 
+      <Text style={styles.section}>{`Tracker functions • ${trackerName(device, positions[deviceId])}`}</Text>
+      {trackerGroups.map((group) => (
+        <View key={group.title} style={styles.card}>
+          <Text style={styles.cardTitle}>{group.title}</Text>
+          <View style={styles.grid}>
+            {group.items.map(([icon, label, color, onPress]) => (
+              <Pressable key={label} style={styles.item} onPress={onPress}>
+                <View style={[styles.roundSmall, { backgroundColor: color }]}>
+                  <MaterialIcons name={icon} size={24} color="#FFF" />
+                </View>
+                <Text style={styles.itemText} numberOfLines={3}>{label}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+      ))}
+      <Text style={styles.section}>More</Text>
+
       {groups.map((group) => (
         <View key={group.title} style={styles.card}>
           <Text style={styles.cardTitle}>{group.title}</Text>
@@ -112,6 +145,8 @@ const styles = StyleSheet.create({
   cardTitle: { fontSize: 15, fontWeight: '700', color: colors.text, marginBottom: 10 },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   item: { width: '25%', alignItems: 'center', paddingVertical: 8 },
+  section: { fontSize: 13, fontWeight: '800', color: colors.muted, textTransform: 'uppercase', marginTop: 6 },
+  roundSmall: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
   round: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center' },
   itemText: { marginTop: 6, fontSize: 12, color: colors.muted, textAlign: 'center', fontWeight: '600' },
 });

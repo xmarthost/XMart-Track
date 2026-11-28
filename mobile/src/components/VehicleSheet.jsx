@@ -14,6 +14,7 @@ const actionColors = {
   trips: '#F59E0B',
   commands: '#007080',
   navigate: '#14B8A6',
+  more: '#64748B',
 };
 
 const compass = (deg) => ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round((((deg % 360) + 360) % 360) / 45) % 8];
@@ -171,7 +172,8 @@ export default function VehicleSheet({ device, position, onClose, onHeight, vari
       icon: 'history',
       onPress: () => router.push(`/device/${device.id}/playback`),
     },
-    { key: 'trips', label: 'Trips', icon: 'timeline', onPress: () => router.push(`/device/${device.id}/trips`) },
+    // Trips, reports and every tracker function are on the More page
+    { key: 'more', label: 'More', icon: 'apps', onPress: () => router.push(`/device/${device.id}/more`) },
     {
       key: 'commands',
       label: 'Commands',
@@ -264,7 +266,7 @@ export default function VehicleSheet({ device, position, onClose, onHeight, vari
             </View>
           ) : (
             <View style={styles.chips}>
-              {[...actions, { key: 'share', label: 'Share', icon: 'share', onPress: () => setSharing(true) }].map((action) => (
+              {[...actions, { key: 'trips', label: 'Trips', icon: 'timeline', onPress: () => router.push(`/device/${device.id}/trips`) }, { key: 'share', label: 'Share', icon: 'share', onPress: () => setSharing(true) }].map((action) => (
                 <Pressable key={action.key} style={styles.chip} onPress={action.onPress}>
                   <MaterialIcons name={action.icon} size={18} color={actionColors[action.key] || colors.teal} />
                   <Text style={styles.chipText}>{action.label}</Text>
