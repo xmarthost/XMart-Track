@@ -5,6 +5,7 @@ import { findModel } from './trackerSetup';
 export const gt06Groups = [
   {
     title: 'Control',
+    category: 'engine',
     items: [
       { label: 'Engine stop (cut fuel)', icon: 'power-settings-new', type: 'engineStop', danger: true },
       { label: 'Engine resume', icon: 'play-circle-outline', type: 'engineResume' },
@@ -12,6 +13,7 @@ export const gt06Groups = [
   },
   {
     title: 'Data upload',
+    category: 'upload',
     items: [
       {
         label: 'Upload interval',
@@ -29,6 +31,7 @@ export const gt06Groups = [
   },
   {
     title: 'SMS from tracker SIM',
+    category: 'numbers',
     items: [
       {
         label: 'Google Maps link in tracker SMS',
@@ -74,6 +77,7 @@ export const gt06Groups = [
   },
   {
     title: 'Alarms and protection',
+    category: 'protection',
     items: [
       { label: 'Vibration alarm ON', icon: 'vibration', data: 'SENALM,ON,{way}#', fields: [{ key: 'way', label: 'Alert way: 0 app only, 1 app + SMS, 2 app + SMS + call', initial: '0', numeric: true, min: 0, max: 2 }] },
       { label: 'Vibration alarm OFF', icon: 'vibration', data: 'SENALM,OFF#' },
@@ -108,6 +112,7 @@ export const gt06Groups = [
   },
   {
     title: 'Query',
+    category: 'info',
     items: [
       { label: 'Status', icon: 'info-outline', data: 'status#' },
       { label: 'Location', icon: 'my-location', data: 'DW' },
@@ -126,6 +131,7 @@ export const gt06Groups = [
   },
   {
     title: 'Custom',
+    category: 'custom',
     items: [{ label: 'Custom command', icon: 'terminal', data: '{value}', fields: [{ key: 'value', label: 'Command text' }] }],
   },
 ];
@@ -138,6 +144,7 @@ const centerPassword = { key: 'pwd', label: 'Tracker password (default 888888)',
 export const micodusGroups = [
   {
     title: 'Fuel / engine (relay)',
+    category: 'engine',
     items: [
       { label: 'Cut off fuel now', icon: 'power-settings-new', data: 'RELAY,1#', danger: true, note: 'Stops the engine at once. Use only when the vehicle is safe to stop.' },
       { label: 'Cut off fuel safely', icon: 'shield', data: 'RELAY,2#', danger: true, note: 'Cuts only when the vehicle is slower than 20 km/h (or stationary without GPS).' },
@@ -146,6 +153,7 @@ export const micodusGroups = [
   },
   {
     title: 'Arm / disarm (theft protection)',
+    category: 'protection',
     items: [
       { label: 'Arm now', icon: 'lock', data: 'ARM#' },
       { label: 'Disarm now', icon: 'lock-open', data: 'DISARM#' },
@@ -166,6 +174,7 @@ export const micodusGroups = [
   },
   {
     title: 'Alarms',
+    category: 'protection',
     items: [
       {
         label: 'Overspeed alarm ON',
@@ -206,6 +215,7 @@ export const micodusGroups = [
   },
   {
     title: 'Data upload',
+    category: 'upload',
     items: [
       {
         label: 'Upload interval',
@@ -237,6 +247,7 @@ export const micodusGroups = [
   },
   {
     title: 'Phone numbers',
+    category: 'numbers',
     items: [
       {
         label: 'SOS numbers (up to 3)',
@@ -273,6 +284,7 @@ export const micodusGroups = [
   },
   {
     title: 'Mileage',
+    category: 'info',
     items: [
       {
         label: 'Mileage counter ON',
@@ -286,6 +298,7 @@ export const micodusGroups = [
   },
   {
     title: 'Ask the tracker',
+    category: 'info',
     items: [
       { label: 'Status (battery, GPS, ACC, relay, arm)', icon: 'info-outline', data: 'STATUS#' },
       { label: 'Parameters (APN, server, timer, numbers)', icon: 'tune', data: 'PARAM#' },
@@ -298,6 +311,7 @@ export const micodusGroups = [
   },
   {
     title: 'Device',
+    category: 'info',
     items: [
       { label: 'Time zone GMT+5 (Pakistan)', icon: 'schedule', data: 'GMT,E,5#' },
       { label: 'Data time zone GMT+5 (Pakistan)', icon: 'schedule', data: 'DATAGMT,E,5#' },
@@ -306,6 +320,7 @@ export const micodusGroups = [
   },
   {
     title: 'Custom',
+    category: 'custom',
     items: [{ label: 'Custom command', icon: 'terminal', data: '{value}', fields: [{ key: 'value', label: 'Command text' }] }],
   },
 ];
@@ -315,6 +330,7 @@ export const micodusGroups = [
 export const genericGroups = [
   {
     title: 'Control',
+    category: 'engine',
     items: [
       { label: 'Engine stop (cut fuel)', icon: 'power-settings-new', type: 'engineStop', danger: true },
       { label: 'Engine resume', icon: 'play-circle-outline', type: 'engineResume' },
@@ -324,6 +340,7 @@ export const genericGroups = [
   },
   {
     title: 'Device',
+    category: 'info',
     items: [
       { label: 'Ask for the location now', icon: 'my-location', type: 'positionSingle' },
       { label: 'Restart tracker', icon: 'restart-alt', type: 'rebootDevice' },
@@ -331,6 +348,7 @@ export const genericGroups = [
   },
   {
     title: 'Custom',
+    category: 'custom',
     items: [{ label: 'Custom command', icon: 'terminal', data: '{value}', fields: [{ key: 'value', label: 'Command text (from the tracker manual)' }] }],
   },
 ];
@@ -355,6 +373,16 @@ export const trackerName = (device, position) => {
   if (isMicodus(device, position)) return 'MiCODUS MV710G';
   return isGt06(device, position) ? 'WanWay G19S / GT06' : device?.model || 'Tracker';
 };
+
+// command groups a dealer can switch on or off for a customer (Rights)
+export const COMMAND_CATEGORIES = [
+  { key: 'engine', label: 'Fuel / engine control' },
+  { key: 'protection', label: 'Arm, alarms and protection' },
+  { key: 'upload', label: 'Upload interval' },
+  { key: 'numbers', label: 'SOS and phone numbers' },
+  { key: 'info', label: 'Status, location and device' },
+  { key: 'custom', label: 'Custom command' },
+];
 
 // a short id for every command, used by the More page to open one directly
 export const commandKey = (item) => item.label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');

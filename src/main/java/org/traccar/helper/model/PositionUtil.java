@@ -78,9 +78,13 @@ public final class PositionUtil {
     }
 
     public static List<Position> getLatestPositions(Storage storage, long userId) throws StorageException {
+        // XMart: an administrator sees the latest position of every vehicle on the server
+        User user = storage.getObject(User.class, new Request(
+                new Columns.Include("administrator"), new Condition.Equals("id", userId)));
+        Condition devices = user != null && user.getAdministrator()
+                ? null : new Condition.Permission(User.class, userId, Device.class);
         return storage.getObjects(Position.class, new Request(
-                new Columns.All(),
-                new Condition.LatestPositions(new Condition.Permission(User.class, userId, Device.class))));
+                new Columns.All(), new Condition.LatestPositions(devices)));
     }
 
 }

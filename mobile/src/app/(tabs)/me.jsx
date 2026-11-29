@@ -7,26 +7,29 @@ import { getBase, logout } from '../../api/server';
 import { unregisterPush } from '../../state/push';
 import { useApp } from '../../state/AppState';
 import { colors } from '../../state/status';
-import { isAdmin, isManager, roleName } from '../../state/role';
+import { isAdmin, isManager, rightsOf, roleName } from '../../state/role';
 
 export default function Me() {
   const { user, setUser, connected } = useApp();
   const web = (path) => Linking.openURL(`${getBase()}/${path}`);
 
   const manager = isManager(user);
+  const rights = rightsOf(user);
   const items = [
     ...(manager
       ? [
           ['storefront', isAdmin(user) ? 'Admin portal: customers & dealers' : 'Dealer portal: dashboard & customers', () => router.push('/customers')],
           ['add-circle-outline', 'Add a tracker', () => router.push('/devices?add=1')],
         ]
-      : []),
+      : rights.addTrackers
+        ? [['add-circle-outline', 'Add a tracker', () => router.push('/devices?add=1')]]
+        : []),
     ['dashboard', 'Fleet overview', () => router.push('/overview')],
-    ['assessment', 'Reports', () => router.push('/reports')],
-    ['sms', 'SMS alerts', () => router.push('/alert-settings')],
+    ...(rights.can('playback') ? [['assessment', 'Reports', () => router.push('/reports')]] : []),
+    ...(rights.can('alerts') ? [['sms', 'SMS alerts', () => router.push('/alert-settings')]] : []),
     ['notifications-active', 'Notification setup (app closed)', () => router.push('/notification-setup')],
     ['devices', manager ? 'Devices (add by IMEI)' : 'My vehicles', () => router.push('/devices')],
-    ['hexagon', 'Geofences', () => router.push('/geofences')],
+    ...(rights.can('geofences') ? [['hexagon', 'Geofences', () => router.push('/geofences')]] : []),
     ['dashboard-customize', 'Layout & theme', () => router.push('/appearance')],
     ['security', 'Account, password & delete account', () => router.push('/account')],
     ['policy', 'Privacy policy', () => Linking.openURL(`${getBase()}/privacy.html`)],

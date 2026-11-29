@@ -23,6 +23,7 @@ export default function Playback() {
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState('Medium');
   const [trackWidth, setTrackWidth] = useState(0);
+  const [loadError, setLoadError] = useState(null);
   const cameraRef = useRef(null);
   const { positions: livePositions, devices } = useApp();
   const last = livePositions[deviceId];
@@ -33,17 +34,15 @@ export default function Playback() {
     const query = `deviceId=${deviceId}&from=${from.toISOString()}&to=${to.toISOString()}`;
     setPlaying(false);
     setIndex(0);
-    Promise.all([api(`api/reports/route?${query}`), api(`api/reports/trips?${query}`), api(`api/reports/stops?${query}`)])
-      .then(([all, trips, stops]) => {
+    setLoadError(null);
+    // the three reports load on their own: a slow or failed trips/stops report never hides the route
+    const long = { timeout: 60000 };
+    api(`api/reports/route?${query}`, long)
+      .then((all) => {
         // only real GPS fixes, in time order (trackers send stored points late after a signal loss)
         const gps = all.filter((p) => p.valid !== false && (p.latitude || p.longitude));
         const positions = (gps.length > 1 ? gps : all).sort((a, b) => new Date(a.fixTime) - new Date(b.fixTime));
         setRoute(positions);
-        setSegments(
-          [...trips.map((t) => ({ ...t, kind: 'trip' })), ...stops.map((s) => ({ ...s, kind: 'stop' }))].sort(
-            (a, b) => new Date(a.startTime) - new Date(b.startTime),
-          ),
-        );
         if (positions.length > 1) {
           const lngs = positions.map((p) => p.longitude);
           const lats = positions.map((p) => p.latitude);
@@ -57,10 +56,20 @@ export default function Playback() {
           );
         }
       })
-      .catch(() => {
+      .catch((e) => {
         setRoute([]);
-        setSegments([]);
+        setLoadError(`Route could not be loaded: ${String(e.message || e).slice(0, 120)}`);
       });
+    Promise.all([
+      api(`api/reports/trips?${query}`, long).catch(() => []),
+      api(`api/reports/stops?${query}`, long).catch(() => []),
+    ]).then(([trips, stops]) =>
+      setSegments(
+        [...trips.map((t) => ({ ...t, kind: 'trip' })), ...stops.map((s) => ({ ...s, kind: 'stop' }))].sort(
+          (a, b) => new Date(a.startTime) - new Date(b.startTime),
+        ),
+      ),
+    );
   }, [deviceId, day]);
 
   // playback steps through the vehicle's movements only: points where it stood still are skipped
@@ -178,7 +187,11 @@ export default function Playback() {
       <FlatList
         data={segments}
         keyExtractor={(s) => `${s.kind}-${s.startTime}`}
-        ListEmptyComponent={<Text style={[styles.muted, { textAlign: 'center', padding: 24 }]}>No trips this day</Text>}
+        ListEmptyComponent={
+          <Text style={[styles.muted, { textAlign: 'center', padding: 24 }, loadError && { color: colors.offline }]}>
+            {loadError || (route.length > 1 ? `No trips this day (${route.length} GPS points, the vehicle did not drive)` : 'No GPS points saved this day')}
+          </Text>
+        }
         renderItem={({ item }) => (
           <Pressable
             style={styles.segment}

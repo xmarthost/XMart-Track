@@ -21,6 +21,7 @@ import org.traccar.helper.LogAction;
 import org.traccar.model.BaseModel;
 import org.traccar.model.Device;
 import org.traccar.model.Group;
+import org.traccar.model.ManagedUser;
 import org.traccar.model.ObjectOperation;
 import org.traccar.model.Permission;
 import org.traccar.model.User;
@@ -95,6 +96,22 @@ public abstract class BaseObjectResource<T extends BaseModel> extends BaseResour
             cacheManager.invalidatePermission(true, User.class, getUserId(), baseClass, entity.getId(), true);
             connectionManager.invalidatePermission(true, User.class, getUserId(), baseClass, entity.getId(), true);
             actionLogger.link(request, getUserId(), User.class, getUserId(), baseClass, entity.getId());
+            // XMart: a tracker a customer adds is also linked to the customer's dealer(s)
+            if (entity instanceof Device) {
+                for (Permission managed : storage.getPermissions(User.class, 0, ManagedUser.class, getUserId())) {
+                    long dealerId = managed.getOwnerId();
+                    User dealer = storage.getObject(User.class, new Request(
+                            new Columns.Include("administrator", "userLimit"), new Condition.Equals("id", dealerId)));
+                    if (dealerId != getUserId() && dealer != null && !dealer.getAdministrator()
+                            && dealer.getUserLimit() != 0) {
+                        storage.addPermission(new Permission(User.class, dealerId, Device.class, entity.getId()));
+                        cacheManager.invalidatePermission(
+                                true, User.class, dealerId, Device.class, entity.getId(), true);
+                        connectionManager.invalidatePermission(
+                                true, User.class, dealerId, Device.class, entity.getId(), true);
+                    }
+                }
+            }
         }
 
         return Response.ok(entity).build();

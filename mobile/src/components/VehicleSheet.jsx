@@ -8,6 +8,8 @@ import ShareLinkModal from './ShareLinkModal';
 import ExpiredNote from './ExpiredNote';
 import { logWarn } from '../state/log';
 import { colors, duration, formatDateTime, getState, isExpired, kmh, since } from '../state/status';
+import { rightsOf } from '../state/role';
+import { useApp } from '../state/AppState';
 
 const actionColors = {
   geofence: '#DC2626',
@@ -187,6 +189,8 @@ export function useAccSince(deviceId, ignition) {
 }
 
 export default function VehicleSheet({ device, position, onClose, onHeight, variant = 'full', bottomOffset = 0 }) {
+  const { user } = useApp();
+  const rights = rightsOf(user);
   const [expanded, setExpanded] = useState(false);
   const [sharing, setSharing] = useState(false);
   const attributes = position?.attributes || {};
@@ -202,6 +206,8 @@ export default function VehicleSheet({ device, position, onClose, onHeight, vari
     inactive: 'Inactive',
   }[state];
 
+  // options the dealer has switched off for this customer are left out (Rights)
+  const allowed = { geofence: rights.can('geofences'), playback: rights.can('playback'), commands: rights.commands, navigate: rights.can('navigate'), trips: rights.can('playback'), share: rights.can('share') };
   const actions = [
     { key: 'geofence', label: 'Geofence', icon: 'fence', onPress: () => router.push(`/geofences?deviceId=${device.id}`) },
     {
@@ -228,7 +234,7 @@ export default function VehicleSheet({ device, position, onClose, onHeight, vari
     },
     // last: Trips, reports and every tracker function are on the More page
     { key: 'more', label: 'More', icon: 'apps', onPress: () => router.push(`/device/${device.id}/more`) },
-  ];
+  ].filter((a) => allowed[a.key] !== false);
 
   const rows = [
     ['schedule', formatDateTime(device.lastUpdate)],
@@ -305,7 +311,7 @@ export default function VehicleSheet({ device, position, onClose, onHeight, vari
             </View>
           ) : (
             <View style={styles.chips}>
-              {[...actions.filter((a) => a.key !== 'more'), { key: 'trips', label: 'Trips', icon: 'timeline', onPress: () => router.push(`/device/${device.id}/trips`) }, { key: 'share', label: 'Share', icon: 'share', onPress: () => setSharing(true) }, ...actions.filter((a) => a.key === 'more')].map((action) => (
+              {[...actions.filter((a) => a.key !== 'more'), { key: 'trips', label: 'Trips', icon: 'timeline', onPress: () => router.push(`/device/${device.id}/trips`) }, { key: 'share', label: 'Share', icon: 'share', onPress: () => setSharing(true) }, ...actions.filter((a) => a.key === 'more')].filter((a) => allowed[a.key] !== false).map((action) => (
                 <Pressable key={action.key} style={styles.chip} onPress={action.onPress}>
                   <MaterialIcons name={action.icon} size={18} color={actionColors[action.key] || colors.teal} />
                   <Text style={styles.chipText}>{action.label}</Text>
@@ -333,12 +339,16 @@ export default function VehicleSheet({ device, position, onClose, onHeight, vari
             <Text style={styles.name} numberOfLines={1}>
               {device.name}
             </Text>
-            <Pressable onPress={() => setSharing(true)} hitSlop={10} style={{ marginRight: 18 }}>
-              <MaterialIcons name="share" size={22} color={colors.teal} />
-            </Pressable>
-            <Pressable onPress={() => router.push(`/devices?id=${device.id}`)} hitSlop={10} style={{ marginRight: 18 }}>
-              <MaterialIcons name="edit" size={22} color={colors.teal} />
-            </Pressable>
+            {rights.can('share') && (
+              <Pressable onPress={() => setSharing(true)} hitSlop={10} style={{ marginRight: 18 }}>
+                <MaterialIcons name="share" size={22} color={colors.teal} />
+              </Pressable>
+            )}
+            {rights.editVehicles && (
+              <Pressable onPress={() => router.push(`/devices?id=${device.id}`)} hitSlop={10} style={{ marginRight: 18 }}>
+                <MaterialIcons name="edit" size={22} color={colors.teal} />
+              </Pressable>
+            )}
             <Pressable onPress={onClose} hitSlop={10}>
               <MaterialIcons name="close" size={24} color={colors.muted} />
             </Pressable>

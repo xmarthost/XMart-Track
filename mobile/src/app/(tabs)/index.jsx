@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Image, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, Image, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router, useNavigation } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -39,7 +39,7 @@ const BAR_SPACE = 84; // the Full Map option bar and its margin
 const homeLabel = { classic: 'List', list: 'List', fullmap: 'Vehicles', pro: 'Vehicles', dashboard: 'Dashboard', split: 'Split', simple: 'Vehicles' };
 
 export default function Monitor() {
-  const { user, devices, positions, trails, selectedId, setSelectedId, refresh } = useApp();
+  const { user, devices, positions, trails, selectedId, setSelectedId, refresh, loaded } = useApp();
   const layout = useLayout();
   // 'list' = the layout's home screen, 'map' = the full map; Classic opens on the map
   const look = looks[layout] || looks.classic;
@@ -432,7 +432,10 @@ export default function Monitor() {
                   overScrollMode="never"
                   contentContainerStyle={{ paddingBottom: 24 }}
                   ListEmptyComponent={
-                    Object.keys(devices).length === 0 ? (
+                    !loaded ? (
+                      // vehicles are still loading: no "Add your first tracker" flash
+                      <ActivityIndicator style={{ marginTop: 40 }} color={colors.teal} size="large" />
+                    ) : Object.keys(devices).length === 0 ? (
                       // a new account: dealers add a tracker, customers wait for their dealer
                       <View style={styles.welcome}>
                         <MaterialIcons name={isManager(user) ? 'add-circle-outline' : 'directions-car'} size={44} color={colors.teal} />

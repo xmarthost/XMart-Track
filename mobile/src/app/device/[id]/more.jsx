@@ -8,6 +8,7 @@ import { useContentStyle } from '../../../components/ui';
 import IconBadge from '../../../components/IconBadge';
 import ShareLinkModal from '../../../components/ShareLinkModal';
 import { commandGroups, commandKey, trackerName } from '../../../state/trackerCommands';
+import { rightsOf } from '../../../state/role';
 
 // More: every function of one vehicle. First the engine cut / restore, then reports, then all the
 // functions of this tracker (detected from its protocol), then vehicle and app settings.
@@ -16,7 +17,8 @@ const groupColors = ['amber', 'blue', 'purple', 'sky', 'teal', 'indigo', 'pink',
 export default function More() {
   const { id } = useLocalSearchParams();
   const deviceId = Number(id);
-  const { devices, positions } = useApp();
+  const { devices, positions, user } = useApp();
+  const rights = rightsOf(user);
   const device = devices[deviceId];
   const contentStyle = useContentStyle();
   const [sharing, setSharing] = useState(false);
@@ -25,7 +27,12 @@ export default function More() {
   const position = positions[deviceId];
   const go = (path) => () => router.push(path);
   const command = (item) => go(`/device/${deviceId}/commands?cmd=${commandKey(item)}`);
-  const groups = commandGroups(device, position).filter((g) => g.title !== 'Custom');
+  const groups = rights.commands
+    ? commandGroups(device, position)
+        .filter((g) => g.title !== 'Custom' && rights.commandGroup(g.category))
+        .map((g) => ({ ...g, items: g.items.filter((i) => rights.fuelCut || !i.danger) }))
+        .filter((g) => g.items.length)
+    : [];
   // the engine group (G19S "Control", MV710G "Fuel / engine (relay)") goes on top
   const engineGroup = groups.find((g) => g.items.some((i) => i.danger));
   const engineItems = engineGroup ? engineGroup.items : [];
@@ -34,14 +41,18 @@ export default function More() {
     {
       title: 'Reports',
       items: [
-        ['route', 'Playback', 'blue', go(`/device/${deviceId}/playback`)],
-        ['timeline', 'Trips', 'teal', go(`/device/${deviceId}/trips`)],
-        ['local-parking', 'Parking', 'indigo', go(`/device/${deviceId}/trips`)],
-        ['insights', 'Summary', 'purple', go('/reports')],
-        ['speed', 'Mileage', 'sky', go('/reports')],
+        ...(rights.can('playback')
+          ? [
+              ['route', 'Playback', 'blue', go(`/device/${deviceId}/playback`)],
+              ['timeline', 'Trips', 'teal', go(`/device/${deviceId}/trips`)],
+              ['local-parking', 'Parking', 'indigo', go(`/device/${deviceId}/trips`)],
+              ['insights', 'Summary', 'purple', go('/reports')],
+              ['speed', 'Mileage', 'sky', go('/reports')],
+            ]
+          : []),
         ['notifications-active', 'Alerts', 'red', go('/(tabs)/alerts')],
-        ['fence', 'Geo-fence', 'amber', go(`/geofences?deviceId=${deviceId}`)],
-        ['share-location', 'Share location', 'pink', () => setSharing(true)],
+        ...(rights.can('geofences') ? [['fence', 'Geo-fence', 'amber', go(`/geofences?deviceId=${deviceId}`)]] : []),
+        ...(rights.can('share') ? [['share-location', 'Share location', 'pink', () => setSharing(true)]] : []),
       ],
     },
     ...groups
@@ -50,7 +61,7 @@ export default function More() {
         title: g.title,
         items: g.items.map((item) => [item.icon, item.label, item.danger ? 'red' : groupColors[i % groupColors.length], command(item)]),
       })),
-    {
+    rights.editVehicles && {
       title: 'Vehicle settings',
       items: [
         ['edit', 'Name & SIM', 'slate', go(`/devices?id=${deviceId}`)],
@@ -62,7 +73,7 @@ export default function More() {
     {
       title: 'App',
       items: [
-        ['notifications', 'Alert settings', 'slate', go('/alert-settings')],
+        ...(rights.can('alerts') ? [['notifications', 'Alert settings', 'slate', go('/alert-settings')]] : []),
         ['dashboard-customize', 'Layout & theme', 'slate', go('/appearance')],
         ['summarize', 'Fleet overview', 'slate', go('/overview')],
         ['bug-report', 'Diagnostics', 'slate', go('/diagnostics')],
@@ -95,7 +106,7 @@ export default function More() {
         </View>
       )}
 
-      {sections.map((section) => (
+      {sections.filter(Boolean).map((section) => (
         <View key={section.title} style={styles.card}>
           <Text style={styles.cardTitle}>{section.title}</Text>
           <View style={styles.grid}>
@@ -109,11 +120,11 @@ export default function More() {
         </View>
       ))}
 
-      <Pressable style={styles.commands} onPress={go(`/device/${deviceId}/commands`)}>
+      {rights.commands && <Pressable style={styles.commands} onPress={go(`/device/${deviceId}/commands`)}>
         <IconBadge icon="terminal" color="slate" size={40} />
         <Text style={styles.commandsText}>All commands and tracker replies</Text>
         <MaterialIcons name="chevron-right" size={26} color={colors.muted} />
-      </Pressable>
+      </Pressable>}
       <ShareLinkModal device={device} visible={sharing} onClose={() => setSharing(false)} />
     </ScrollView>
   );

@@ -10,7 +10,7 @@ import { Button, Card, Chips, Code, Empty, Field, SwitchRow, ui, useContentStyle
 import ExpiryPicker, { expiryColor, expiryText } from '../components/ExpiryPicker';
 import ModelPicker from '../components/ModelPicker';
 import { findModel, setupFor } from '../state/trackerSetup';
-import { isManager } from '../state/role';
+import { isManager, rightsOf } from '../state/role';
 
 const apns = [
   { value: 'jazzconnect.mobilinkworld.com', label: 'Jazz' },
@@ -41,6 +41,7 @@ export default function Devices() {
   const contentStyle = useContentStyle();
   const { devices, refresh, user } = useApp();
   const manager = isManager(user);
+  const rights = rightsOf(user);
   const { id: openId, add, customer: customerParam } = useLocalSearchParams();
   const [editing, setEditing] = useState(null);
   const [host, setHost] = useState('');
@@ -65,7 +66,7 @@ export default function Devices() {
 
   // "Add a tracker" from Me / the dealer portal: open the add form directly
   useEffect(() => {
-    if (add && manager) {
+    if (add && rights.addTrackers) {
       const inYear = new Date();
       inYear.setFullYear(inYear.getFullYear() + 1);
       inYear.setHours(23, 59, 59, 0);
@@ -298,7 +299,11 @@ export default function Devices() {
           </Card>
         )}
         {editing.id && setupCard(editing)}
-        <Button title="Save" icon="check" loading={saving} onPress={save} />
+        {rights.editVehicles || !editing.id ? (
+          <Button title="Save" icon="check" loading={saving} onPress={save} />
+        ) : (
+          <Text style={[ui.help, { textAlign: 'center' }]}>Your dealer manages this vehicle's settings.</Text>
+        )}
         <Button title="Cancel" outline color={colors.muted} onPress={() => setEditing(null)} />
         {editing.id && manager && <Button title="Delete device" icon="delete-outline" color={colors.offline} onPress={() => remove(editing)} />}
       </ScrollView>
@@ -315,7 +320,7 @@ export default function Devices() {
           <Button title="Done" outline onPress={() => setAdded(null)} />
         </>
       )}
-      {manager && (
+      {rights.addTrackers && (
         <Button title="Add a tracker" icon="add-circle-outline" onPress={() => router.setParams({ add: String(Date.now()) })} />
       )}
       <Card>

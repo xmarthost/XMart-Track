@@ -49,7 +49,7 @@ export default function Login() {
     setError(null);
     try {
       const user = registering
-        ? await register(server, name.trim(), email.trim(), password)
+        ? await register(server, name.trim(), email.trim().toLowerCase(), password)
         : await login(server, email.trim(), password);
       setUser(user);
       router.replace('/(tabs)');
@@ -83,7 +83,7 @@ export default function Login() {
           )}
           <TextInput
             style={styles.input}
-            placeholder="Email or phone number"
+            placeholder="Username, phone or email"
             autoCapitalize="none"
             keyboardType="default"
             value={email}

@@ -21,6 +21,7 @@ const TRAIL_CLEAR_AFTER_OFF_MS = 30000;
 export function AppProvider({ children }) {
   const [user, setUser] = useState(null);
   const [devices, setDevices] = useState({});
+  const [loaded, setLoaded] = useState(false); // the vehicle list has been fetched once
   const [positions, setPositions] = useState({});
   const [events, setEvents] = useState([]);
   const [trails, setTrails] = useState({});
@@ -82,7 +83,14 @@ export function AppProvider({ children }) {
     const [deviceList, positionList] = await Promise.all([api('api/devices'), api('api/positions')]);
     setDevices(Object.fromEntries(deviceList.map((d) => [d.id, d])));
     applyPositions(positionList);
+    setLoaded(true);
   }, [applyPositions]);
+
+  // another login: start empty (no vehicles of the previous account) until its list is loaded
+  useEffect(() => {
+    setLoaded(false);
+    setDevices({});
+  }, [user?.id]);
 
   // live updates over the websocket, plus a 10 second refresh as a safety net
   useEffect(() => {
@@ -202,6 +210,7 @@ export function AppProvider({ children }) {
   }, [user?.id, selectedId, loadTrail]);
 
   const value = {
+    loaded,
     user,
     setUser,
     devices,

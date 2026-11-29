@@ -20,12 +20,14 @@ import { useApp } from '../../../state/AppState';
 import { colors, formatDateTime } from '../../../state/status';
 import { Button } from '../../../components/ui';
 import { commandGroups, commandKey, isMicodus, trackerName } from '../../../state/trackerCommands';
+import { rightsOf } from '../../../state/role';
 
 
 export default function Commands() {
   const { id, cmd } = useLocalSearchParams();
   const deviceId = Number(id);
-  const { devices, positions, events } = useApp();
+  const { devices, positions, events, user } = useApp();
+  const rights = rightsOf(user);
   const insets = useSafeAreaInsets();
   const device = devices[deviceId];
   const [selected, setSelected] = useState(null);
@@ -36,7 +38,11 @@ export default function Commands() {
   const [showAll, setShowAll] = useState(false);
   const [supported, setSupported] = useState(null); // command types the server can send to this tracker
   const position = positions[deviceId];
-  const groups = commandGroups(device, position);
+  // only the command groups the dealer allows this customer (Rights)
+  const groups = commandGroups(device, position)
+    .filter((g) => rights.commandGroup(g.category))
+    .map((g) => ({ ...g, items: g.items.filter((i) => rights.fuelCut || !i.danger) }))
+    .filter((g) => g.items.length);
 
   useEffect(() => {
     api(`api/commands/types?deviceId=${deviceId}`)
@@ -123,7 +129,13 @@ export default function Commands() {
           <View style={[styles.dot, { backgroundColor: device?.status === 'online' ? colors.moving : colors.inactive }]} />
           <Text style={styles.subtitle}>{`${device?.name || ''} • ${device?.status === 'online' ? 'Online' : 'Offline'}${` • ${trackerName(device, position)}`}`}</Text>
         </View>
-        {groups.map((group) => (
+        {!rights.commands && (
+          <View style={styles.group}>
+            <Text style={styles.groupTitle}>Commands are off</Text>
+            <Text style={styles.empty}>Your dealer has switched off sending commands for this account.</Text>
+          </View>
+        )}
+        {rights.commands && groups.map((group) => (
           <View key={group.title} style={styles.group}>
             <Text style={styles.groupTitle}>{group.title}</Text>
             {group.items.map((item, index) => (

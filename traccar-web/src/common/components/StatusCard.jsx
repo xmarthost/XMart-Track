@@ -178,6 +178,10 @@ const StatusCard = ({ deviceId, position, onClose, disableActions, desktopPaddin
   const shareDisabled = useSelector((state) => state.session.server.attributes.disableShare);
   const user = useSelector((state) => state.session.user);
   const device = useSelector((state) => state.devices.items[deviceId]);
+  // options the dealer switched off for this customer (user attributes xm.rights.*)
+  const isManagerUser = user.administrator || (user.userLimit || 0) !== 0;
+  const hidden = isManagerUser ? [] : String(user.attributes?.['xm.rights.hide'] || '').split(',');
+  const noFuelCut = !isManagerUser && Boolean(user.attributes?.['xm.rights.noFuelCut']);
 
   const deviceImage = device?.attributes?.deviceImage;
 
@@ -482,7 +486,12 @@ const StatusCard = ({ deviceId, position, onClose, disableActions, desktopPaddin
                     <IconButton
                       color={attributes.blocked ? 'success' : 'error'}
                       onClick={() => setEngine(attributes.blocked ? 'engineResume' : 'engineStop')}
-                      disabled={disableActions || readonly || limitCommands}
+                      disabled={
+                        disableActions ||
+                        readonly ||
+                        limitCommands ||
+                        (noFuelCut && !attributes.blocked)
+                      }
                     >
                       <PowerSettingsNewIcon />
                     </IconButton>
@@ -504,7 +513,7 @@ const StatusCard = ({ deviceId, position, onClose, disableActions, desktopPaddin
                     </IconButton>
                   </span>
                 </Tooltip>
-                {!shareDisabled && !user.temporary && (
+                {!shareDisabled && !user.temporary && !hidden.includes('share') && (
                   <Tooltip title={t('sharedShare')}>
                     <span>
                       <IconButton

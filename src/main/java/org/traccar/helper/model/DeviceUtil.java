@@ -42,9 +42,13 @@ public final class DeviceUtil {
             Storage storage, long userId,
             Collection<Long> deviceIds, Collection<Long> groupIds) throws StorageException {
 
+        // XMart: an administrator can report on every vehicle on the server (dealers' and customers' too)
+        User user = storage.getObject(User.class, new Request(
+                new Columns.Include("administrator"), new Condition.Equals("id", userId)));
+        boolean admin = user != null && user.getAdministrator();
         var devices = storage.getObjects(Device.class, new Request(
                 new Columns.All(),
-                new Condition.Permission(User.class, userId, Device.class)));
+                admin ? null : new Condition.Permission(User.class, userId, Device.class)));
 
         if (deviceIds.isEmpty() && groupIds.isEmpty()) {
             return devices;

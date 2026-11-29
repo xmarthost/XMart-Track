@@ -5,7 +5,8 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { api, apiJson } from '../api/server';
 import { useApp } from '../state/AppState';
 import { colors } from '../state/status';
-import { isAdmin, isDealer } from '../state/role';
+import { APP_FEATURES, isAdmin, isDealer } from '../state/role';
+import { COMMAND_CATEGORIES } from '../state/trackerCommands';
 import { Button, Card, Field, SwitchRow, ui, useContentStyle } from '../components/ui';
 import ExpiryPicker, { expiryColor, expiryText } from '../components/ExpiryPicker';
 
@@ -56,17 +57,46 @@ export default function Customer() {
   if (!account) return <View style={ui.screen} />;
   const dealerAccount = isDealer(account) || Boolean(newDealer && isNew);
   const set = (changes) => setAccount({ ...account, ...changes });
+  // rights kept on the customer's account (user attributes xm.rights.*), see state/role.js
+  const rightsAttr = account.attributes || {};
+  const listOf = (key) => new Set(String(rightsAttr[key] || '').split(',').filter(Boolean));
+  const hiddenGroups = listOf('xm.rights.commandGroups');
+  const hiddenFeatures = listOf('xm.rights.hide');
+  const setRight = (key, value) => {
+    const attributes = { ...rightsAttr };
+    if (value === undefined || value === '') delete attributes[key];
+    else attributes[key] = value;
+    setAccount({ ...account, attributes });
+  };
+  // playback also switches the server's report access (disableReports), in one update
+  const setPlayback = (on) => {
+    const next = new Set(hiddenFeatures);
+    if (on) next.delete('playback');
+    else next.add('playback');
+    const attributes = { ...rightsAttr };
+    if (next.size) attributes['xm.rights.hide'] = [...next].join(',');
+    else delete attributes['xm.rights.hide'];
+    setAccount({ ...account, disableReports: !on, attributes });
+  };
+  // a switch ON removes the item from the hidden list, OFF adds it
+  const setList = (key, current, item, on) => {
+    const next = new Set(current);
+    if (on) next.delete(item);
+    else next.add(item);
+    setRight(key, [...next].join(','));
+  };
 
   const save = async () => {
     if (!account.name.trim() || !account.email.trim()) {
-      Alert.alert('Account', 'Name and login (email or phone) are required.');
+      Alert.alert('Account', 'Name and login (username, phone or email) are required.');
       return;
     }
     if (isNew && password.length < 6) {
       Alert.alert('Account', 'Password: at least 6 characters.');
       return;
     }
-    const body = { ...account, name: account.name.trim(), email: account.email.trim() };
+    // logins are matched in lower case on the server
+    const body = { ...account, name: account.name.trim(), email: account.email.trim().toLowerCase() };
     body.expirationTime = null; // accounts stay live; expiry is set on each vehicle
     if (password) body.password = password;
     setSaving(true);
@@ -135,7 +165,7 @@ export default function Customer() {
       <Stack.Screen options={{ title: isNew ? (dealerAccount ? 'New dealer' : 'New customer') : account.name }} />
       <Card title={dealerAccount ? 'Dealer account' : 'Customer account'}>
         <Field label="Name" value={account.name} onChangeText={(name) => set({ name })} placeholder="Customer name" />
-        <Field label="Login (email or phone)" value={account.email} onChangeText={(email) => set({ email })} autoCapitalize="none" placeholder="03001234567" />
+        <Field label="Login: username, phone or email" value={account.email} onChangeText={(email) => set({ email })} autoCapitalize="none" placeholder="ali.khan or 03001234567" />
         <Field label="Contact phone" value={account.phone || ''} onChangeText={(phone) => set({ phone })} keyboardType="phone-pad" placeholder="03001234567" />
         <Field
           label={isNew ? 'Password' : 'New password (leave empty to keep)'}
@@ -147,9 +177,37 @@ export default function Customer() {
       </Card>
 
 
-      <Card title="Rights">
+      <Card title="Rights" subtitle={dealerAccount ? undefined : 'What this customer can see and do in the app and on the website.'}>
         <SwitchRow label="Account active" value={!account.disabled} onValueChange={(on) => set({ disabled: !on })} />
-        <SwitchRow label="Can send commands (fuel cut, settings)" value={!account.limitCommands} onValueChange={(on) => set({ limitCommands: !on })} />
+        {!dealerAccount && (
+          <>
+            <SwitchRow label="Can add trackers himself" value={account.deviceLimit !== 0} onValueChange={(on) => set({ deviceLimit: on ? -1 : 0 })} />
+            <SwitchRow label="Can change vehicle settings (name, icon, numbers)" value={!account.deviceReadonly} onValueChange={(on) => set({ deviceReadonly: !on })} />
+          </>
+        )}
+        <SwitchRow label="Can send commands" value={!account.limitCommands} onValueChange={(on) => set({ limitCommands: !on })} />
+        {!dealerAccount && !account.limitCommands && (
+          <View style={{ marginLeft: 12, paddingLeft: 10, borderLeftWidth: 2, borderLeftColor: colors.border }}>
+            <SwitchRow label="Fuel cut / engine stop" value={!rightsAttr['xm.rights.noFuelCut']} onValueChange={(on) => setRight('xm.rights.noFuelCut', on ? undefined : true)} />
+            {COMMAND_CATEGORIES.map((c) => (
+              <SwitchRow
+                key={c.key}
+                label={c.label}
+                value={!hiddenGroups.has(c.key)}
+                onValueChange={(on) => setList('xm.rights.commandGroups', hiddenGroups, c.key, on)}
+              />
+            ))}
+          </View>
+        )}
+        {!dealerAccount && (
+          <>
+            <Text style={[ui.label, { marginTop: 12 }]}>Shown in the customer's app</Text>
+            <SwitchRow label="Playback, trips and reports" value={!account.disableReports && !hiddenFeatures.has('playback')} onValueChange={(on) => setPlayback(on)} />
+            {APP_FEATURES.filter((f) => f.key !== 'playback').map((f) => (
+              <SwitchRow key={f.key} label={f.label} value={!hiddenFeatures.has(f.key)} onValueChange={(on) => setList('xm.rights.hide', hiddenFeatures, f.key, on)} />
+            ))}
+          </>
+        )}
         {admin && (
           <>
             <SwitchRow
@@ -165,12 +223,6 @@ export default function Customer() {
                 keyboardType="numbers-and-punctuation"
               />
             )}
-            <Field
-              label="Vehicles this account can add itself (-1 = no limit, 0 = only by link code)"
-              value={String(account.deviceLimit)}
-              onChangeText={(v) => set({ deviceLimit: Number(v.replace(/[^0-9-]/g, '')) || 0 })}
-              keyboardType="numbers-and-punctuation"
-            />
           </>
         )}
       </Card>

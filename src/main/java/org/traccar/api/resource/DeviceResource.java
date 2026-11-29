@@ -127,7 +127,10 @@ public class DeviceResource extends BaseObjectResource<Device> {
                 }
             } else {
                 if (userId == 0) {
-                    conditions.add(new Condition.Permission(User.class, getUserId(), baseClass));
+                    // XMart: an administrator sees every vehicle on the server
+                    if (permissionsService.notAdmin(getUserId())) {
+                        conditions.add(new Condition.Permission(User.class, getUserId(), baseClass));
+                    }
                 } else {
                     permissionsService.checkUser(getUserId(), userId);
                     conditions.add(new Condition.Permission(User.class, userId, baseClass).excludeGroups());

@@ -221,7 +221,7 @@ const CustomerDialog = ({ open, onClose, onSaved }) => {
       body: JSON.stringify({
         ...values,
         name: values.name.trim(),
-        email: values.email.trim(),
+        email: values.email.trim().toLowerCase(),
         deviceLimit: 0,
         userLimit: 0,
       }),
@@ -237,7 +237,7 @@ const CustomerDialog = ({ open, onClose, onSaved }) => {
         <div className={classes.form}>
           <TextField label="Name" value={values.name} onChange={set('name')} autoFocus />
           <TextField
-            label="Login (phone or email)"
+            label="Login: username, phone or email"
             value={values.email}
             onChange={set('email')}
             helperText="The customer signs in to the app with this"

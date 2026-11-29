@@ -7,6 +7,7 @@ import { useAccSince, useAddress, useVoltage } from './VehicleSheet';
 import ShareLinkModal from './ShareLinkModal';
 import ExpiredNote from './ExpiredNote';
 import { useApp } from '../state/AppState';
+import { rightsOf } from '../state/role';
 
 // Navigator layout (id 'pro'; full-screen map while a vehicle is open):
 //  - ProTopCard: one small card on top (back, name, state, share; address on one line)
@@ -18,6 +19,8 @@ export const PRO_TOP_HEIGHT = 78;
 const stateLabel = { moving: 'Moving', static: 'Static', offline: 'Offline', inactive: 'Inactive' };
 
 export function ProTopCard({ device, position, onBack }) {
+  const { user } = useApp();
+  const canShare = rightsOf(user).can('share');
   const [sharing, setSharing] = useState(false);
   const state = getState(device, position);
   const address = useAddress(position);
@@ -29,9 +32,11 @@ export function ProTopCard({ device, position, onBack }) {
         </Pressable>
         <Text style={styles.name} numberOfLines={1}>{device.name}</Text>
         <Text style={[styles.badge, { backgroundColor: colors[state] }]}>{isExpired(device) ? 'Expired' : stateLabel[state]}</Text>
-        <Pressable onPress={() => setSharing(true)} hitSlop={12}>
-          <MaterialIcons name="share" size={22} color={colors.teal} />
-        </Pressable>
+        {canShare && (
+          <Pressable onPress={() => setSharing(true)} hitSlop={12}>
+            <MaterialIcons name="share" size={22} color={colors.teal} />
+          </Pressable>
+        )}
       </View>
       {isExpired(device) && <ExpiredNote device={device} />}
       <Text style={styles.address} numberOfLines={1}>
@@ -100,6 +105,9 @@ const actions = [
 ];
 
 export function ProActionBar({ device, onTrack, bottomInset = 0 }) {
+  const { user } = useApp();
+  const rights = rightsOf(user);
+  const allowed = { playback: rights.can('playback'), geofence: rights.can('geofences'), commands: rights.commands };
   const press = (key) => {
     if (key === 'track') onTrack?.();
     else if (key === 'playback') router.push(`/device/${device.id}/playback`);
@@ -109,7 +117,7 @@ export function ProActionBar({ device, onTrack, bottomInset = 0 }) {
   };
   return (
     <View style={[styles.bar, { height: PRO_BAR_HEIGHT + bottomInset, paddingBottom: bottomInset }]}>
-      {actions.map((a) => (
+      {actions.filter((a) => allowed[a.key] !== false).map((a) => (
         <Pressable key={a.key} style={styles.action} onPress={() => press(a.key)}>
           <View style={[styles.tile, { backgroundColor: a.color }]}>
             <MaterialIcons name={a.icon} size={26} color="#FFF" />

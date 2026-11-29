@@ -67,6 +67,7 @@ const NavRail = () => {
 
   const admin = useAdministrator();
   const manager = useManager();
+  const user = useSelector((state) => state.session.user);
   const readonly = useRestriction('readonly');
   const disableReports = useRestriction('disableReports');
   const socket = useSelector((state) => state.session.socket);
@@ -94,13 +95,19 @@ const NavRail = () => {
       path: '/reports/dashboard',
       active: pathname.startsWith('/reports'),
     },
-    !readonly && {
-      key: 'geofences',
-      label: t('sharedGeofences'),
-      icon: <HexagonOutlinedIcon />,
-      path: '/geofences',
-      active: pathname.startsWith('/geofence') || pathname.startsWith('/settings/geofence'),
-    },
+    !readonly &&
+      !(
+        !manager &&
+        String(user?.attributes?.['xm.rights.hide'] || '')
+          .split(',')
+          .includes('geofences')
+      ) && {
+        key: 'geofences',
+        label: t('sharedGeofences'),
+        icon: <HexagonOutlinedIcon />,
+        path: '/geofences',
+        active: pathname.startsWith('/geofence') || pathname.startsWith('/settings/geofence'),
+      },
     !readonly && {
       key: 'manage',
       label: t('xmManage'),

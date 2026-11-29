@@ -36,7 +36,9 @@ import org.traccar.storage.query.Condition;
 import org.traccar.storage.query.Request;
 
 import jakarta.inject.Inject;
+import java.util.Map;
 import java.util.Objects;
+import java.util.TreeMap;
 
 @RequestScoped
 public class PermissionsService {
@@ -177,12 +179,35 @@ public class PermissionsService {
         }
     }
 
+    private static Map<String, Object> rights(User user) {
+        Map<String, Object> result = new TreeMap<>();
+        if (user.getAttributes() != null) {
+            user.getAttributes().forEach((key, value) -> {
+                if (key.startsWith("xm.rights.")) {
+                    result.put(key, value);
+                }
+            });
+        }
+        return result;
+    }
+
     public void checkUserUpdate(long userId, User before, User after) throws StorageException, SecurityException {
         if (before.getAdministrator() != after.getAdministrator()
-                || before.getDeviceLimit() != after.getDeviceLimit()
                 || before.getUserLimit() != after.getUserLimit()
                 || !Objects.equals(before.getLogin(), after.getLogin())) {
             checkAdmin(userId);
+        }
+        // XMart: a dealer decides whether their customer may add trackers (device limit) and sets the
+        // customer's rights (user attributes xm.rights.*); a customer cannot change either on their own
+        if (before.getDeviceLimit() != after.getDeviceLimit() || !rights(before).equals(rights(after))) {
+            if (userId == after.getId()) {
+                checkAdmin(userId);
+            } else if (after.getId() > 0) {
+                checkManager(userId);
+                checkUser(userId, after.getId());
+            } else {
+                checkManager(userId);
+            }
         }
         User user = userId > 0 ? getUser(userId) : null;
         if (user != null && user.getExpirationTime() != null

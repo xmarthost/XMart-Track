@@ -63,6 +63,8 @@ import java.util.List;
 @Consumes(MediaType.APPLICATION_JSON)
 public class CommandResource extends ExtendedObjectResource<Command> {
 
+    public static final String KEY_NO_FUEL_CUT = "xm.rights.noFuelCut";
+
     private static final Logger LOGGER = LoggerFactory.getLogger(CommandResource.class);
 
     @Inject
@@ -119,6 +121,27 @@ public class CommandResource extends ExtendedObjectResource<Command> {
         }).toList();
     }
 
+    // XMart: a dealer can stop a customer from cutting fuel (user attribute xm.rights.noFuelCut)
+    static boolean isFuelCut(Command command) {
+        if (Command.TYPE_ENGINE_STOP.equals(command.getType())) {
+            return true;
+        }
+        if (Command.TYPE_CUSTOM.equals(command.getType())) {
+            String data = command.getString(Command.KEY_DATA);
+            return data != null
+                    && data.replaceAll("\\s", "").toUpperCase().matches("^(RELAY,[12]#?|DYD.*|STOPENGINE.*)");
+        }
+        return false;
+    }
+
+    private void checkFuelCut(Command command) throws StorageException {
+        User user = permissionsService.getUser(getUserId());
+        if (user != null && !user.getAdministrator() && user.getUserLimit() == 0
+                && user.getBoolean(KEY_NO_FUEL_CUT) && isFuelCut(command)) {
+            throw new SecurityException("Fuel cut is switched off for this account by your dealer");
+        }
+    }
+
     @POST
     @Path("send")
     public Response send(Command entity, @QueryParam("groupId") long groupId) throws Exception {
@@ -131,6 +154,7 @@ public class CommandResource extends ExtendedObjectResource<Command> {
         } else {
             permissionsService.checkRestriction(getUserId(), UserRestrictions::getLimitCommands);
         }
+        checkFuelCut(entity);
 
         if (groupId > 0) {
             permissionsService.checkPermission(Group.class, getUserId(), groupId);
