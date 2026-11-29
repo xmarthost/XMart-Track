@@ -19,6 +19,8 @@ import {
   Select,
   Switch,
   Snackbar,
+  Tab,
+  Tabs,
   TextField,
   Typography,
 } from '@mui/material';
@@ -31,11 +33,12 @@ import DnsIcon from '@mui/icons-material/Dns';
 import SmsIcon from '@mui/icons-material/Sms';
 import WhatsAppIcon from '@mui/icons-material/WhatsApp';
 import RouterIcon from '@mui/icons-material/Router';
+import EditNoteIcon from '@mui/icons-material/EditNote';
 import PageLayout from '../common/components/PageLayout';
 import SettingsMenu from './components/SettingsMenu';
 import PasswordField from '../common/components/PasswordField';
 import { useTranslation } from '../common/components/LocalizationProvider';
-import { useCatch } from '../reactHelper';
+import { useAsyncTask, useCatch } from '../reactHelper';
 import { sessionActions } from '../store';
 import fetchOrThrow from '../common/util/fetchOrThrow';
 import { useAdministrator } from '../common/util/permissions';
@@ -287,6 +290,69 @@ const XmartSmsAppFields = ({ attributes, setAttribute }) => {
         </div>
       )}
     </>
+  );
+};
+
+// Texts customers get for each alert (SMS / WhatsApp). Empty = the default (shown as placeholder).
+// Stored as server attributes xm.msg.sms.<type> and xm.msg.wa.<type>, saved with this page.
+const CustomerMessagesCard = ({ attributes, setAttribute, headerClass }) => {
+  const [info, setInfo] = useState(null);
+  const [channel, setChannel] = useState('sms');
+  useAsyncTask(async ({ signal }) => {
+    const response = await fetchOrThrow('api/xmart/sms-gateway/messages', { signal });
+    setInfo(await response.json());
+  }, []);
+  return (
+    <Card variant="outlined">
+      <CardHeader
+        className={headerClass}
+        avatar={<EditNoteIcon />}
+        title="Customer messages"
+        subheader="The texts customers get for each alert. Leave a box empty for the default text (grey)."
+      />
+      <CardContent sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+        {!info ? (
+          <Typography color="textSecondary">
+            Loading… (update the server if this stays empty)
+          </Typography>
+        ) : (
+          <>
+            <Typography variant="body2" color="textSecondary">
+              {`Filled in for each alert: ${info.placeholders.map((p) => `{${p}}`).join('  ')}`}
+            </Typography>
+            <Tabs value={channel} onChange={(_, v) => setChannel(v)}>
+              <Tab value="sms" label="SMS" />
+              <Tab value="wa" label="WhatsApp" />
+            </Tabs>
+            {channel === 'sms' && (
+              <Typography variant="body2" color="textSecondary">
+                Keep SMS short: 160 letters is one SMS; Urdu or emoji make it 70 letters.
+              </Typography>
+            )}
+            {info.types.map((type) => {
+              const key = `xm.msg.${channel}.${type.type}`;
+              const fallback = channel === 'sms' ? type.sms : type.wa;
+              const value = attributes[key] || '';
+              return (
+                <TextField
+                  key={key}
+                  label={type.label}
+                  value={value}
+                  onChange={(e) => setAttribute(key, e.target.value)}
+                  placeholder={fallback}
+                  multiline
+                  minRows={channel === 'sms' ? 2 : 4}
+                  slotProps={{ inputLabel: { shrink: true } }}
+                  helperText={
+                    channel === 'sms' ? `${(value || fallback).length} letters` : undefined
+                  }
+                />
+              );
+            })}
+          </>
+        )}
+      </CardContent>
+    </Card>
   );
 };
 
@@ -556,6 +622,14 @@ const IntegrationsPage = () => {
             )}
           </CardContent>
         </Card>
+
+        {admin && (
+          <CustomerMessagesCard
+            attributes={attributes}
+            setAttribute={setAttribute}
+            headerClass={classes.header}
+          />
+        )}
 
         <Card variant="outlined">
           <CardHeader

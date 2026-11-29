@@ -16,17 +16,26 @@ package org.traccar.api.resource;
 import org.traccar.api.BaseResource;
 import org.traccar.model.Device;
 import org.traccar.model.ManagedUser;
+import org.traccar.model.ObjectOperation;
 import org.traccar.model.Permission;
+import org.traccar.model.Server;
 import org.traccar.model.User;
+import org.traccar.notificators.XmartAlertSms;
+import org.traccar.session.cache.CacheManager;
+import org.traccar.sms.XmartSmsManager;
 import org.traccar.storage.StorageException;
 import org.traccar.storage.query.Columns;
 import org.traccar.storage.query.Condition;
 import org.traccar.storage.query.Request;
 
+import jakarta.inject.Inject;
+import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
+import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.LinkedHashMap;
@@ -46,7 +55,7 @@ public class XmartDealerResource extends BaseResource {
 
     public record CustomerInfo(
             long id, String name, String email, String phone, boolean disabled, boolean dealer,
-            List<Long> deviceIds) {
+            List<Long> deviceIds, boolean smsOff) {
     }
 
     public record VehicleInfo(
@@ -54,7 +63,38 @@ public class XmartDealerResource extends BaseResource {
             Date lastUpdate, Date expirationTime, boolean disabled, List<Long> customerIds) {
     }
 
-    public record Summary(List<CustomerInfo> customers, List<VehicleInfo> vehicles) {
+    /**
+     * smsEnabled: SMS gateway on for the server (admin); smsBlocked: the admin switched SMS off for this
+     * dealer; smsOff: the dealer switched SMS off for all of their customers.
+     */
+    public record Summary(List<CustomerInfo> customers, List<VehicleInfo> vehicles,
+                          boolean smsEnabled, boolean smsBlocked, boolean smsOff) {
+    }
+
+    public record SmsSwitch(boolean enabled) {
+    }
+
+    @Inject
+    private CacheManager cacheManager;
+
+    /** a dealer switches alert SMS on or off for themselves and all of their customers */
+    @PUT
+    @Path("sms")
+    @Consumes(MediaType.APPLICATION_JSON)
+    public Response sms(SmsSwitch request) throws Exception {
+        long userId = getUserId();
+        permissionsService.checkManager(userId);
+        User user = storage.getObject(User.class, new Request(
+                new Columns.All(), new Condition.Equals("id", userId)));
+        if (request.enabled()) {
+            user.removeAttribute(XmartAlertSms.KEY_DEALER_SMS_OFF);
+        } else {
+            user.set(XmartAlertSms.KEY_DEALER_SMS_OFF, true);
+        }
+        storage.updateObject(user, new Request(
+                new Columns.Include("attributes"), new Condition.Equals("id", userId)));
+        cacheManager.invalidateObject(true, User.class, userId, ObjectOperation.UPDATE);
+        return Response.noContent().build();
     }
 
     @GET
@@ -89,7 +129,7 @@ public class XmartDealerResource extends BaseResource {
             }
             customers.add(new CustomerInfo(
                     user.getId(), user.getName(), user.getEmail(), user.getPhone(), user.getDisabled(),
-                    user.getUserLimit() != 0, deviceIds));
+                    user.getUserLimit() != 0, deviceIds, user.getBoolean(XmartAlertSms.KEY_NO_SMS)));
         }
 
         List<VehicleInfo> vehicles = new ArrayList<>();
@@ -99,7 +139,12 @@ public class XmartDealerResource extends BaseResource {
                     device.getStatus(), device.getLastUpdate(), device.getExpirationTime(), device.getDisabled(),
                     customersByDevice.getOrDefault(device.getId(), List.of())));
         }
-        return new Summary(customers, vehicles);
+        User self = permissionsService.getUser(userId);
+        Server server = cacheManager.getServer();
+        boolean smsEnabled = server == null || !server.hasAttribute(XmartSmsManager.KEY_ENABLED)
+                || server.getBoolean(XmartSmsManager.KEY_ENABLED);
+        return new Summary(customers, vehicles, smsEnabled,
+                self.getBoolean(XmartAlertSms.KEY_NO_SMS), self.getBoolean(XmartAlertSms.KEY_DEALER_SMS_OFF));
     }
 
 }

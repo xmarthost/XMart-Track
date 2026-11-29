@@ -45,6 +45,7 @@ import EditIcon from '@mui/icons-material/Edit';
 import PersonIcon from '@mui/icons-material/Person';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import AdminPanelSettingsIcon from '@mui/icons-material/AdminPanelSettings';
+import SmsIcon from '@mui/icons-material/Sms';
 import { useAsyncTask, useCatch } from '../reactHelper';
 import fetchOrThrow from '../common/util/fetchOrThrow';
 import { devicesActions, sessionActions } from '../store';
@@ -534,6 +535,15 @@ const RightsDialog = ({ customer, onClose, onSaved }) => {
               onChange={(on) => set({ disabled: !on })}
             />
             <RightRow
+              label={
+                account.userLimit !== 0
+                  ? 'Alert SMS for this dealer and all their customers'
+                  : 'Alert SMS (SMS gateway)'
+              }
+              checked={!attrs['xm.rights.noSms']}
+              onChange={(on) => setAttr('xm.rights.noSms', !on)}
+            />
+            <RightRow
               label="Can add trackers himself"
               checked={account.deviceLimit !== 0}
               onChange={(on) => set({ deviceLimit: on ? -1 : 0 })}
@@ -632,6 +642,14 @@ const DealerPage = () => {
     [version],
   );
   const reload = () => setVersion((v) => v + 1);
+  const setDealerSms = useCatch(async (enabled) => {
+    setData((d) => ({ ...d, smsOff: !enabled }));
+    await fetchOrThrow('api/xmart/dealer/sms', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ enabled }),
+    });
+  });
 
   const customers = useMemo(() => (data?.customers || []).filter((c) => !c.dealer), [data]);
   const dealers = useMemo(() => (data?.customers || []).filter((c) => c.dealer), [data]);
@@ -805,6 +823,43 @@ const DealerPage = () => {
           </Tooltip>
         </div>
 
+        {data && (
+          <Paper
+            variant="outlined"
+            sx={{ p: 1.5, display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}
+          >
+            <SmsIcon color="primary" />
+            {admin ? (
+              <>
+                <Typography sx={{ flex: 1 }}>
+                  {data.smsEnabled
+                    ? 'Alert SMS are on for everyone. Switch them off or change the texts customers get:'
+                    : 'Alert SMS are switched off for everyone.'}
+                </Typography>
+                <Button variant="outlined" onClick={() => navigate('/settings/integrations')}>
+                  SMS gateway & customer messages
+                </Button>
+              </>
+            ) : (
+              <>
+                <FormControlLabel
+                  sx={{ flex: 1 }}
+                  control={
+                    <Switch
+                      checked={data.smsEnabled && !data.smsBlocked && !data.smsOff}
+                      disabled={!data.smsEnabled || data.smsBlocked}
+                      onChange={(e) => setDealerSms(e.target.checked)}
+                    />
+                  }
+                  label="Alert SMS for my customers (one customer: Rights → Alert SMS)"
+                />
+                {(!data.smsEnabled || data.smsBlocked) && (
+                  <Typography color="error">Switched off by the admin</Typography>
+                )}
+              </>
+            )}
+          </Paper>
+        )}
         <div className={classes.tiles}>
           {tiles.map(([key, label, value, color, icon, onClick]) => (
             <Paper key={key} className={classes.tile} onClick={onClick} elevation={1}>

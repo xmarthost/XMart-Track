@@ -1,12 +1,12 @@
 import { useCallback, useState } from 'react';
 import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { router, useFocusEffect } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import { api, apiJson } from '../api/server';
 import { useApp } from '../state/AppState';
 import { colors } from '../state/status';
 import { isAdmin } from '../state/role';
-import { Card, SwitchRow, ui, useContentStyle } from '../components/ui';
+import { Button, Card, SwitchRow, ui, useContentStyle } from '../components/ui';
 import IconBadge from '../components/IconBadge';
 import { expiryColor, expiryText } from '../components/ExpiryPicker';
 
@@ -30,6 +30,8 @@ export default function Customers() {
   const [filter, setFilter] = useState('all');
   const [query, setQuery] = useState('');
   const [server, setServer] = useState(null);
+  const [smsStatus, setSmsStatus] = useState(null);
+  const smsFirst = Boolean(useLocalSearchParams().sms); // opened from Me → SMS gateway
   const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(async () => {
@@ -39,8 +41,21 @@ export default function Customers() {
       setData({ customers: [], vehicles: [] });
       Alert.alert('Dealer portal', String(e.message || e));
     }
-    if (admin) api('api/server').then(setServer).catch(() => {});
+    if (admin) {
+      api('api/server').then(setServer).catch(() => {});
+      api('api/xmart/sms-gateway/history?limit=1').then(setSmsStatus).catch(() => setSmsStatus(null));
+    }
   }, [admin]);
+
+  const setDealerSms = async (enabled) => {
+    setData((d) => ({ ...d, smsOff: !enabled }));
+    try {
+      await apiJson('api/xmart/dealer/sms', 'PUT', { enabled });
+    } catch (e) {
+      Alert.alert('SMS', String(e.message || e));
+      load();
+    }
+  };
 
   useFocusEffect(
     useCallback(() => {
@@ -109,6 +124,46 @@ export default function Customers() {
   };
   const filterLabel = { all: 'All vehicles', online: 'Online now', soon: `Expiring in ${SOON_DAYS} days`, expired: 'Expired', unassigned: 'Not given to a customer' };
 
+  const smsCard = data && (admin ? server : true) && (
+        <Card
+          title="SMS gateway"
+          subtitle={admin
+            ? 'Alert SMS to customers go out from the phone with the XMart SMS app. Switch off to stop all alert SMS.'
+            : 'Alert SMS to your customers (ACC, alarms, geofence …) go to their WhatsApp & SMS numbers.'}
+        >
+          {admin ? (
+            <>
+              <SwitchRow
+                label="Alert SMS for everyone"
+                value={server.attributes?.['xm.sms.enabled'] !== false}
+                onValueChange={(on) => saveServer({ attributes: { ...server.attributes, 'xm.sms.enabled': on } })}
+              />
+              {server.attributes?.['xm.sms.provider'] === 'xmartApp' && (
+                <Text style={[ui.help, { color: smsStatus && Date.now() - smsStatus.lastContact < 90000 ? colors.moving : colors.offline }]}>
+                  {smsStatus && Date.now() - smsStatus.lastContact < 90000
+                    ? 'XMart SMS phone connected'
+                    : 'XMart SMS phone not connected: open the app on the phone and press Start'}
+                </Text>
+              )}
+              <Button title="Customer messages (SMS & WhatsApp texts)" icon="edit-note" outline style={{ marginTop: 10 }} onPress={() => router.push('/sms-messages')} />
+            </>
+          ) : (
+            <>
+              <SwitchRow
+                label="Alert SMS for my customers"
+                value={!data.smsOff && !data.smsBlocked && data.smsEnabled}
+                disabled={data.smsBlocked || !data.smsEnabled}
+                onValueChange={setDealerSms}
+              />
+              {(data.smsBlocked || !data.smsEnabled) && (
+                <Text style={[ui.help, { color: colors.offline }]}>Alert SMS are switched off by the admin.</Text>
+              )}
+              <Text style={ui.help}>One customer only: open the customer → Rights → Alert SMS.</Text>
+            </>
+          )}
+        </Card>
+      );
+
   return (
     <ScrollView
       style={ui.screen}
@@ -125,6 +180,7 @@ export default function Customers() {
         />
       }
     >
+      {smsFirst && smsCard}
       <View style={styles.hero}>
         <Text style={styles.heroTitle}>{admin ? 'Admin portal' : 'Dealer portal'}</Text>
         <Text style={styles.heroSub}>Customers, vehicles and expiries</Text>
@@ -229,6 +285,8 @@ export default function Customers() {
           })}
         </Card>
       )}
+
+      {!smsFirst && smsCard}
 
       {admin && server && (
         <Card title="Customer sign-up" subtitle="Customers can also create their own account in the app; you then give them their vehicles.">

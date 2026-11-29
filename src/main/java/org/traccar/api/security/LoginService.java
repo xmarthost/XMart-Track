@@ -26,6 +26,7 @@ import org.traccar.helper.SessionHelper;
 import org.traccar.helper.model.UserUtil;
 import org.traccar.model.Server;
 import org.traccar.model.User;
+import org.traccar.sms.XmartPhone;
 import org.traccar.storage.Storage;
 import org.traccar.storage.StorageException;
 import org.traccar.storage.query.Columns;
@@ -40,6 +41,7 @@ import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
+import java.util.Arrays;
 import java.util.Date;
 import java.util.Locale;
 import java.util.Objects;
@@ -131,6 +133,9 @@ public class LoginService {
                 new Condition.Or(
                         new Condition.Equals("email", email),
                         new Condition.Equals("login", email))));
+        if (user == null) {
+            user = findByPhone(email); // XMart: sign in with the mobile number as well
+        }
         if (user != null) {
             if (ldapProvider != null && user.getLogin() != null && ldapProvider.login(user.getLogin(), password)
                     || !forceLdap && user.isPasswordValid(password)) {
@@ -147,6 +152,31 @@ public class LoginService {
             }
         }
         return null;
+    }
+
+    /** the one account whose phone field holds this number (03xx, 3xx, 92xx and +92xx are the same) */
+    private User findByPhone(String value) throws StorageException {
+        String number = XmartPhone.international(value);
+        if (number == null || value.matches(".*[a-z@].*") || number.length() < 9) {
+            return null;
+        }
+        User found = null;
+        for (User candidate : storage.getObjects(User.class, new Request(new Columns.Include("id", "phone")))) {
+            if (candidate.getPhone() == null) {
+                continue;
+            }
+            boolean match = Arrays.stream(candidate.getPhone().split("[,;\\n]+"))
+                    .map(XmartPhone::international)
+                    .anyMatch(number::equals);
+            if (match) {
+                if (found != null) {
+                    return null; // the same number on two accounts: use the email or the username
+                }
+                found = candidate;
+            }
+        }
+        return found != null ? storage.getObject(User.class, new Request(
+                new Columns.All(), new Condition.Equals("id", found.getId()))) : null;
     }
 
     public LoginResult login(String email, String name, Boolean administrator) throws StorageException {

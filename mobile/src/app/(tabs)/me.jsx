@@ -20,13 +20,15 @@ export default function Me() {
       ? [
           ['storefront', isAdmin(user) ? 'Admin portal: customers & dealers' : 'Dealer portal: dashboard & customers', () => router.push('/customers')],
           ['add-circle-outline', 'Add a tracker', () => router.push('/devices?add=1')],
+          ['toggle-on', 'SMS gateway: alert SMS on / off', () => router.push('/customers?sms=1')],
+          ...(isAdmin(user) ? [['edit-note', 'Customer messages (SMS & WhatsApp)', () => router.push('/sms-messages')]] : []),
         ]
       : rights.addTrackers
         ? [['add-circle-outline', 'Add a tracker', () => router.push('/devices?add=1')]]
         : []),
     ['dashboard', 'Fleet overview', () => router.push('/overview')],
     ...(rights.can('playback') ? [['assessment', 'Reports', () => router.push('/reports')]] : []),
-    ...(rights.can('alerts') ? [['sms', 'SMS alerts', () => router.push('/alert-settings')]] : []),
+    ...(rights.can('alerts') ? [['sms', 'WhatsApp & SMS alerts', () => router.push('/alert-settings')]] : []),
     ['notifications-active', 'Notification setup (app closed)', () => router.push('/notification-setup')],
     ['devices', manager ? 'Devices (add by IMEI)' : 'My vehicles', () => router.push('/devices')],
     ...(rights.can('geofences') ? [['hexagon', 'Geofences', () => router.push('/geofences')]] : []),

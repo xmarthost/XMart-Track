@@ -3,6 +3,7 @@
 export default {
   en: {
     xmAddDevice: 'Add device',
+    xmLoginId: 'Email, mobile number or username',
     xmMe: 'Me',
     xmList: 'List',
     xmMore: 'More',
@@ -74,10 +75,10 @@ export default {
     xmDone: 'Done',
     xmSmsAlerts: 'SMS & WhatsApp',
     xmSmsCard: 'SMS alerts',
-    xmWhatsappAlerts: 'WhatsApp alerts',
+    xmWhatsappAlerts: 'WhatsApp & SMS numbers',
     xmWhatsappAlertsHelp:
-      'Get a WhatsApp message with the address and Google Maps link when the vehicle starts, stops or raises an alarm.',
-    xmWhatsappNumbers: 'WhatsApp numbers',
+      'Alerts go to these numbers on WhatsApp and by SMS (address and Google Maps link). A vehicle with its own numbers uses those.',
+    xmWhatsappNumbers: 'WhatsApp & SMS numbers',
     xmWhatsappNotEnabled:
       'WhatsApp notifications are disabled on the server. Run the update command so the installer enables them.',
     xmWhatsappGatewayMissing:
@@ -89,9 +90,11 @@ export default {
     xmWhatsappAccount: 'WhatsApp account unique ID',
     xmWhatsappAccountHelp: 'Shown in the XMart Sender dashboard under WhatsApp accounts.',
     xmSmsAlertsHelp:
-      'Get an SMS with the exact Google Maps location when the vehicle starts or stops. Add one or more mobile numbers.',
+      'Also send the alerts by SMS from the SMS gateway (Pakistani mobile numbers).',
     xmSmsNumbers: 'Mobile numbers',
-    xmSmsNumbersHelp: 'Type a number and press Enter. Format: 03001234567 or +923001234567',
+    xmSmsNumbersHelp: 'Type a number and press Enter, with or without 0: it is saved as +92 300 1234567.',
+    xmSmsSameNumbers: 'SMS go to the WhatsApp & SMS numbers above.',
+    xmSmsBlocked: 'Alert SMS are switched off for this account by your dealer or the admin.',
     xmAlertAccOn: 'Vehicle started (ACC ON)',
     xmAlertAccOff: 'Vehicle stopped (ACC OFF)',
     xmAlertOverspeed: 'Overspeed',

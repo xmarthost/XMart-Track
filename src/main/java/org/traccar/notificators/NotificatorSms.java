@@ -16,52 +16,34 @@
  */
 package org.traccar.notificators;
 
-import org.traccar.database.StatisticsManager;
 import org.traccar.model.Event;
 import org.traccar.model.Position;
 import org.traccar.model.User;
 import org.traccar.notification.NotificationFormatter;
 import org.traccar.notification.NotificationMessage;
-import org.traccar.sms.SmsManager;
 
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
-import java.util.Arrays;
-import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
+/**
+ * XMart: alert SMS go through {@link XmartAlertSms} (WhatsApp &amp; SMS numbers of the vehicle and the
+ * account, Pakistani mobile numbers only, on/off switches of the admin and the dealer, admin's texts).
+ */
 @Singleton
 public class NotificatorSms extends Notificator {
 
-    private final SmsManager smsManager;
-    private final StatisticsManager statisticsManager;
+    private final XmartAlertSms alertSms;
 
     @Inject
-    public NotificatorSms(
-            SmsManager smsManager, NotificationFormatter notificationFormatter, StatisticsManager statisticsManager) {
+    public NotificatorSms(NotificationFormatter notificationFormatter, XmartAlertSms alertSms) {
         super(notificationFormatter);
-        this.smsManager = smsManager;
-        this.statisticsManager = statisticsManager;
+        this.alertSms = alertSms;
     }
 
     @Override
     public CompletableFuture<Void> sendAsync(User user, NotificationMessage message, Event event, Position position) {
-        if (user.getPhone() == null || user.getPhone().isBlank()) {
-            return CompletableFuture.completedFuture(null);
-        }
-        // XMart: the phone field may hold several numbers separated by comma, semicolon or space
-        List<String> phones = Arrays.stream(user.getPhone().split("[,;\\s]+"))
-                .map(String::trim)
-                .filter(phone -> !phone.isEmpty())
-                .distinct()
-                .toList();
-        CompletableFuture<?>[] futures = phones.stream()
-                .map(phone -> {
-                    statisticsManager.registerSms();
-                    return smsManager.sendMessage(phone, message.digest(), false);
-                })
-                .toArray(CompletableFuture[]::new);
-        return CompletableFuture.allOf(futures);
+        return alertSms.send(user, message, event, position);
     }
 
 }

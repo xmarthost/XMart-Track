@@ -19,6 +19,7 @@ import {
 import { makeStyles } from 'tss-react/mui';
 import SmsIcon from '@mui/icons-material/Sms';
 import WhatsAppIcon from '@mui/icons-material/WhatsApp';
+import { intlPhone, phoneList, prettyPhone } from '../common/util/phone';
 import NotificationsActiveIcon from '@mui/icons-material/NotificationsActive';
 import dayjs from 'dayjs';
 import PageLayout from '../common/components/PageLayout';
@@ -40,11 +41,13 @@ const alertTypes = [
 
 const WHATSAPP = 'xmwhatsapp';
 
+// typed numbers -> international format (+923001234567): 0300..., 300... and +92 0300... all work
 const splitNumbers = (value) =>
   (value || '')
-    .split(/[,;\s]+/)
-    .map((it) => it.trim())
-    .filter(Boolean);
+    .split(/[,;]+|\s(?=[+0])/)
+    .map((it) => intlPhone(it))
+    .filter((it) => it.length > 8);
+const SMS_OFF = 'xm.smsAlertsOff';
 
 const notificatorList = (notification) => (notification.notificators || '').split(',');
 
@@ -129,11 +132,11 @@ const NumbersField = ({ label, helper, value, onChange, color, pendingRef }) => 
       renderValue={(items, getItemProps) =>
         items.map((option, index) => {
           const { key, ...itemProps } = getItemProps({ index });
-          return <Chip key={key} label={option} color={color} {...itemProps} />;
+          return <Chip key={key} label={prettyPhone(option)} color={color} {...itemProps} />;
         })
       }
       renderInput={(params) => (
-        <TextField {...params} label={label} placeholder="03001234567" helperText={helper} />
+        <TextField {...params} label={label} placeholder="+92 300 1234567" helperText={helper} />
       )}
     />
   );
@@ -149,12 +152,13 @@ const SmsAlertsPage = () => {
   const serverAttributes = useSelector((state) => state.session.server.attributes);
   const firstDevice = useSelector((state) => Object.values(state.devices.items)[0]);
 
-  const [smsNumbers, setSmsNumbers] = useState(() => splitNumbers(user.phone));
-  const smsPendingRef = useRef('');
+  // one list for WhatsApp and SMS; accounts that never saved it use their old SMS numbers (phone)
   const waPendingRef = useRef('');
   const [waNumbers, setWaNumbers] = useState(() =>
-    splitNumbers(user.attributes?.['xm.whatsappNumbers']),
+    phoneList(user.attributes?.['xm.whatsappNumbers'] || user.phone),
   );
+  const [smsOn, setSmsOn] = useState(!user.attributes?.[SMS_OFF]);
+  const smsBlocked = Boolean(user.attributes?.['xm.rights.noSms']);
   const [notifications, setNotifications] = useState([]);
   const [enabled, setEnabled] = useState({});
   const [channels, setChannels] = useState({ sms: true, whatsapp: true });
@@ -194,15 +198,12 @@ const SmsAlertsPage = () => {
   const save = useCatch(async () => {
     setSaving(true);
     try {
-      const smsAll = [...new Set([...smsNumbers, ...splitNumbers(smsPendingRef.current)])];
       const waAll = [...new Set([...waNumbers, ...splitNumbers(waPendingRef.current)])];
-      setSmsNumbers(smsAll);
       setWaNumbers(waAll);
-      const phone = smsAll.join(',');
       const whatsapp = waAll.join(',');
       if (
-        phone !== (user.phone || '') ||
-        whatsapp !== (user.attributes?.['xm.whatsappNumbers'] || '')
+        whatsapp !== (user.attributes?.['xm.whatsappNumbers'] || '') ||
+        smsOn === Boolean(user.attributes?.[SMS_OFF])
       ) {
         const attributes = { ...user.attributes };
         if (whatsapp) {
@@ -210,16 +211,22 @@ const SmsAlertsPage = () => {
         } else {
           delete attributes['xm.whatsappNumbers'];
         }
+        if (smsOn) {
+          delete attributes[SMS_OFF];
+        } else {
+          attributes[SMS_OFF] = true;
+        }
         const response = await fetchOrThrow(`api/users/${user.id}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ...user, phone: phone || null, attributes }),
+          body: JSON.stringify({ ...user, attributes }),
         });
         dispatch(sessionActions.updateUser(await response.json()));
       }
 
       const wanted = ['web'];
-      if (channels.sms && available.sms) wanted.push('sms');
+      // SMS go to the same numbers; whether they are sent is the SMS switch (and the dealer's / admin's)
+      if (available.sms) wanted.push('sms');
       if (channels.whatsapp && available.whatsapp) wanted.push(WHATSAPP);
       const notificators = wanted.join(',');
 
@@ -269,7 +276,9 @@ const SmsAlertsPage = () => {
   const now = dayjs().format('YYYY-MM-DD HH:mm:ss');
   const smsPreview = `${sampleName}: Acc On Alarm :DateTime: ${now} ,http://maps.google.com/maps?q=N31.396606,E74.176624`;
   const waPreview = `🚘 *${sampleName}*\n🟢 Vehicle started (ACC ON)\n🕒 ${now}\n📍 Bahria Town, Lahore, Punjab, Pakistan\n🗺️ https://maps.google.com/maps?q=31.396606,74.176624\n\n_XMart Track_`;
-  const smsGateway = Boolean(serverAttributes['xm.sms.url']);
+  const smsGateway = Boolean(
+    serverAttributes['xm.sms.url'] || serverAttributes['xm.sms.provider'] === 'xmartApp',
+  );
   const waGateway = Boolean(serverAttributes['xm.wa.secret'] && serverAttributes['xm.wa.account']);
 
   return (
@@ -312,8 +321,9 @@ const SmsAlertsPage = () => {
             subheader={t('xmSmsAlertsHelp')}
             action={
               <Switch
-                checked={channels.sms}
-                onChange={(e) => setChannels({ ...channels, sms: e.target.checked })}
+                checked={smsOn && !smsBlocked}
+                disabled={smsBlocked}
+                onChange={(e) => setSmsOn(e.target.checked)}
               />
             }
           />
@@ -322,14 +332,10 @@ const SmsAlertsPage = () => {
             {available.sms && !smsGateway && (
               <Alert severity={admin ? 'warning' : 'info'}>{t('xmSmsGatewayMissing')}</Alert>
             )}
-            <NumbersField
-              label={t('xmSmsNumbers')}
-              helper={t('xmSmsNumbersHelp')}
-              value={smsNumbers}
-              onChange={setSmsNumbers}
-              color="primary"
-              pendingRef={smsPendingRef}
-            />
+            {smsBlocked && <Alert severity="info">{t('xmSmsBlocked')}</Alert>}
+            <Typography variant="body2" color="textSecondary">
+              {t('xmSmsSameNumbers')}
+            </Typography>
           </CardContent>
         </Card>
 
@@ -386,7 +392,7 @@ const SmsAlertsPage = () => {
           <Button
             variant="outlined"
             onClick={() => sendTest('sms')}
-            disabled={!available.sms || !smsNumbers.length}
+            disabled={!available.sms || !waNumbers.length}
           >
             {t('xmSendTest')}
           </Button>

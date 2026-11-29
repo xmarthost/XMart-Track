@@ -19,6 +19,7 @@ import org.traccar.helper.WebHelper;
 import org.traccar.helper.model.UserUtil;
 import org.traccar.model.Device;
 import org.traccar.model.Event;
+import org.traccar.model.Geofence;
 import org.traccar.model.Position;
 import org.traccar.model.Server;
 import org.traccar.model.User;
@@ -82,15 +83,18 @@ public class NotificatorXmartWhatsapp extends Notificator {
 
     private final Client client;
     private final CacheManager cacheManager;
+    private final XmartAlertSms alertSms;
     // a vehicle shared by several users would otherwise send its numbers one message per user
     private final Map<String, Long> recentlySent = new ConcurrentHashMap<>();
 
     @Inject
     public NotificatorXmartWhatsapp(
-            NotificationFormatter notificationFormatter, Client client, CacheManager cacheManager) {
+            NotificationFormatter notificationFormatter, Client client, CacheManager cacheManager,
+            XmartAlertSms alertSms) {
         super(notificationFormatter);
         this.client = client;
         this.cacheManager = cacheManager;
+        this.alertSms = alertSms;
     }
 
     static List<String> parseNumbers(String value) {
@@ -139,6 +143,13 @@ public class NotificatorXmartWhatsapp extends Notificator {
 
     String buildMessage(Server server, User user, Event event, Position position) {
         Device device = cacheManager.getObject(Device.class, event.getDeviceId());
+        // the administrator's own text for this alert (web / app: customer messages)
+        String custom = server.getString(XmartMessages.key(XmartMessages.WHATSAPP, XmartMessages.typeOf(event)));
+        if (custom != null && !custom.isBlank()) {
+            Geofence geofence = event.getGeofenceId() > 0
+                    ? cacheManager.getObject(Geofence.class, event.getGeofenceId()) : null;
+            return XmartMessages.fill(custom, XmartMessages.values(server, user, event, position, device, geofence));
+        }
         SimpleDateFormat dateFormat = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US);
         dateFormat.setTimeZone(UserUtil.getTimezone(server, user));
 
@@ -177,19 +188,26 @@ public class NotificatorXmartWhatsapp extends Notificator {
     @Override
     public CompletableFuture<Void> sendAsync(
             User user, NotificationMessage shortMessage, Event event, Position position) {
+        // the same numbers also get the alert by SMS (Pakistani mobile numbers, when SMS is on)
+        CompletableFuture<Void> sms = alertSms.send(user, shortMessage, event, position)
+                .exceptionally(error -> {
+                    LOGGER.warn("Alert SMS failed: {}", error.getMessage());
+                    return null;
+                });
         Device device = cacheManager.getObject(Device.class, event.getDeviceId());
         boolean test = "test".equals(event.getType());
         List<String> numbers = recipients(device, user).stream()
                 .filter(number -> test || firstSend(event, number))
                 .toList();
         if (numbers.isEmpty()) {
-            return CompletableFuture.completedFuture(null);
+            return sms;
         }
         Server server = cacheManager.getServer();
         String secret = server.getString(KEY_SECRET);
         String account = server.getString(KEY_ACCOUNT);
         if (secret == null || secret.isBlank() || account == null || account.isBlank()) {
-            return CompletableFuture.failedFuture(new MessageException("XMart Sender WhatsApp is not configured"));
+            return sms.thenCompose(ignore -> CompletableFuture.failedFuture(
+                    new MessageException("XMart Sender WhatsApp is not configured")));
         }
         String url = server.getString(KEY_URL, DEFAULT_URL);
         String text = buildMessage(server, user, event, position);
@@ -211,7 +229,7 @@ public class NotificatorXmartWhatsapp extends Notificator {
                 LOGGER.info("XMart Sender WhatsApp sent to {} ({})", number, event.getType());
             });
         }).toArray(CompletableFuture[]::new);
-        return CompletableFuture.allOf(futures);
+        return CompletableFuture.allOf(futures).thenCombine(sms, (a, b) -> null);
     }
 
 }

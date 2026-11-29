@@ -63,6 +63,13 @@ public class SecurityRequestFilter implements ContainerRequestFilter {
         try {
 
             String authHeader = requestContext.getHeaderString("Authorization");
+            // XMart SMS app: its gateway token is checked by XmartSmsGatewayResource, not as a user login;
+            // a header without "scheme value" is not a login either (it used to fail with error 400)
+            String path = requestContext.getUriInfo().getPath();
+            if (authHeader != null && (path.startsWith("xmart/sms-gateway/pending")
+                    || path.startsWith("xmart/sms-gateway/status") || authHeader.trim().indexOf(' ') < 0)) {
+                authHeader = null;
+            }
             if (authHeader != null) {
 
                 try {

@@ -179,6 +179,11 @@ export default function Customer() {
 
       <Card title="Rights" subtitle={dealerAccount ? undefined : 'What this customer can see and do in the app and on the website.'}>
         <SwitchRow label="Account active" value={!account.disabled} onValueChange={(on) => set({ disabled: !on })} />
+        <SwitchRow
+          label={dealerAccount ? 'Alert SMS for this dealer and all their customers' : 'Alert SMS (SMS gateway)'}
+          value={!rightsAttr['xm.rights.noSms']}
+          onValueChange={(on) => setRight('xm.rights.noSms', on ? undefined : true)}
+        />
         {!dealerAccount && (
           <>
             <SwitchRow label="Can add trackers himself" value={account.deviceLimit !== 0} onValueChange={(on) => set({ deviceLimit: on ? -1 : 0 })} />

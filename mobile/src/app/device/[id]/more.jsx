@@ -67,7 +67,7 @@ export default function More() {
         ['edit', 'Name & SIM', 'slate', go(`/devices?id=${deviceId}`)],
         ['directions-car', 'Icon & colour', 'slate', go(`/devices?id=${deviceId}`)],
         ['security', 'Theft alert', 'slate', go(`/devices?id=${deviceId}`)],
-        ['chat', 'WhatsApp numbers', 'green', go(`/devices?id=${deviceId}`)],
+        ['chat', 'WhatsApp & SMS numbers', 'green', go(`/devices?id=${deviceId}`)],
       ],
     },
     {

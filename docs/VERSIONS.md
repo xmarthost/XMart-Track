@@ -37,6 +37,7 @@ All releases: https://github.com/xmarthost/XMart-Track/releases
 | v2.0.1 | 2026-11-28 | Fix: app stayed on the green start screen after updating to 2.0.0. |
 | v2.0.0 | 2026-11-28 | Phase 1: 5 layouts, Light / XMart Teal / Dark themes, vehicle icons and colours, trips report, live share link, moved-while-parked alarm, automatic history cleanup, version releases. |
 | v2.12.0 | 2026-11-29 | New XMart SMS Android app (separate APK, release sms-latest): sends the server's alert SMS from the phone's own SIM (SIM 1 / SIM 2 choice), keeps a history of every SMS with sent / delivered / failed, runs in the background and starts after a reboot, and offers its own updates inside the app. Server: SMS provider "XMart SMS app" with a gateway token and a list of sent SMS in Settings → Integrations. |
+| v2.13.0 | 2026-11-30 | XMart SMS app connects (the server no longer refuses its token); alert SMS go to the vehicle's "WhatsApp & SMS numbers" (one list, +92 added automatically, SMS to Pakistani mobile numbers only); SMS on/off for everyone (admin), per dealer and per customer, in the app and on the website; the admin can change every SMS / WhatsApp text customers get; sign in with email, mobile number or username on the website and in the app. |
 
 ## Earlier versions (before 2.0.0, by commit)
 

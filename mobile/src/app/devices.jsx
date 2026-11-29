@@ -11,6 +11,8 @@ import ExpiryPicker, { expiryColor, expiryText } from '../components/ExpiryPicke
 import ModelPicker from '../components/ModelPicker';
 import { findModel, setupFor } from '../state/trackerSetup';
 import { isManager, rightsOf } from '../state/role';
+import PhoneList, { phonesToSave } from '../components/PhoneList';
+import { phoneList, prettyPhone } from '../state/phone';
 
 const apns = [
   { value: 'jazzconnect.mobilinkworld.com', label: 'Jazz' },
@@ -24,17 +26,12 @@ const blank = { id: null, name: '', uniqueId: '', phone: '', model: 'WanWay G19S
 const WA_NUMBERS = 'xm.whatsappNumbers';
 const WA_ALSO_ACCOUNT = 'xm.whatsappAlsoAccount';
 const PARK_ALARM = 'xm.parkAlarm';
-const splitNumbers = (value) =>
-  (value || '')
-    .split(/[,;\s]+/)
-    .map((it) => it.replace(/[^0-9]/g, ''))
-    .filter(Boolean);
 const toEditing = (device) => ({
   ...blank,
   ...device,
   phone: device.phone || '',
   attributes: device.attributes || {},
-  whatsapp: splitNumbers(device.attributes?.[WA_NUMBERS]).join(', '),
+  whatsapp: phoneList(device.attributes?.[WA_NUMBERS]).map(prettyPhone),
 });
 
 export default function Devices() {
@@ -70,7 +67,7 @@ export default function Devices() {
       const inYear = new Date();
       inYear.setFullYear(inYear.getFullYear() + 1);
       inYear.setHours(23, 59, 59, 0);
-      setEditing({ ...blank, whatsapp: '', expirationTime: inYear.toISOString() });
+      setEditing({ ...blank, whatsapp: [], expirationTime: inYear.toISOString() });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [add]);
@@ -100,7 +97,7 @@ export default function Devices() {
     setSaving(true);
     try {
       const attributes = { ...(editing.attributes || {}) };
-      const numbers = splitNumbers(editing.whatsapp).join(',');
+      const numbers = phonesToSave(editing.whatsapp);
       if (numbers) attributes[WA_NUMBERS] = numbers;
       else delete attributes[WA_NUMBERS];
       if (numbers && attributes[WA_ALSO_ACCOUNT]) attributes[WA_ALSO_ACCOUNT] = true;
@@ -246,17 +243,11 @@ export default function Devices() {
           </View>
         </Card>
         <Card
-          title="WhatsApp alerts for this vehicle"
-          subtitle="Alerts of this vehicle go to these numbers only (e.g. the family member who drives it). Add the WhatsApp numbers that should get this vehicle's alerts."
+          title="WhatsApp & SMS alerts for this vehicle"
+          subtitle="Alerts of this vehicle go to these numbers on WhatsApp and by SMS (e.g. the owner or the family member who drives it). Type the number with or without 0: +92 is added."
         >
-          <Field
-            label="WhatsApp numbers (with country code)"
-            value={editing.whatsapp || ''}
-            onChangeText={(whatsapp) => setEditing({ ...editing, whatsapp })}
-            keyboardType="phone-pad"
-            placeholder="923001234567, 923331234567"
-          />
-          {splitNumbers(editing.whatsapp).length > 0 && (
+          <PhoneList value={editing.whatsapp || []} onChange={(whatsapp) => setEditing({ ...editing, whatsapp })} />
+          {phonesToSave(editing.whatsapp) !== '' && (
             <SwitchRow
               label="Also send to the account numbers"
               value={Boolean(editing.attributes?.[WA_ALSO_ACCOUNT])}
@@ -332,7 +323,7 @@ export default function Devices() {
               <Text style={ui.rowTitle}>{device.name}</Text>
               <Text style={ui.rowSub}>{`${device.uniqueId}${device.phone ? ` • ${device.phone}` : ''}`}</Text>
               {device.attributes?.[WA_NUMBERS] ? (
-                <Text style={ui.rowSub}>{`WhatsApp: ${splitNumbers(device.attributes[WA_NUMBERS]).join(', ')}`}</Text>
+                <Text style={ui.rowSub}>{`WhatsApp & SMS: ${phoneList(device.attributes[WA_NUMBERS]).map(prettyPhone).join(', ')}`}</Text>
               ) : null}
               <Text style={ui.rowSub}>{`${device.status} • ${formatDateTime(device.lastUpdate)}`}</Text>
               {device.expirationTime ? (

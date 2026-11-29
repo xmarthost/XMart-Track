@@ -212,10 +212,10 @@ const LoginPage = () => {
             <TextField
               required
               error={failed}
-              label={t('userEmail')}
+              label={t('xmLoginId')}
               name="email"
               value={email}
-              autoComplete="email"
+              autoComplete="username"
               autoFocus={!email}
               onChange={(e) => setEmail(e.target.value)}
               helperText={failed && 'Invalid username or password'}

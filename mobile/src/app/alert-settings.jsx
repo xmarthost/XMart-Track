@@ -3,7 +3,9 @@ import { Alert, ScrollView, Text } from 'react-native';
 import { api, apiJson } from '../api/server';
 import { useApp } from '../state/AppState';
 import { colors } from '../state/status';
-import { Button, Card, Field, SwitchRow, ui, useContentStyle } from '../components/ui';
+import { Button, Card, SwitchRow, ui, useContentStyle } from '../components/ui';
+import PhoneList, { phonesToSave } from '../components/PhoneList';
+import { phoneList, prettyPhone } from '../state/phone';
 
 // Same rules as the web page "SMS & WhatsApp", so both stay in sync.
 const alertTypes = [
@@ -16,22 +18,21 @@ const alertTypes = [
 ];
 const WHATSAPP = 'xmwhatsapp';
 const PUSH = 'firebase';
-const split = (value) =>
-  (value || '')
-    .split(/[,;\s]+/)
-    .map((it) => it.trim())
-    .filter(Boolean);
+const NUMBERS = 'xm.whatsappNumbers';
+const SMS_OFF = 'xm.smsAlertsOff';
+// the account's "WhatsApp & SMS numbers"; accounts that never saved them use the old SMS numbers (phone)
+const accountNumbers = (user) => phoneList(user?.attributes?.[NUMBERS] || user?.phone).map(prettyPhone);
 const notificatorList = (n) => (n.notificators || '').split(',');
 const isManaged = (n) => Boolean(n.attributes?.xmSms);
 
 export default function AlertSettings() {
   const contentStyle = useContentStyle();
   const { user, setUser } = useApp();
-  const [sms, setSms] = useState(split(user?.phone).join(', '));
-  const [whatsapp, setWhatsapp] = useState(split(user?.attributes?.['xm.whatsappNumbers']).join(', '));
+  const [numbers, setNumbers] = useState(accountNumbers(user));
+  const [smsOn, setSmsOn] = useState(!user?.attributes?.[SMS_OFF]);
+  const blocked = Boolean(user?.attributes?.['xm.rights.noSms']);
   const [notifications, setNotifications] = useState([]);
   const [enabled, setEnabled] = useState({});
-  const [channels, setChannels] = useState({ sms: true, whatsapp: true, push: true });
   const [available, setAvailable] = useState({ sms: true, whatsapp: true, push: false });
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(null);
@@ -49,14 +50,6 @@ export default function AlertSettings() {
           );
         });
         setEnabled(state);
-        const managed = items.filter(isManaged);
-        if (managed.length) {
-          setChannels({
-            sms: managed.some((n) => notificatorList(n).includes('sms')),
-            whatsapp: managed.some((n) => notificatorList(n).includes(WHATSAPP)),
-            push: managed.some((n) => notificatorList(n).includes(PUSH)) || !managed.length,
-          });
-        }
       })
       .catch((error) => Alert.alert('Could not load alerts', String(error.message || error)));
   }, []);
@@ -64,16 +57,18 @@ export default function AlertSettings() {
   const save = async () => {
     setSaving(true);
     try {
-      const phone = split(sms).join(',');
-      const wa = split(whatsapp).join(',');
-      if (phone !== (user.phone || '') || wa !== (user.attributes?.['xm.whatsappNumbers'] || '')) {
+      const wa = phonesToSave(numbers);
+      if (wa !== (user.attributes?.[NUMBERS] || '') || smsOn === Boolean(user.attributes?.[SMS_OFF])) {
         const attributes = { ...user.attributes };
-        if (wa) attributes['xm.whatsappNumbers'] = wa;
-        else delete attributes['xm.whatsappNumbers'];
-        setUser(await apiJson(`api/users/${user.id}`, 'PUT', { ...user, phone: phone || null, attributes }));
+        if (wa) attributes[NUMBERS] = wa;
+        else delete attributes[NUMBERS];
+        if (smsOn) delete attributes[SMS_OFF];
+        else attributes[SMS_OFF] = true;
+        setUser(await apiJson(`api/users/${user.id}`, 'PUT', { ...user, attributes }));
       }
       const wanted = ['web'];
-      if (channels.sms && available.sms) wanted.push('sms');
+      // SMS go to the same numbers as WhatsApp; whether they are sent is the switch above (and the dealer's)
+      if (available.sms) wanted.push('sms');
       // app alerts (push) and WhatsApp always stay on: WhatsApp numbers are set per vehicle in its settings
       if (available.whatsapp) wanted.push(WHATSAPP);
       if (available.push) wanted.push(PUSH);
@@ -121,21 +116,15 @@ export default function AlertSettings() {
 
   return (
     <ScrollView style={ui.screen} contentContainerStyle={contentStyle} keyboardShouldPersistTaps="handled">
-      <Card title="SMS" subtitle="Server SMS gateway (set by the admin on the website).">
+      <Card title="WhatsApp & SMS numbers" subtitle="Alerts of your vehicles go to these numbers on WhatsApp and by SMS. A vehicle with its own numbers (vehicle settings) uses those.">
+        <PhoneList value={numbers} onChange={setNumbers} help="Type the number with or without 0: +92 is added. SMS go to Pakistani mobile numbers." />
         <SwitchRow
-          label="Send alerts by SMS"
-          value={channels.sms && available.sms}
-          disabled={!available.sms}
-          onValueChange={(value) => setChannels({ ...channels, sms: value })}
+          label="Also send alerts by SMS"
+          value={smsOn && !blocked && available.sms}
+          disabled={blocked || !available.sms}
+          onValueChange={setSmsOn}
         />
-        <Field
-          label="SMS numbers"
-          value={sms}
-          onChangeText={setSms}
-          placeholder="03001234567, 03331234567"
-          keyboardType="phone-pad"
-          help="Separate several numbers with commas."
-        />
+        {blocked && <Text style={[ui.help, { color: '#B45309' }]}>SMS alerts are switched off for this account by your dealer / the admin.</Text>}
         <Button title="Send SMS test" icon="sms" outline style={{ marginTop: 10 }} loading={testing === 'sms'} onPress={() => test('sms')} />
       </Card>
       <Card title="Which alerts">
@@ -148,7 +137,7 @@ export default function AlertSettings() {
           />
         ))}
         <Text style={{ color: colors.muted, fontSize: 12, marginTop: 6 }}>
-          App alerts always come. WhatsApp alerts go to the numbers set in each vehicle's settings.
+          App alerts always come. WhatsApp and SMS alerts go to the numbers above (or the vehicle's own numbers).
         </Text>
       </Card>
       <Button title="Save" icon="check" loading={saving} onPress={save} />

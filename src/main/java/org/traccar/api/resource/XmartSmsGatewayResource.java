@@ -15,6 +15,7 @@ package org.traccar.api.resource;
 
 import org.traccar.api.BaseResource;
 import org.traccar.model.Server;
+import org.traccar.notificators.XmartMessages;
 import org.traccar.session.cache.CacheManager;
 import org.traccar.sms.XmartSmsQueue;
 import org.traccar.storage.StorageException;
@@ -93,6 +94,24 @@ public class XmartSmsGatewayResource extends BaseResource {
             }
         }
         return Response.noContent().build();
+    }
+
+    public record MessageText(String type, String label, String sms, String wa, String smsCustom, String waCustom) {
+    }
+
+    /** the alert texts customers get: defaults and the administrator's own texts (server attributes) */
+    @GET
+    @Path("messages")
+    public Map<String, Object> messages() throws StorageException {
+        permissionsService.checkAdmin(getUserId());
+        Server server = cacheManager.getServer();
+        List<MessageText> list = XmartMessages.TYPES.stream().map(type -> new MessageText(
+                type.type(), type.label(),
+                XmartMessages.defaultText(XmartMessages.SMS, type.type()),
+                XmartMessages.defaultText(XmartMessages.WHATSAPP, type.type()),
+                server.getString(XmartMessages.key(XmartMessages.SMS, type.type())),
+                server.getString(XmartMessages.key(XmartMessages.WHATSAPP, type.type())))).toList();
+        return Map.of("placeholders", XmartMessages.PLACEHOLDERS, "types", list);
     }
 
     @GET
