@@ -1,0 +1,70 @@
+name: XMart SMS APK
+
+on:
+  push:
+    branches: [main, xmart-web-ui]
+    paths:
+      - 'sms-app/**'
+      - '.github/workflows/sms-app.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: sms-app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+
+      - name: Build APK
+        run: |
+          gradle assembleRelease --no-daemon -PversionCode=${{ github.run_number }}
+          cp app/build/outputs/apk/release/app-release.apk XMartSMS.apk
+
+      # the app reads update.json from the sms-latest release to offer new versions inside the app
+      - name: Update info
+        run: |
+          jq -r '[.commits[]?.message | split("\n")[0]] | .[]' "$GITHUB_EVENT_PATH" > notes.txt || true
+          [ -s notes.txt ] || git log -1 --format=%s > notes.txt
+          jq -Rn --argjson build ${{ github.run_number }} --arg name "$(cat VERSION)" \
+            '{versionCode: $build, versionName: $name, notes: [inputs | select(length > 0)]}' notes.txt > update.json
+          cat update.json
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: sms-latest
+          name: XMart SMS (latest)
+          prerelease: false
+          make_latest: false
+          body: |
+            XMart SMS: sends the server's alert SMS from an Android phone's own SIM.
+            Build ${{ github.run_number }} from ${{ github.sha }}. Download XMartSMS.apk below.
+          files: |
+            sms-app/XMartSMS.apk
+            sms-app/update.json
+
+      - name: Keep this build as a version
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: sms-v${{ github.run_number }}
+          name: XMart SMS v${{ github.run_number }}
+          prerelease: false
+          make_latest: false
+          body: |
+            XMart SMS build ${{ github.run_number }} from ${{ github.sha }}.
+            Older version kept for downgrading: install XMartSMS.apk over the current app.
+          files: sms-app/XMartSMS.apk

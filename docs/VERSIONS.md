@@ -36,6 +36,7 @@ All releases: https://github.com/xmarthost/XMart-Track/releases
 | v2.1.0 | 2026-11-28 | Layouts change the whole map screen (new Full Map layout, compact and big vehicle cards, button styles); fast share-location page; fix for the error on shared links. |
 | v2.0.1 | 2026-11-28 | Fix: app stayed on the green start screen after updating to 2.0.0. |
 | v2.0.0 | 2026-11-28 | Phase 1: 5 layouts, Light / XMart Teal / Dark themes, vehicle icons and colours, trips report, live share link, moved-while-parked alarm, automatic history cleanup, version releases. |
+| v2.12.0 | 2026-11-29 | New XMart SMS Android app (separate APK, release sms-latest): sends the server's alert SMS from the phone's own SIM (SIM 1 / SIM 2 choice), keeps a history of every SMS with sent / delivered / failed, runs in the background and starts after a reboot, and offers its own updates inside the app. Server: SMS provider "XMart SMS app" with a gateway token and a list of sent SMS in Settings → Integrations. |
 
 ## Earlier versions (before 2.0.0, by commit)
 

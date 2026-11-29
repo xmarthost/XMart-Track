@@ -36,6 +36,8 @@ public class XmartSmsManager implements SmsManager {
     public static final String KEY_AUTHORIZATION_HEADER = "xm.sms.authorizationHeader";
     public static final String KEY_AUTHORIZATION = "xm.sms.authorization";
     public static final String KEY_ENABLED = "xm.sms.enabled";
+    public static final String KEY_PROVIDER = "xm.sms.provider";
+    public static final String PROVIDER_APP = "xmartApp";
 
     private final Client client;
     private final CacheManager cacheManager;
@@ -77,6 +79,12 @@ public class XmartSmsManager implements SmsManager {
             LOGGER.info("SMS to {} not sent: SMS sending is switched off", phone);
             return CompletableFuture.failedFuture(new MessageException(
                     "SMS sending is switched off (web: Settings, Integrations, SMS gateway)"));
+        }
+        // XMart SMS app: the phone takes the message from the server queue and sends it from its SIM
+        if (server != null && PROVIDER_APP.equals(server.getString(KEY_PROVIDER))) {
+            long id = XmartSmsQueue.enqueue(phone, message);
+            LOGGER.info("SMS to {} queued for the XMart SMS app (#{})", phone, id);
+            return CompletableFuture.completedFuture(null);
         }
         SmsManager manager = resolve();
         if (manager == null) {

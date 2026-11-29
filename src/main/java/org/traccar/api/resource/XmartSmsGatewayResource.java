@@ -1,0 +1,107 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package org.traccar.api.resource;
+
+import org.traccar.api.BaseResource;
+import org.traccar.model.Server;
+import org.traccar.session.cache.CacheManager;
+import org.traccar.sms.XmartSmsQueue;
+import org.traccar.storage.StorageException;
+
+import jakarta.annotation.security.PermitAll;
+import jakarta.inject.Inject;
+import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.GET;
+import jakarta.ws.rs.HeaderParam;
+import jakarta.ws.rs.POST;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.QueryParam;
+import jakarta.ws.rs.WebApplicationException;
+import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Endpoints for the XMart SMS app: it signs in with the gateway token from the web panel
+ * (Settings, Integrations, SMS gateway, provider "XMart SMS app"), takes the waiting messages,
+ * sends them from the phone's SIM and reports the result. Administrators read the history.
+ */
+@Path("xmart/sms-gateway")
+@Produces(MediaType.APPLICATION_JSON)
+@Consumes(MediaType.APPLICATION_JSON)
+public class XmartSmsGatewayResource extends BaseResource {
+
+    public static final String KEY_APP_TOKEN = "xm.sms.appToken";
+    private static final long MAX_WAIT_MS = 25_000;
+
+    @Inject
+    private CacheManager cacheManager;
+
+    public record Report(long id, String status, String error) {
+    }
+
+    private void checkToken(String header, String query) {
+        Server server = cacheManager.getServer();
+        String expected = server != null ? server.getString(KEY_APP_TOKEN) : null;
+        String given = header != null && !header.isBlank() ? header.trim() : query;
+        if (given != null && given.startsWith("Bearer ")) {
+            given = given.substring(7).trim();
+        }
+        if (expected == null || expected.isBlank() || given == null || !MessageDigest.isEqual(
+                expected.getBytes(StandardCharsets.UTF_8), given.getBytes(StandardCharsets.UTF_8))) {
+            throw new WebApplicationException(Response.status(Response.Status.UNAUTHORIZED)
+                    .entity("Wrong gateway token").type(MediaType.TEXT_PLAIN).build());
+        }
+    }
+
+    @PermitAll
+    @GET
+    @Path("pending")
+    public List<XmartSmsQueue.Message> pending(
+            @HeaderParam("Authorization") String authorization, @QueryParam("token") String token,
+            @QueryParam("wait") int wait) throws InterruptedException {
+        checkToken(authorization, token);
+        long waitMs = Math.min(MAX_WAIT_MS, Math.max(0, wait) * 1000L);
+        return XmartSmsQueue.take(waitMs, 10);
+    }
+
+    @PermitAll
+    @POST
+    @Path("status")
+    public Response status(
+            @HeaderParam("Authorization") String authorization, @QueryParam("token") String token,
+            List<Report> reports) {
+        checkToken(authorization, token);
+        if (reports != null) {
+            for (Report report : reports) {
+                XmartSmsQueue.report(report.id(), report.status(), report.error());
+            }
+        }
+        return Response.noContent().build();
+    }
+
+    @GET
+    @Path("history")
+    public Map<String, Object> history(@QueryParam("limit") int limit) throws StorageException {
+        permissionsService.checkAdmin(getUserId());
+        return Map.of(
+                "lastContact", XmartSmsQueue.lastContact(),
+                "messages", XmartSmsQueue.history(limit > 0 ? Math.min(limit, 500) : 200));
+    }
+
+}

@@ -3,7 +3,7 @@
 - Every update the owner should be able to roll back to gets a new number in `VERSION` (2.0.0 → 2.1.0 for
   features, 2.0.1 for fixes) and a row in `docs/VERSIONS.md`; the Android workflow then publishes release vX.Y.Z.
 - Branch `xmart-web-ui`. Each server/web push creates a GitHub release `server-v<n>`; each app push creates
-  `android-v<n>` / `ios-v<n>`. Commit titles are user-facing: they appear in the app's "What's new" window
+  `android-v<n>` / `ios-v<n>`; each sms-app/ push creates `sms-v<n>` and updates `sms-latest` (the XMart SMS app checks it for updates). Commit titles are user-facing: they appear in the app's "What's new" window
   and in the release notes, so write them in plain words.
 - Mobile app (mobile/): every screen must keep its last buttons above the phone's navigation bar.
   Use `useContentStyle()` from `src/components/ui.jsx` for ScrollView content, and `useSafeAreaInsets()`

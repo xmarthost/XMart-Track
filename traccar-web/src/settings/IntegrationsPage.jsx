@@ -84,6 +84,13 @@ const providers = [
 
 const smsPresets = [
   {
+    id: 'xmartApp',
+    name: 'XMart SMS app (recommended)',
+    url: '',
+    template: '',
+    help: 'Install the XMart SMS app on an Android phone with an SMS package, open it, enter this server address and the gateway token below, and press Start. Every SMS is shown in the app and in the history below.',
+  },
+  {
     id: 'smsgate',
     name: 'Android phone (SMS Gateway for Android)',
     url: 'https://api.sms-gate.app/3rdparty/v1/message',
@@ -93,9 +100,9 @@ const smsPresets = [
   {
     id: 'traccar',
     name: 'Traccar SMS Gateway app',
-    url: '',
+    url: 'https://www.traccar.org/sms/',
     template: '{"to":"{phone}","message":"{message}"}',
-    help: 'Install the Traccar SMS Gateway app on an Android phone and copy its URL and token into the fields above.',
+    help: 'Install the Traccar SMS Gateway app, and put its Cloud Service token into "Authorization header value". The API URL stays https://www.traccar.org/sms/.',
   },
   {
     id: 'custom',
@@ -190,6 +197,96 @@ const ColorField = ({ label, value, fallback, onChange }) => {
         onChange={(e) => onChange(e.target.value)}
       />
     </div>
+  );
+};
+
+// XMart SMS app: the phone signs in with this token and takes the SMS from the server
+const newToken = () =>
+  Array.from(window.crypto.getRandomValues(new Uint8Array(18)), (b) =>
+    b.toString(16).padStart(2, '0'),
+  ).join('');
+
+const XmartSmsAppFields = ({ attributes, setAttribute }) => {
+  const [history, setHistory] = useState(null);
+  const loadHistory = useCatch(async () => {
+    const response = await fetchOrThrow('api/xmart/sms-gateway/history?limit=50');
+    setHistory(await response.json());
+  });
+  const token = attributes['xm.sms.appToken'] || '';
+  const online = history && history.lastContact && Date.now() - history.lastContact < 90000;
+  return (
+    <>
+      <TextField
+        label="Server address (in the app)"
+        value={window.location.origin}
+        InputProps={{ readOnly: true }}
+      />
+      <TextField
+        label="Gateway token (in the app)"
+        value={token}
+        InputProps={{ readOnly: true }}
+        helperText={
+          token
+            ? 'Type this into the XMart SMS app. Save the page after making a new one.'
+            : 'Press "New token", then Save.'
+        }
+      />
+      <div style={{ display: 'flex', gap: 8, gridColumn: '1 / -1', flexWrap: 'wrap' }}>
+        <Button variant="outlined" onClick={() => setAttribute('xm.sms.appToken', newToken())}>
+          New token
+        </Button>
+        <Button variant="outlined" onClick={loadHistory}>
+          Show sent SMS
+        </Button>
+        {history && (
+          <Typography
+            variant="body2"
+            sx={{ alignSelf: 'center' }}
+            color={online ? 'success.main' : 'error.main'}
+          >
+            {online
+              ? 'Phone connected'
+              : `Phone not connected${history.lastContact ? ` (last ${new Date(history.lastContact).toLocaleString()})` : ''}`}
+          </Typography>
+        )}
+      </div>
+      {history && (
+        <div style={{ gridColumn: '1 / -1', maxHeight: 320, overflow: 'auto' }}>
+          {history.messages.length === 0 && (
+            <Typography color="textSecondary">No SMS since the server started.</Typography>
+          )}
+          {history.messages.map((m) => (
+            <div
+              key={m.id}
+              style={{ padding: '6px 0', borderBottom: '1px solid rgba(0,0,0,0.08)' }}
+            >
+              <Typography variant="body2">
+                <b>{m.phone}</b>
+                {' · '}
+                <span
+                  style={{
+                    color:
+                      m.status === 'failed'
+                        ? '#DC2626'
+                        : m.status === 'delivered' || m.status === 'sent'
+                          ? '#16A34A'
+                          : '#64748B',
+                  }}
+                >
+                  {m.status}
+                </span>
+                {' · '}
+                {new Date(m.created).toLocaleString()}
+                {m.error ? ` · ${m.error}` : ''}
+              </Typography>
+              <Typography variant="caption" color="textSecondary">
+                {m.message}
+              </Typography>
+            </div>
+          ))}
+        </div>
+      )}
+    </>
   );
 };
 
@@ -411,41 +508,47 @@ const IntegrationsPage = () => {
                 ))}
               </Select>
             </FormControl>
-            <TextField
-              label="API URL"
-              value={attributes['xm.sms.url'] || ''}
-              onChange={(e) => setAttribute('xm.sms.url', e.target.value.trim())}
-            />
-            {attributes['xm.sms.provider'] === 'smsgate' ? (
+            {attributes['xm.sms.provider'] === 'xmartApp' ? (
+              <XmartSmsAppFields attributes={attributes} setAttribute={setAttribute} />
+            ) : (
               <>
                 <TextField
-                  label={t('xmUsername')}
-                  value={smsUser}
-                  onChange={(e) => setSmsUser(e.target.value)}
+                  label="API URL"
+                  value={attributes['xm.sms.url'] || ''}
+                  onChange={(e) => setAttribute('xm.sms.url', e.target.value.trim())}
                 />
-                <PasswordField
-                  label={t('userPassword')}
-                  value={smsPassword}
-                  placeholder={attributes['xm.sms.authorization'] ? '••••••••' : ''}
-                  onChange={(e) => setSmsPassword(e.target.value)}
+                {attributes['xm.sms.provider'] === 'smsgate' ? (
+                  <>
+                    <TextField
+                      label={t('xmUsername')}
+                      value={smsUser}
+                      onChange={(e) => setSmsUser(e.target.value)}
+                    />
+                    <PasswordField
+                      label={t('userPassword')}
+                      value={smsPassword}
+                      placeholder={attributes['xm.sms.authorization'] ? '••••••••' : ''}
+                      onChange={(e) => setSmsPassword(e.target.value)}
+                    />
+                  </>
+                ) : (
+                  <PasswordField
+                    label="Authorization header value"
+                    value={attributes['xm.sms.authorization'] || ''}
+                    onChange={(e) => setAttribute('xm.sms.authorization', e.target.value)}
+                  />
+                )}
+                <TextField
+                  label="Request body"
+                  multiline
+                  minRows={2}
+                  value={attributes['xm.sms.template'] || ''}
+                  helperText="{phone} {message}"
+                  onChange={(e) => setAttribute('xm.sms.template', e.target.value)}
+                  sx={{ gridColumn: '1 / -1' }}
                 />
               </>
-            ) : (
-              <PasswordField
-                label="Authorization header value"
-                value={attributes['xm.sms.authorization'] || ''}
-                onChange={(e) => setAttribute('xm.sms.authorization', e.target.value)}
-              />
             )}
-            <TextField
-              label="Request body"
-              multiline
-              minRows={2}
-              value={attributes['xm.sms.template'] || ''}
-              helperText="{phone} {message}"
-              onChange={(e) => setAttribute('xm.sms.template', e.target.value)}
-              sx={{ gridColumn: '1 / -1' }}
-            />
             {smsPresets.find((it) => it.id === attributes['xm.sms.provider'])?.help && (
               <Alert severity="info" sx={{ gridColumn: '1 / -1' }}>
                 {smsPresets.find((it) => it.id === attributes['xm.sms.provider']).help}
