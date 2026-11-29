@@ -13,6 +13,8 @@
  */
 package org.traccar.sms;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.traccar.model.Server;
 import org.traccar.notification.MessageException;
 import org.traccar.session.cache.CacheManager;
@@ -26,6 +28,8 @@ import java.util.concurrent.CompletableFuture;
  * interface (server attributes), falling back to the gateway from the config file.
  */
 public class XmartSmsManager implements SmsManager {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(XmartSmsManager.class);
 
     public static final String KEY_URL = "xm.sms.url";
     public static final String KEY_TEMPLATE = "xm.sms.template";
@@ -69,13 +73,23 @@ public class XmartSmsManager implements SmsManager {
     public CompletableFuture<Void> sendMessage(String phone, String message, boolean command) {
         Server server = cacheManager.getServer();
         if (server != null && !server.getBoolean(KEY_ENABLED) && server.hasAttribute(KEY_ENABLED)) {
-            return CompletableFuture.completedFuture(null);
+            // switched off by the admin: say so (a test used to report "sent" while nothing was sent)
+            LOGGER.info("SMS to {} not sent: SMS sending is switched off", phone);
+            return CompletableFuture.failedFuture(new MessageException(
+                    "SMS sending is switched off (web: Settings, Integrations, SMS gateway)"));
         }
         SmsManager manager = resolve();
         if (manager == null) {
+            LOGGER.warn("SMS to {} not sent: no SMS gateway configured", phone);
             return CompletableFuture.failedFuture(new MessageException("SMS gateway is not configured"));
         }
-        return manager.sendMessage(phone, message, command);
+        return manager.sendMessage(phone, message, command).whenComplete((result, error) -> {
+            if (error != null) {
+                LOGGER.warn("SMS to {} failed: {}", phone, error.getMessage());
+            } else {
+                LOGGER.info("SMS to {} handed to the gateway", phone);
+            }
+        });
     }
 
 }

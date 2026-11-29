@@ -17,6 +17,7 @@ import {
   Link,
   MenuItem,
   Select,
+  Switch,
   Snackbar,
   TextField,
   Typography,
@@ -371,10 +372,15 @@ const IntegrationsPage = () => {
             subheader={t('xmSmsGatewayHelp')}
             action={
               <FormControlLabel
-                label={attributes['xm.sms.enabled'] === false ? t('xmDisabled') : t('xmEnabled')}
+                label={
+                  attributes['xm.sms.enabled'] === false ? 'SMS sending OFF' : 'SMS sending ON'
+                }
                 labelPlacement="start"
+                sx={{
+                  color: attributes['xm.sms.enabled'] === false ? 'error.main' : 'success.main',
+                }}
                 control={
-                  <Checkbox
+                  <Switch
                     checked={attributes['xm.sms.enabled'] !== false}
                     onChange={(e) =>
                       setAttribute('xm.sms.enabled', e.target.checked ? true : false)
