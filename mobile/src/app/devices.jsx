@@ -8,14 +8,10 @@ import { colors, formatDateTime } from '../state/status';
 import { ICON_COLOR_KEY, ICON_KEY, STATUS_COLOR, fixedColors, iconColors, vehicleImages, vehicleTypes } from '../state/vehicleLook';
 import { Button, Card, Chips, Code, Empty, Field, SwitchRow, ui, useContentStyle } from '../components/ui';
 import ExpiryPicker, { expiryColor, expiryText } from '../components/ExpiryPicker';
+import ModelPicker from '../components/ModelPicker';
+import { findModel, setupFor } from '../state/trackerSetup';
 import { isManager } from '../state/role';
 
-const models = [
-  { value: 'WanWay G19S (Wired)', label: 'WanWay G19S', port: 5023 },
-  { value: 'Concox / GT06 compatible', label: 'Concox / GT06', port: 5023 },
-  { value: 'MiCODUS MV710G', label: 'MiCODUS MV710G', port: 5015, micodus: true },
-  { value: 'JT808 compatible', label: 'JT808', port: 5015 },
-];
 const apns = [
   { value: 'jazzconnect.mobilinkworld.com', label: 'Jazz' },
   { value: 'zonginternet', label: 'Zong' },
@@ -24,7 +20,7 @@ const apns = [
 ];
 const baseHost = () => getBase().replace(/^\w+:\/\//, '').split(/[/:]/)[0];
 const isIp = (host) => /^\d{1,3}(\.\d{1,3}){3}$/.test(host);
-const blank = { id: null, name: '', uniqueId: '', phone: '', model: models[0].value, attributes: {} };
+const blank = { id: null, name: '', uniqueId: '', phone: '', model: 'WanWay G19S', attributes: {} };
 const WA_NUMBERS = 'xm.whatsappNumbers';
 const WA_ALSO_ACCOUNT = 'xm.whatsappAlsoAccount';
 const PARK_ALARM = 'xm.parkAlarm';
@@ -86,11 +82,9 @@ export default function Devices() {
   }, [openId]);
 
   const list = Object.values(devices).sort((a, b) => a.name.localeCompare(b.name));
-  const model = models.find((m) => m.value === (added || editing)?.model) || models[0];
-  // MiCODUS: SERVER,0,IP,PORT#   Concox / WanWay: SERVER,0,IP,PORT,0#
-  const serverCommand = model.micodus
-    ? `SERVER,${isIp(host) ? 0 : 1},${host},${model.port}#`
-    : `SERVER,${isIp(host) ? 0 : 1},${host},${model.port},0#`;
+  // the chosen model decides the port and the setup commands (every Traccar model, see trackerSetup.js)
+  const model = findModel((added || editing)?.model) || findModel('WanWay G19S');
+  const setup = setupFor(model, host, apn);
 
   const save = async () => {
     const imei = editing.uniqueId.trim();
@@ -155,21 +149,21 @@ export default function Devices() {
   const sms = (phone, text) => Linking.openURL(`sms:${phone || ''}?body=${encodeURIComponent(text)}`);
 
   const setupCard = (device) => (
-    <Card title="Tracker setup by SMS" subtitle="Send these from your phone to the SIM inside the tracker, one by one.">
+    <Card title="Tracker setup by SMS" subtitle={`${setup.name} • send these from your phone to the SIM inside the tracker, one by one.`}>
       <Field label="Server address (IP works on every tracker)" value={host} onChangeText={setHost} autoCapitalize="none" />
-      <Text style={[ui.label, { marginTop: 12 }]}>1. Point the tracker to this server</Text>
-      <Code>{serverCommand}</Code>
-      <Button title="Send by SMS" icon="sms" outline style={{ marginTop: 8 }} onPress={() => sms(device?.phone, serverCommand)} />
-      <Text style={[ui.label, { marginTop: 14 }]}>2. Internet (APN) of the tracker SIM</Text>
+      <Text style={[ui.label, { marginTop: 10 }]}>{setup.ports.length > 1 ? 'Server ports (TCP)' : 'Server port (TCP)'}</Text>
+      <Code>{setup.ports.length ? setup.ports.map((p) => `${host}:${p.port} (${p.protocol})`).join('\n') : 'Not supported'}</Code>
+      <Text style={[ui.label, { marginTop: 12 }]}>Internet (APN) of the tracker SIM</Text>
       <Chips options={apns} value={apn} onChange={setApn} />
-      <Code>{`APN,${apn}#`}</Code>
-      <Button title="Send by SMS" icon="sms" outline style={{ marginTop: 8 }} onPress={() => sms(device?.phone, `APN,${apn}#`)} />
-      <Text style={[ui.label, { marginTop: 14 }]}>3. Real-time updates (10 s driving, 5 min parked)</Text>
-      <Code>TIMER,10,300#</Code>
-      <Button title="Send by SMS" icon="sms" outline style={{ marginTop: 8 }} onPress={() => sms(device?.phone, 'TIMER,10,300#')} />
-      <Text style={[ui.help, { marginTop: 10 }]}>
-        The tracker replies "SERVER OK" / "APN OK". It shows online here within a minute.
-      </Text>
+      {setup.steps.map((step, index) => (
+        <View key={step.label}>
+          <Text style={[ui.label, { marginTop: 14 }]}>{`${index + 1}. ${step.label}`}</Text>
+          <Code>{step.command}</Code>
+          <Button title="Send by SMS" icon="sms" outline style={{ marginTop: 8 }} onPress={() => sms(device?.phone, step.command)} />
+        </View>
+      ))}
+      {setup.note ? <Text style={[ui.help, { marginTop: 10 }]}>{setup.note}</Text> : null}
+      <Text style={[ui.help, { marginTop: 10 }]}>The tracker shows online here within a minute after it connects.</Text>
     </Card>
   );
 
@@ -193,8 +187,8 @@ export default function Devices() {
             keyboardType="phone-pad"
             placeholder="03001234567"
           />
-          <Text style={[ui.label, { marginTop: 12 }]}>Model</Text>
-          <Chips options={models} value={editing.model || models[0].value} onChange={(value) => setEditing({ ...editing, model: value })} />
+          <Text style={[ui.label, { marginTop: 12 }]}>Tracker model</Text>
+          <ModelPicker value={editing.model} onChange={(value) => setEditing({ ...editing, model: value })} />
         </Card>
         <Card title="Icon on the map" subtitle="Choose the vehicle type and colour. By status = green moving, blue parked, red offline.">
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
@@ -252,7 +246,7 @@ export default function Devices() {
         </Card>
         <Card
           title="WhatsApp alerts for this vehicle"
-          subtitle="Alerts of this vehicle go to these numbers only (e.g. the family member who drives it). Leave empty to use the account numbers from SMS & WhatsApp alerts."
+          subtitle="Alerts of this vehicle go to these numbers only (e.g. the family member who drives it). Add the WhatsApp numbers that should get this vehicle's alerts."
         >
           <Field
             label="WhatsApp numbers (with country code)"
@@ -271,7 +265,7 @@ export default function Devices() {
             />
           )}
           <Text style={[ui.help, { marginTop: 8 }]}>
-            Which alerts are sent (ACC, overspeed, geofence, …) is chosen in Me → SMS & WhatsApp alerts.
+            Which alerts are sent (ACC, overspeed, geofence, …) is chosen in Me → SMS alerts.
           </Text>
         </Card>
         <Card title="Theft protection" subtitle="Alert when this vehicle moves while ACC is OFF (towing, theft at night).">
@@ -281,7 +275,7 @@ export default function Devices() {
             onValueChange={(on) => setEditing({ ...editing, attributes: { ...editing.attributes, [PARK_ALARM]: on } })}
           />
           <Text style={[ui.help, { marginTop: 8 }]}>
-            Sent as an alarm: keep "Alarms" switched on in Me → SMS & WhatsApp alerts. Needs the ignition (ACC) wire.
+            Sent as an alarm: keep "Alarms" switched on in Me → SMS alerts. Needs the ignition (ACC) wire.
           </Text>
         </Card>
         {manager ? (

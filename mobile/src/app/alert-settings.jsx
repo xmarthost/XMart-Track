@@ -74,8 +74,9 @@ export default function AlertSettings() {
       }
       const wanted = ['web'];
       if (channels.sms && available.sms) wanted.push('sms');
-      if (channels.whatsapp && available.whatsapp) wanted.push(WHATSAPP);
-      if (channels.push && available.push) wanted.push(PUSH);
+      // app alerts (push) and WhatsApp always stay on: WhatsApp numbers are set per vehicle in its settings
+      if (available.whatsapp) wanted.push(WHATSAPP);
+      if (available.push) wanted.push(PUSH);
       const notificators = wanted.join(',');
       const updated = [...notifications];
       for (const alert of alertTypes) {
@@ -120,45 +121,6 @@ export default function AlertSettings() {
 
   return (
     <ScrollView style={ui.screen} contentContainerStyle={contentStyle} keyboardShouldPersistTaps="handled">
-      <Card title="Push notifications" subtitle="Alerts on this phone with sound, even when the app is closed.">
-        <SwitchRow
-          label="Send alerts to the app"
-          value={channels.push && available.push}
-          disabled={!available.push}
-          onValueChange={(value) => setChannels({ ...channels, push: value })}
-        />
-        {!available.push && (
-          <Text style={{ color: colors.muted, fontSize: 12, marginTop: 4 }}>
-            Not enabled on the server yet: run the server update after adding the Firebase key.
-          </Text>
-        )}
-        <Button
-          title="Send push test"
-          icon="notifications-active"
-          outline
-          style={{ marginTop: 10 }}
-          disabled={!available.push}
-          loading={testing === PUSH}
-          onPress={() => test(PUSH)}
-        />
-      </Card>
-      <Card title="WhatsApp" subtitle="Alerts with a Google Maps link through XMart Sender.">
-        <SwitchRow
-          label="Send alerts on WhatsApp"
-          value={channels.whatsapp && available.whatsapp}
-          disabled={!available.whatsapp}
-          onValueChange={(value) => setChannels({ ...channels, whatsapp: value })}
-        />
-        <Field
-          label="WhatsApp numbers"
-          value={whatsapp}
-          onChangeText={setWhatsapp}
-          placeholder="923001234567, 923331234567"
-          keyboardType="phone-pad"
-          help="Country code without +, separate several numbers with commas."
-        />
-        <Button title="Send WhatsApp test" icon="send" outline style={{ marginTop: 10 }} loading={testing === WHATSAPP} onPress={() => test(WHATSAPP)} />
-      </Card>
       <Card title="SMS" subtitle="Server SMS gateway (set by the admin on the website).">
         <SwitchRow
           label="Send alerts by SMS"
@@ -186,7 +148,7 @@ export default function AlertSettings() {
           />
         ))}
         <Text style={{ color: colors.muted, fontSize: 12, marginTop: 6 }}>
-          In-app alerts always show; these switches control SMS and WhatsApp.
+          App alerts always come. WhatsApp alerts go to the numbers set in each vehicle's settings.
         </Text>
       </Card>
       <Button title="Save" icon="check" loading={saving} onPress={save} />

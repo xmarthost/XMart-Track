@@ -23,7 +23,7 @@ export default function Me() {
       : []),
     ['dashboard', 'Fleet overview', () => router.push('/overview')],
     ['assessment', 'Reports', () => router.push('/reports')],
-    ['sms', 'SMS & WhatsApp alerts', () => router.push('/alert-settings')],
+    ['sms', 'SMS alerts', () => router.push('/alert-settings')],
     ['notifications-active', 'Notification setup (app closed)', () => router.push('/notification-setup')],
     ['devices', manager ? 'Devices (add by IMEI)' : 'My vehicles', () => router.push('/devices')],
     ['hexagon', 'Geofences', () => router.push('/geofences')],

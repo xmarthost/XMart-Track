@@ -51,7 +51,7 @@ const tests = [
         const list = rules
           .filter((n) => /sms|xmwhatsapp/.test(n.notificators || ''))
           .map((n) => `${n.type}: ${n.notificators}${n.always ? '' : ' (not all devices)'}`);
-        if (!list.length) throw new Error('no WhatsApp/SMS alert rules: save them in SMS & WhatsApp alerts');
+        if (!list.length) throw new Error('no WhatsApp/SMS alert rules: save them in SMS alerts');
         return list.join(' | ');
       }),
   ],

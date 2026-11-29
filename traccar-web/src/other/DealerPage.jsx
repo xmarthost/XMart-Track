@@ -46,7 +46,8 @@ import { useAsyncTask, useCatch } from '../reactHelper';
 import fetchOrThrow from '../common/util/fetchOrThrow';
 import { devicesActions } from '../store';
 import { useAdministrator } from '../common/util/permissions';
-import { isIp, trackerModels } from '../common/components/xmart/trackerModels';
+import { findModel, setupFor } from '../common/components/xmart/trackerSetup';
+import ModelAutocomplete from '../common/components/xmart/ModelAutocomplete';
 
 // Dealer portal (web): customers, vehicles, expiries and quick access to every vehicle.
 // Expiry belongs to the vehicle, not the account: an expired vehicle turns red and stops updating,
@@ -277,13 +278,13 @@ const VehicleDialog = ({ open, customers, onClose, onSaved }) => {
     name: '',
     uniqueId: '',
     phone: '',
-    model: trackerModels[0].id,
+    model: 'WanWay G19S',
     customerId: '',
     expiry: dayjs().add(1, 'year').format('YYYY-MM-DD'),
   };
   const [values, setValues] = useState(blank);
   const [done, setDone] = useState(null);
-  const model = trackerModels.find((m) => m.id === values.model) || trackerModels[0];
+  const model = findModel(values.model) || findModel('WanWay G19S');
   const set = (key) => (e) => setValues({ ...values, [key]: e.target.value });
   const save = useCatch(async () => {
     const response = await fetchOrThrow('api/devices', {
@@ -305,14 +306,7 @@ const VehicleDialog = ({ open, customers, onClose, onSaved }) => {
         body: JSON.stringify({ userId: Number(values.customerId), deviceId: device.id }),
       });
     }
-    const mode = isIp(host) ? 0 : 1;
-    setDone({
-      device,
-      command:
-        model.id === 'micodus-mv710g'
-          ? `SERVER,${mode},${host},${model.port}#`
-          : `SERVER,${mode},${host},${model.port},0#`,
-    });
+    setDone({ device, setup: setupFor(model, host) });
     onSaved();
   });
   const close = () => {
@@ -329,10 +323,14 @@ const VehicleDialog = ({ open, customers, onClose, onSaved }) => {
             <Alert severity="success">
               Send these SMS from your phone to the SIM inside the tracker.
             </Alert>
-            <Typography variant="body2">1. Point the tracker to this server</Typography>
-            <div className={classes.code}>{done.command}</div>
-            <Typography variant="body2">2. Internet (APN), e.g. Jazz</Typography>
-            <div className={classes.code}>APN,jazzconnect.mobilinkworld.com#</div>
+            <Typography variant="body2">{`Server ${host}, port ${done.setup.ports.map((p) => p.port).join(' / ') || '-'}`}</Typography>
+            {done.setup.steps.map((step, index) => (
+              <div key={step.label}>
+                <Typography variant="body2">{`${index + 1}. ${step.label}`}</Typography>
+                <div className={classes.code}>{step.command}</div>
+              </div>
+            ))}
+            {done.setup.note && <Alert severity="warning">{done.setup.note}</Alert>}
           </div>
         ) : (
           <div className={classes.form}>
@@ -350,13 +348,10 @@ const VehicleDialog = ({ open, customers, onClose, onSaved }) => {
               helperText="Printed on the tracker label"
             />
             <TextField label="Tracker SIM number" value={values.phone} onChange={set('phone')} />
-            <TextField select label="Tracker model" value={values.model} onChange={set('model')}>
-              {trackerModels.map((m) => (
-                <MenuItem key={m.id} value={m.id}>
-                  {m.name}
-                </MenuItem>
-              ))}
-            </TextField>
+            <ModelAutocomplete
+              value={values.model}
+              onChange={(name) => setValues({ ...values, model: name })}
+            />
             <TextField
               select
               label="Customer"

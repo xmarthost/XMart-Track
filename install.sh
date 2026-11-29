@@ -361,9 +361,10 @@ log "Configuring firewall"
 ufw allow OpenSSH >/dev/null
 ufw allow 80/tcp >/dev/null
 ufw allow 443/tcp >/dev/null
-ufw allow 5023/tcp >/dev/null   # GT06 / WanWay G19S
-ufw allow 5015/tcp >/dev/null   # JT808
-ufw allow 5055/tcp >/dev/null   # OsmAnd / phone apps
+# every tracker protocol has its own port (5001-5300, e.g. GT06 5023, JT808 5015, Teltonika 5027,
+# H02 5013, GPS103 5001, OsmAnd 5055); some trackers send over UDP
+ufw allow 5001:5300/tcp >/dev/null
+ufw allow 5001:5300/udp >/dev/null
 ufw --force enable >/dev/null
 
 SSL_STATUS="not configured"

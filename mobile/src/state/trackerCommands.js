@@ -1,3 +1,5 @@
+import { findModel } from './trackerSetup';
+
 // type: Traccar command type; data: text command ({key} replaced by the field values)
 // WanWay G19S / Concox (GT06 protocol)
 export const gt06Groups = [
@@ -308,18 +310,57 @@ export const micodusGroups = [
   },
 ];
 
-// Which tracker this is: detected from the protocol it talks (JT808 = MiCODUS, GT06 = WanWay / Concox);
-// before the first message, from the model in the vehicle settings.
+// Every other tracker model: the standard server commands (greyed out when the tracker cannot do
+// them) and a custom text command for its own SMS / GPRS commands.
+export const genericGroups = [
+  {
+    title: 'Control',
+    items: [
+      { label: 'Engine stop (cut fuel)', icon: 'power-settings-new', type: 'engineStop', danger: true },
+      { label: 'Engine resume', icon: 'play-circle-outline', type: 'engineResume' },
+      { label: 'Arm (alarm on)', icon: 'lock', type: 'alarmArm' },
+      { label: 'Disarm (alarm off)', icon: 'lock-open', type: 'alarmDisarm' },
+    ],
+  },
+  {
+    title: 'Device',
+    items: [
+      { label: 'Ask for the location now', icon: 'my-location', type: 'positionSingle' },
+      { label: 'Restart tracker', icon: 'restart-alt', type: 'rebootDevice' },
+    ],
+  },
+  {
+    title: 'Custom',
+    items: [{ label: 'Custom command', icon: 'terminal', data: '{value}', fields: [{ key: 'value', label: 'Command text (from the tracker manual)' }] }],
+  },
+];
+
+// Which tracker this is: from the protocol it talks (position), else from its model in the catalog.
+const protocolOf = (device, position) => position?.protocol || findModel(device?.model)?.protocol || null;
+
 export const isMicodus = (device, position) => {
-  const protocol = position?.protocol;
-  if (protocol === 'jt808' || protocol === 'huabao') return true;
-  if (protocol === 'gt06') return false;
-  return /micodus|^mv\d|^ml\d|jt808/i.test(device?.model || '');
+  const protocol = protocolOf(device, position);
+  if (/micodus|^mv\d|^ml\d/i.test(device?.model || '')) return true;
+  return protocol === 'jt808' || protocol === 'huabao';
 };
 
-export const trackerName = (device, position) => (isMicodus(device, position) ? 'MiCODUS MV710G' : 'WanWay G19S / GT06');
+const isGt06 = (device, position) => {
+  const protocol = protocolOf(device, position);
+  return protocol === 'gt06' || (!protocol && !device?.model) || /wanway|concox|g19/i.test(device?.model || '');
+};
+
+export const trackerName = (device, position) => {
+  const model = findModel(device?.model);
+  if (model) return model.name;
+  if (isMicodus(device, position)) return 'MiCODUS MV710G';
+  return isGt06(device, position) ? 'WanWay G19S / GT06' : device?.model || 'Tracker';
+};
 
 // a short id for every command, used by the More page to open one directly
 export const commandKey = (item) => item.label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
-export const commandGroups = (device, position) => (isMicodus(device, position) ? micodusGroups : gt06Groups);
+export const commandGroups = (device, position) => {
+  if (isMicodus(device, position)) return micodusGroups;
+  if (isGt06(device, position)) return gt06Groups;
+  return genericGroups;
+};

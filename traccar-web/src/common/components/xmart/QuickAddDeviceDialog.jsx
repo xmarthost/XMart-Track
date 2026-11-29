@@ -30,7 +30,9 @@ import { useTranslation } from '../LocalizationProvider';
 import { useCatch } from '../../../reactHelper';
 import fetchOrThrow from '../../util/fetchOrThrow';
 import { devicesActions } from '../../../store';
-import { apnPresets, fillCommand, isIp, trackerModels } from './trackerModels';
+import { apnPresets } from './trackerModels';
+import { findModel, setupFor } from './trackerSetup';
+import ModelAutocomplete from './ModelAutocomplete';
 
 const useStyles = makeStyles()((theme) => ({
   form: {
@@ -135,19 +137,16 @@ const QuickAddDeviceDialog = ({ open, onClose }) => {
   const [imei, setImei] = useState('');
   const [name, setName] = useState('');
   const [simNumber, setSimNumber] = useState('');
-  const [modelId, setModelId] = useState(trackerModels[0].id);
+  const [modelName, setModelName] = useState('WanWay G19S');
   const [apnId, setApnId] = useState(apnPresets[0].id);
   const [deviceId, setDeviceId] = useState(null);
   const [saving, setSaving] = useState(false);
 
   const device = useSelector((state) => (deviceId ? state.devices.items[deviceId] : null));
-  const model = trackerModels.find((it) => it.id === modelId);
+  // every Traccar model: the chosen model gives the port and the setup commands
+  const model = findModel(modelName) || findModel('WanWay G19S');
   const apn = apnPresets.find((it) => it.id === apnId)?.apn;
-  const values = { host, mode: isIp(host) ? 0 : 1, port: model.port, apn };
-  const serverCommand = fillCommand(
-    serverAttributes['xm.serverCommand'] || model.serverCommand,
-    values,
-  );
+  const setup = setupFor(model, host, apn);
 
   const imeiValid = /^\d{10,20}$/.test(imei.trim());
 
@@ -232,20 +231,7 @@ const QuickAddDeviceDialog = ({ open, onClose }) => {
               onChange={(e) => setSimNumber(e.target.value)}
               helperText={t('xmTrackerSimHelp')}
             />
-            <FormControl>
-              <InputLabel>{t('deviceModel')}</InputLabel>
-              <Select
-                label={t('deviceModel')}
-                value={modelId}
-                onChange={(e) => setModelId(e.target.value)}
-              >
-                {trackerModels.map((it) => (
-                  <MenuItem key={it.id} value={it.id}>
-                    {it.name}
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
+            <ModelAutocomplete label={t('deviceModel')} value={modelName} onChange={setModelName} />
           </div>
         )}
 
@@ -262,7 +248,9 @@ const QuickAddDeviceDialog = ({ open, onClose }) => {
                 {t('xmServerPort')}
               </Typography>
               <Typography variant="body2" fontWeight={700}>
-                {model.port}
+                {setup.ports.length
+                  ? setup.ports.map((p) => `${p.port} (${p.protocol})`).join(', ')
+                  : '-'}
               </Typography>
               <Typography variant="body2" color="textSecondary">
                 IMEI
@@ -272,11 +260,6 @@ const QuickAddDeviceDialog = ({ open, onClose }) => {
               </Typography>
             </div>
             <Alert severity="info">{t('xmSmsInstructions')}</Alert>
-            <CommandBox
-              label={`1. ${t('xmCmdServer')}`}
-              command={serverCommand}
-              phone={simNumber.trim()}
-            />
             <FormControl size="small" sx={{ maxWidth: 240 }}>
               <InputLabel>{t('xmSimOperator')}</InputLabel>
               <Select
@@ -291,21 +274,15 @@ const QuickAddDeviceDialog = ({ open, onClose }) => {
                 ))}
               </Select>
             </FormControl>
-            <CommandBox
-              label={`2. ${t('xmCmdApn')}`}
-              command={fillCommand(model.apnCommand, values)}
-              phone={simNumber.trim()}
-            />
-            <CommandBox
-              label={`3. ${t('xmCmdReset')}`}
-              command={model.resetCommand}
-              phone={simNumber.trim()}
-            />
-            <CommandBox
-              label={`4. ${t('xmCmdCheck')}`}
-              command={model.checkCommand}
-              phone={simNumber.trim()}
-            />
+            {setup.steps.map((step, index) => (
+              <CommandBox
+                key={step.label}
+                label={`${index + 1}. ${step.label}`}
+                command={step.command}
+                phone={simNumber.trim()}
+              />
+            ))}
+            {setup.note && <Alert severity="warning">{setup.note}</Alert>}
             <div className={classes.status}>
               {connected ? (
                 <>
