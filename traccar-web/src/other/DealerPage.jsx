@@ -11,10 +11,12 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  FormControlLabel,
   IconButton,
   InputAdornment,
   MenuItem,
   Paper,
+  Switch,
   Tab,
   Table,
   TableBody,
@@ -42,6 +44,7 @@ import EventIcon from '@mui/icons-material/Event';
 import EditIcon from '@mui/icons-material/Edit';
 import PersonIcon from '@mui/icons-material/Person';
 import RefreshIcon from '@mui/icons-material/Refresh';
+import AdminPanelSettingsIcon from '@mui/icons-material/AdminPanelSettings';
 import { useAsyncTask, useCatch } from '../reactHelper';
 import fetchOrThrow from '../common/util/fetchOrThrow';
 import { devicesActions, sessionActions } from '../store';
@@ -448,6 +451,158 @@ const AssignDialog = ({ vehicle, customers, onClose, onSaved }) => {
   );
 };
 
+// Rights of one customer: what the customer may see and do (app and website). Stored on the account:
+// deviceLimit, deviceReadonly, limitCommands, disableReports, disabled and the attributes xm.rights.*.
+const COMMAND_GROUPS = [
+  ['engine', 'Fuel / engine control'],
+  ['protection', 'Arm, alarms and protection'],
+  ['upload', 'Upload interval'],
+  ['numbers', 'SOS and phone numbers'],
+  ['info', 'Status, location and device'],
+  ['custom', 'Custom command'],
+];
+const APP_FEATURES = [
+  ['geofences', 'Geofences'],
+  ['share', 'Share live location'],
+  ['alerts', 'SMS alerts settings'],
+  ['navigate', 'Navigate to the vehicle'],
+];
+const listOf = (value) =>
+  new Set(
+    String(value || '')
+      .split(',')
+      .filter(Boolean),
+  );
+
+const RightRow = ({ label, checked, onChange, indent }) => (
+  <FormControlLabel
+    sx={{ display: 'flex', ml: indent ? 3 : 0 }}
+    control={<Switch checked={checked} onChange={(e) => onChange(e.target.checked)} />}
+    label={label}
+  />
+);
+
+const RightsDialog = ({ customer, onClose, onSaved }) => {
+  const [account, setAccount] = useState(null);
+  useAsyncTask(
+    async ({ signal }) => {
+      if (!customer) return;
+      const response = await fetchOrThrow(`api/users/${customer.id}`, { signal });
+      setAccount(await response.json());
+    },
+    [customer?.id],
+  );
+  if (!customer) return null;
+  const attrs = account?.attributes || {};
+  const hiddenGroups = listOf(attrs['xm.rights.commandGroups']);
+  const hiddenFeatures = listOf(attrs['xm.rights.hide']);
+  const set = (changes) => setAccount({ ...account, ...changes });
+  const setAttr = (key, value, extra = {}) => {
+    const attributes = { ...attrs };
+    if (value === undefined || value === '' || value === false) delete attributes[key];
+    else attributes[key] = value;
+    setAccount({ ...account, ...extra, attributes });
+  };
+  const toggleList = (key, current, item, on, extra) => {
+    const next = new Set(current);
+    if (on) next.delete(item);
+    else next.add(item);
+    setAttr(key, [...next].join(','), extra);
+  };
+  const save = async () => {
+    await fetchOrThrow(`api/users/${account.id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(account),
+    });
+    onSaved();
+  };
+  return (
+    <Dialog open onClose={onClose} fullWidth maxWidth="sm">
+      <DialogTitle>{`Rights – ${customer.name}`}</DialogTitle>
+      <DialogContent>
+        {!account ? (
+          <Typography color="textSecondary">Loading…</Typography>
+        ) : (
+          <>
+            <Typography variant="subtitle2" sx={{ mt: 1 }}>
+              Account
+            </Typography>
+            <RightRow
+              label="Account active"
+              checked={!account.disabled}
+              onChange={(on) => set({ disabled: !on })}
+            />
+            <RightRow
+              label="Can add trackers himself"
+              checked={account.deviceLimit !== 0}
+              onChange={(on) => set({ deviceLimit: on ? -1 : 0 })}
+            />
+            <RightRow
+              label="Can change vehicle settings (name, icon, numbers)"
+              checked={!account.deviceReadonly}
+              onChange={(on) => set({ deviceReadonly: !on })}
+            />
+            <Typography variant="subtitle2" sx={{ mt: 2 }}>
+              Commands
+            </Typography>
+            <RightRow
+              label="Can send commands"
+              checked={!account.limitCommands}
+              onChange={(on) => set({ limitCommands: !on })}
+            />
+            {!account.limitCommands && (
+              <>
+                <RightRow
+                  indent
+                  label="Fuel cut / engine stop"
+                  checked={!attrs['xm.rights.noFuelCut']}
+                  onChange={(on) => setAttr('xm.rights.noFuelCut', !on)}
+                />
+                {COMMAND_GROUPS.map(([key, label]) => (
+                  <RightRow
+                    key={key}
+                    indent
+                    label={label}
+                    checked={!hiddenGroups.has(key)}
+                    onChange={(on) => toggleList('xm.rights.commandGroups', hiddenGroups, key, on)}
+                  />
+                ))}
+              </>
+            )}
+            <Typography variant="subtitle2" sx={{ mt: 2 }}>
+              Shown in the customer&apos;s app and website
+            </Typography>
+            <RightRow
+              label="Playback, trips and reports"
+              checked={!account.disableReports && !hiddenFeatures.has('playback')}
+              onChange={(on) =>
+                toggleList('xm.rights.hide', hiddenFeatures, 'playback', on, {
+                  disableReports: !on,
+                })
+              }
+            />
+            {APP_FEATURES.map(([key, label]) => (
+              <RightRow
+                key={key}
+                label={label}
+                checked={!hiddenFeatures.has(key)}
+                onChange={(on) => toggleList('xm.rights.hide', hiddenFeatures, key, on)}
+              />
+            ))}
+          </>
+        )}
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>Cancel</Button>
+        <Button variant="contained" disabled={!account} onClick={save}>
+          Save
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+};
+
 const DealerPage = () => {
   const { classes } = useStyles();
   const navigate = useNavigate();
@@ -464,6 +619,7 @@ const DealerPage = () => {
   const [assignFor, setAssignFor] = useState(null);
   const [newCustomer, setNewCustomer] = useState(false);
   const [newVehicle, setNewVehicle] = useState(false);
+  const [rightsFor, setRightsFor] = useState(null);
 
   useAsyncTask(
     async ({ signal }) => {
@@ -829,6 +985,13 @@ const DealerPage = () => {
                           </IconButton>
                         </span>
                       </Tooltip>
+                      {!c.dealer && (
+                        <Tooltip title="Rights: what this customer can see and do">
+                          <IconButton onClick={() => setRightsFor(c)}>
+                            <AdminPanelSettingsIcon color="primary" />
+                          </IconButton>
+                        </Tooltip>
+                      )}
                       <Tooltip title="Edit account">
                         <IconButton onClick={() => navigate(`/settings/user/${c.id}`)}>
                           <EditIcon />
@@ -869,6 +1032,15 @@ const DealerPage = () => {
         customers={customers}
         onClose={() => setAssignFor(null)}
         onSaved={reload}
+      />
+      <RightsDialog
+        key={`r${rightsFor?.id}`}
+        customer={rightsFor}
+        onClose={() => setRightsFor(null)}
+        onSaved={() => {
+          setRightsFor(null);
+          reload();
+        }}
       />
       <CustomerDialog
         open={newCustomer}

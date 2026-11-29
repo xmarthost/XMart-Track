@@ -9,6 +9,7 @@ import { TRAFFIC_OPACITY, buildStyle, trafficTiles } from './mapStyles';
 import { dismissMapNotice, initMapStyle, useMapState } from './mapState';
 import { trimLineToCar, useMatchedTrail } from './roadMatch';
 import { useSmoothCars } from './smoothMotion';
+import { cutUnderBridges, useBridges } from './bridges';
 
 const carIcons = {
   ...vehicleImages,
@@ -39,7 +40,6 @@ export const lineGeoJSON = (points) => ({
   geometry: { type: 'LineString', coordinates: points.map((p) => [p.longitude, p.latitude]) },
 });
 
-const coordsLine = (coordinates) => ({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates } });
 
 // Map drawn by MapLibre with Google or free raster tiles, car markers and an optional green trail.
 const TrackMap = forwardRef(function TrackMap(
@@ -54,6 +54,9 @@ const TrackMap = forwardRef(function TrackMap(
   const smoothCars = useSmoothCars(cars, smooth, trailCarId != null ? { [trailCarId]: roadLine } : null);
   const trailCar = trailCarId != null ? smoothCars.find((c) => c.id === trailCarId) : null;
   const line = trailCar && roadLine.length > 1 ? trimLineToCar(roadLine, [trailCar.longitude, trailCar.latitude]) : roadLine;
+  // where the car passed under a flyover the line is cut, so it does not run across the bridge
+  const bridges = useBridges(roadLine);
+  const pieces = line.length > 1 ? cutUnderBridges(line, bridges) : [];
   const lastFailRef = useRef(0);
 
   useEffect(() => {
@@ -108,7 +111,10 @@ const TrackMap = forwardRef(function TrackMap(
           </RasterSource>
         )}
         {/* always mounted before the cars so the line stays under the car icons */}
-        <GeoJSONSource id="trail" data={line.length > 1 ? coordsLine(line) : emptyCollection}>
+        <GeoJSONSource
+          id="trail"
+          data={pieces.length ? { type: 'Feature', properties: {}, geometry: { type: 'MultiLineString', coordinates: pieces } } : emptyCollection}
+        >
           <Layer
             id="trail-line"
             type="line"
