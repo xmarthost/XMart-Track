@@ -10,6 +10,7 @@ const OSRM = 'https://router.project-osrm.org';
 const CHUNK = 50; // coordinates per request (the public server allows up to 100)
 const MIN_GAP_M = 15; // points closer than this add nothing to the matching
 const RADIUS_M = 25; // GPS accuracy (1 standard deviation) used by OSRM
+const BEARING_RANGE = 60; // degrees either side of the tracker's course a matched road may run
 const RETRY_LAST_MS = 10000; // the growing last chunk is matched again at most this often
 const REQUEST_SPACING_MS = 1100;
 
@@ -35,15 +36,24 @@ const thin = (coords) => {
   return out;
 };
 
-const keyOf = (chunk) => `${chunk.length}|${chunk[0].join(',')}|${chunk[chunk.length - 1].join(',')}`;
+const keyOf = (chunk) => `${chunk.length}|${chunk[0].slice(0, 2).join(',')}|${chunk[chunk.length - 1].slice(0, 2).join(',')}`;
 
+// chunk points: [lon, lat, course, speedKnots, unixSeconds]
 async function requestMatch(chunk) {
   const wait = lastRequest + REQUEST_SPACING_MS - Date.now();
   if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
   lastRequest = Date.now();
   const path = chunk.map(([lon, lat]) => `${lon.toFixed(6)},${lat.toFixed(6)}`).join(';');
   const radiuses = chunk.map(() => RADIUS_M).join(';');
-  const url = `${OSRM}/match/v1/driving/${path}?geometries=geojson&overview=full&tidy=true&gaps=ignore&radiuses=${radiuses}`;
+  // the direction of travel: where a flyover crosses the road below (e.g. the ring road over a
+  // boulevard), OSRM then keeps the car on the road going its way instead of jumping onto the bridge.
+  // Only while moving: a parked tracker's course means nothing.
+  const bearings = chunk
+    .map(([, , course, speed]) => (course != null && speed > 2 ? `${Math.round(((course % 360) + 360) % 360)},${BEARING_RANGE}` : ''))
+    .join(';');
+  const times = chunk.map((c) => c[4]);
+  const timestamps = times.every((t, i) => t && (!i || t > times[i - 1])) ? `&timestamps=${times.join(';')}` : '';
+  const url = `${OSRM}/match/v1/driving/${path}?geometries=geojson&overview=full&tidy=true&gaps=ignore&radiuses=${radiuses}&bearings=${bearings}${timestamps}`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 12000);
   try {
@@ -70,7 +80,19 @@ const enqueue = (chunk) => {
 export function useMatchedTrail(points) {
   const [version, setVersion] = useState(0);
   const lastTry = useRef({});
-  const coords = useMemo(() => thin((points || []).map((p) => [p.longitude, p.latitude])), [points]);
+  const coords = useMemo(
+    () =>
+      thin(
+        (points || []).map((p) => [
+          p.longitude,
+          p.latitude,
+          p.course,
+          p.speed || 0,
+          p.time ? Math.round(new Date(p.time).getTime() / 1000) : 0,
+        ]),
+      ),
+    [points],
+  );
 
   // chunks overlap by one point so the pieces join
   const chunks = useMemo(() => {
@@ -102,10 +124,10 @@ export function useMatchedTrail(points) {
   }, [chunks]);
 
   return useMemo(() => {
-    if (coords.length < 2) return coords;
+    if (coords.length < 2) return coords.map((c) => [c[0], c[1]]);
     const out = [];
     chunks.forEach((chunk) => {
-      const matched = cache.get(keyOf(chunk)) || chunk;
+      const matched = cache.get(keyOf(chunk)) || chunk.map((c) => [c[0], c[1]]);
       out.push(...(out.length ? matched.slice(1) : matched));
     });
     return out;

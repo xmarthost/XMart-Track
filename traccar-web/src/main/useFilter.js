@@ -14,6 +14,7 @@ export default (
   const groups = useSelector((state) => state.groups.items);
   const devices = useSelector((state) => state.devices.items);
   const customer = useSelector((state) => state.devices.customer);
+  const portal = useSelector((state) => state.devices.portal || {});
 
   useEffect(() => {
     const deviceGroups = (device) => {
@@ -29,6 +30,8 @@ export default (
     const customerIds = customer ? new Set(customer.deviceIds) : null;
     const filtered = Object.values(devices)
       .filter((device) => !customerIds || customerIds.has(device.id))
+      // portal vehicles (not on this account) only show while opened from the portal
+      .filter((device) => !portal[device.id] || (customerIds && customerIds.has(device.id)))
       .filter((device) => !filter.statuses.length || filter.statuses.includes(device.status))
       .filter(
         (device) =>

@@ -30,7 +30,7 @@ export default function Trips() {
   const { id } = useLocalSearchParams();
   const deviceId = Number(id);
   const insets = useSafeAreaInsets();
-  const { devices } = useApp();
+  const { deviceById } = useApp();
   const [range, setRange] = useState(0);
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -78,7 +78,7 @@ export default function Trips() {
 
   const header = (
     <View>
-      <Text style={styles.vehicle}>{devices[deviceId]?.name}</Text>
+      <Text style={styles.vehicle}>{deviceById(deviceId)?.name}</Text>
       <Chips options={ranges} value={range} onChange={setRange} />
       <View style={styles.totals}>
         {[

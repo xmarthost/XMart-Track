@@ -25,8 +25,8 @@ export default function Playback() {
   const [trackWidth, setTrackWidth] = useState(0);
   const [loadError, setLoadError] = useState(null);
   const cameraRef = useRef(null);
-  const { positions: livePositions, devices } = useApp();
-  const last = livePositions[deviceId];
+  const { positionOf, deviceById } = useApp();
+  const last = positionOf(deviceId);
 
   useEffect(() => {
     const from = new Date(`${day}T00:00:00`);
@@ -112,7 +112,7 @@ export default function Playback() {
         smooth={false}
         cars={
           current
-            ? [{ id: deviceId, latitude: current.latitude, longitude: current.longitude, course: current.course, state: 'moving', icon: vehicleIcon(devices[deviceId], 'moving').key }]
+            ? [{ id: deviceId, latitude: current.latitude, longitude: current.longitude, course: current.course, state: 'moving', icon: vehicleIcon(deviceById(deviceId), 'moving').key }]
             : []
         }
       />

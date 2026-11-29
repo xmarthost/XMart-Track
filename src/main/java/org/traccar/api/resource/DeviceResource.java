@@ -108,10 +108,12 @@ public class DeviceResource extends BaseObjectResource<Device> {
                                 new Condition.Equals("uniqueId", uniqueId),
                                 new Condition.Permission(User.class, getUserId(), Device.class)))));
             }
+            // XMart: an administrator may open any vehicle by its id (dealer portal → show on map)
+            boolean admin = !permissionsService.notAdmin(getUserId());
             for (Long deviceId : deviceIds) {
                 result.addAll(storage.getObjects(Device.class, new Request(
                         columns,
-                        new Condition.And(
+                        admin ? new Condition.Equals("id", deviceId) : new Condition.And(
                                 new Condition.Equals("id", deviceId),
                                 new Condition.Permission(User.class, getUserId(), Device.class)))));
             }
@@ -127,10 +129,7 @@ public class DeviceResource extends BaseObjectResource<Device> {
                 }
             } else {
                 if (userId == 0) {
-                    // XMart: an administrator sees every vehicle on the server
-                    if (permissionsService.notAdmin(getUserId())) {
-                        conditions.add(new Condition.Permission(User.class, getUserId(), baseClass));
-                    }
+                    conditions.add(new Condition.Permission(User.class, getUserId(), baseClass));
                 } else {
                     permissionsService.checkUser(getUserId(), userId);
                     conditions.add(new Condition.Permission(User.class, userId, baseClass).excludeGroups());

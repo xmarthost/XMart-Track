@@ -44,7 +44,7 @@ import PersonIcon from '@mui/icons-material/Person';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import { useAsyncTask, useCatch } from '../reactHelper';
 import fetchOrThrow from '../common/util/fetchOrThrow';
-import { devicesActions } from '../store';
+import { devicesActions, sessionActions } from '../store';
 import { useAdministrator } from '../common/util/permissions';
 import { findModel, setupFor } from '../common/components/xmart/trackerSetup';
 import ModelAutocomplete from '../common/components/xmart/ModelAutocomplete';
@@ -454,6 +454,7 @@ const DealerPage = () => {
   const dispatch = useDispatch();
   const admin = useAdministrator();
   const liveDevices = useSelector((state) => state.devices.items);
+  const portal = useSelector((state) => state.devices.portal || {});
   const [data, setData] = useState(null);
   const [version, setVersion] = useState(0);
   const [tab, setTab] = useState('vehicles');
@@ -583,11 +584,28 @@ const DealerPage = () => {
     .filter((c) => !q || `${c.name} ${c.email} ${c.phone || ''}`.toLowerCase().includes(q))
     .sort((a, b) => a.name.localeCompare(b.name));
 
-  const track = (id) => {
-    dispatch(devicesActions.setCustomer(null));
+  // own vehicles open in Monitor as usual; a dealer's / customer's vehicle is shown on its own
+  // (not added to this account's list) until "Current customer" is cleared
+  const track = useCatch(async (id) => {
+    const own = liveDevices[id] && !portal[id];
+    if (own) {
+      dispatch(devicesActions.setCustomer(null));
+    } else {
+      const [devicesResponse, positionsResponse] = await Promise.all([
+        fetchOrThrow(`api/devices?id=${id}`),
+        fetchOrThrow(`api/positions?deviceId=${id}`),
+      ]);
+      const device = (await devicesResponse.json())[0];
+      if (!device) return;
+      dispatch(devicesActions.addPortal(device));
+      dispatch(sessionActions.updatePositions(await positionsResponse.json()));
+      dispatch(
+        devicesActions.setCustomer({ userId: 0, name: `Portal: ${device.name}`, deviceIds: [id] }),
+      );
+    }
     dispatch(devicesActions.selectId(id));
     navigate('/');
-  };
+  });
   const showCustomer = (c) => {
     dispatch(devicesActions.setCustomer({ userId: c.id, name: c.name, deviceIds: c.deviceIds }));
     navigate('/');

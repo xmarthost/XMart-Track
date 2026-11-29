@@ -17,14 +17,14 @@ const groupColors = ['amber', 'blue', 'purple', 'sky', 'teal', 'indigo', 'pink',
 export default function More() {
   const { id } = useLocalSearchParams();
   const deviceId = Number(id);
-  const { devices, positions, user } = useApp();
+  const { deviceById, positionOf, user } = useApp();
   const rights = rightsOf(user);
-  const device = devices[deviceId];
+  const device = deviceById(deviceId);
   const contentStyle = useContentStyle();
   const [sharing, setSharing] = useState(false);
   if (!device) return null;
 
-  const position = positions[deviceId];
+  const position = positionOf(deviceId);
   const go = (path) => () => router.push(path);
   const command = (item) => go(`/device/${deviceId}/commands?cmd=${commandKey(item)}`);
   const groups = rights.commands

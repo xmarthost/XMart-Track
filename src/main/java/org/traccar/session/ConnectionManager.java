@@ -82,8 +82,6 @@ public class ConnectionManager implements BroadcastInterface {
     private final Map<Long, Set<UpdateListener>> listeners = new HashMap<>();
     private final Map<Long, Set<Long>> userDevices = new HashMap<>();
     private final Map<Long, Set<Long>> deviceUsers = new HashMap<>();
-    // XMart: administrators get live updates of every vehicle on the server, not only their own
-    private final Set<Long> adminUsers = new HashSet<>();
 
     @Inject
     public ConnectionManager(
@@ -324,7 +322,6 @@ public class ConnectionManager implements BroadcastInterface {
             if (userListeners.isEmpty()) {
                 long userId = entry.getKey();
                 iterator.remove();
-                adminUsers.remove(userId);
                 var devices = userDevices.remove(userId);
                 if (devices != null) {
                     devices.forEach(deviceId -> deviceUsers.computeIfPresent(deviceId, (id, userIds) -> {
@@ -340,17 +337,6 @@ public class ConnectionManager implements BroadcastInterface {
         }
     }
 
-    // users to notify about a vehicle: those linked to it plus every connected administrator
-    private Set<Long> usersOf(long deviceId) {
-        Set<Long> users = deviceUsers.getOrDefault(deviceId, Collections.emptySet());
-        if (adminUsers.isEmpty()) {
-            return users;
-        }
-        Set<Long> all = new HashSet<>(users);
-        all.addAll(adminUsers);
-        return all;
-    }
-
     @Override
     public synchronized void updateDevice(boolean local, Device device) {
         if (local) {
@@ -358,7 +344,7 @@ public class ConnectionManager implements BroadcastInterface {
         } else if (Device.STATUS_ONLINE.equals(device.getStatus())) {
             removeDeviceSession(device.getId());
         }
-        for (long userId : usersOf(device.getId())) {
+        for (long userId : deviceUsers.getOrDefault(device.getId(), Collections.emptySet())) {
             Set<UpdateListener> userListeners = listeners.get(userId);
             if (userListeners != null) {
                 for (UpdateListener listener : userListeners) {
@@ -373,7 +359,7 @@ public class ConnectionManager implements BroadcastInterface {
         if (local) {
             broadcastService.updatePosition(true, position);
         }
-        for (long userId : usersOf(position.getDeviceId())) {
+        for (long userId : deviceUsers.getOrDefault(position.getDeviceId(), Collections.emptySet())) {
             Set<UpdateListener> userListeners = listeners.get(userId);
             if (userListeners != null) {
                 for (UpdateListener listener : userListeners) {
@@ -427,7 +413,7 @@ public class ConnectionManager implements BroadcastInterface {
             var firstEntry = sessions.entrySet().iterator().next();
             record.setUniqueId(firstEntry.getKey());
             record.setDeviceId(firstEntry.getValue().getDeviceId());
-            for (long userId : usersOf(record.getDeviceId())) {
+            for (long userId : deviceUsers.getOrDefault(record.getDeviceId(), Set.of())) {
                 for (UpdateListener listener : listeners.getOrDefault(userId, Set.of())) {
                     listener.onUpdateLog(record);
                 }
@@ -453,11 +439,6 @@ public class ConnectionManager implements BroadcastInterface {
             set = new CopyOnWriteArraySet<>();
             listeners.put(userId, set);
 
-            User user = storage.getObject(User.class, new Request(
-                    new Columns.Include("administrator"), new Condition.Equals("id", userId)));
-            if (user != null && user.getAdministrator()) {
-                adminUsers.add(userId);
-            }
             var devices = storage.getObjects(Device.class, new Request(
                     new Columns.Include("id"), new Condition.Permission(User.class, userId, Device.class)));
             userDevices.put(userId, devices.stream().map(BaseModel::getId).collect(Collectors.toSet()));

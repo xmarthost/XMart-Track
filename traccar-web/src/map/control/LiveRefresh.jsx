@@ -42,6 +42,7 @@ const LiveRefresh = ({ hidden = false }) => {
   const dispatch = useDispatch();
   const t = useTranslation();
   const socket = useSelector((state) => state.session.socket);
+  const portalIds = useSelector((state) => Object.keys(state.devices.portal || {}).join(','));
   const [seconds, setSeconds] = useState(INTERVAL);
 
   useEffect(() => {
@@ -62,8 +63,20 @@ const LiveRefresh = ({ hidden = false }) => {
         }
       })
       .catch(() => {});
+    // vehicles opened from the dealer / admin portal are not in api/positions: ask for each one
+    portalIds
+      .split(',')
+      .filter(Boolean)
+      .forEach((id) => {
+        fetch(`api/positions?deviceId=${id}`, { signal: controller.signal })
+          .then((response) => (response.ok ? response.json() : null))
+          .then(
+            (positions) => positions?.length && dispatch(sessionActions.updatePositions(positions)),
+          )
+          .catch(() => {});
+      });
     return () => controller.abort();
-  }, [seconds, dispatch]);
+  }, [seconds, dispatch, portalIds]);
 
   if (hidden) {
     return null;

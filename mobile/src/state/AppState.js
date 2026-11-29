@@ -6,7 +6,8 @@ import { handleNotificationTaps, promptSetupOnce, registerPush } from './push';
 
 const AppContext = createContext(null);
 const TRAIL_LENGTH = 3000;
-const toPoint = (p) => ({ latitude: p.latitude, longitude: p.longitude, time: p.fixTime });
+// course and speed help road matching pick the right road (e.g. under a flyover, not on it)
+const toPoint = (p) => ({ latitude: p.latitude, longitude: p.longitude, time: p.fixTime, course: p.course, speed: p.speed });
 
 // speed is in knots; 2 knots = 3.7 km/h
 const isTrailPoint = (p) =>
@@ -22,6 +23,10 @@ export function AppProvider({ children }) {
   const [user, setUser] = useState(null);
   const [devices, setDevices] = useState({});
   const [loaded, setLoaded] = useState(false); // the vehicle list has been fetched once
+  // vehicles opened from the dealer / admin portal that are not on this account: kept apart, so they
+  // never show in Monitor; the portal vehicle screen keeps their position fresh
+  const [extraDevices, setExtraDevices] = useState({});
+  const [extraPositions, setExtraPositions] = useState({});
   const [positions, setPositions] = useState({});
   const [events, setEvents] = useState([]);
   const [trails, setTrails] = useState({});
@@ -209,8 +214,18 @@ export function AppProvider({ children }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id, selectedId, loadTrail]);
 
+  const viewDevice = useCallback((device, position) => {
+    setExtraDevices((previous) => ({ ...previous, [device.id]: device }));
+    if (position) setExtraPositions((previous) => ({ ...previous, [device.id]: position }));
+  }, []);
+  const deviceById = (id) => devices[id] || extraDevices[id];
+  const positionOf = (id) => positions[id] || extraPositions[id];
+
   const value = {
     loaded,
+    viewDevice,
+    deviceById,
+    positionOf,
     user,
     setUser,
     devices,

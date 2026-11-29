@@ -133,6 +133,7 @@ function Gate() {
         <Stack.Screen name="device/[id]/more" options={headerOptions('More')} />
         <Stack.Screen name="customers" options={headerOptions('Dealer portal')} />
         <Stack.Screen name="customer" options={headerOptions('Customer')} />
+        <Stack.Screen name="portal-vehicle" options={headerOptions('Vehicle')} />
       </Stack>
       <EventBanner />
       {ready && <UpdatePrompt />}

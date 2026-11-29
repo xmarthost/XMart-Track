@@ -97,9 +97,15 @@ export default function Customers() {
     .filter((c) => !q || `${c.name} ${c.email} ${c.phone || ''}`.toLowerCase().includes(q))
     .sort((a, b) => a.name.localeCompare(b.name));
 
+  // own vehicles open in Monitor; a dealer's / customer's vehicle opens on its own screen
+  // (it is not added to this account's Monitor list)
   const showOnMap = (id) => {
-    setSelectedId(id);
-    router.navigate('/(tabs)');
+    if (devices[id]) {
+      setSelectedId(id);
+      router.navigate('/(tabs)');
+    } else {
+      router.push(`/portal-vehicle?id=${id}`);
+    }
   };
   const filterLabel = { all: 'All vehicles', online: 'Online now', soon: `Expiring in ${SOON_DAYS} days`, expired: 'Expired', unassigned: 'Not given to a customer' };
 

@@ -39,7 +39,7 @@ const toEditing = (device) => ({
 
 export default function Devices() {
   const contentStyle = useContentStyle();
-  const { devices, refresh, user } = useApp();
+  const { devices, refresh, user, deviceById } = useApp();
   const manager = isManager(user);
   const rights = rightsOf(user);
   const { id: openId, add, customer: customerParam } = useLocalSearchParams();
@@ -77,7 +77,7 @@ export default function Devices() {
 
   // opened from the vehicle card (pencil): edit that vehicle directly
   useEffect(() => {
-    const device = openId && devices[Number(openId)];
+    const device = openId && deviceById(Number(openId));
     if (device) setEditing(toEditing(device));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openId]);

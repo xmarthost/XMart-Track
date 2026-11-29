@@ -26,10 +26,10 @@ import { rightsOf } from '../../../state/role';
 export default function Commands() {
   const { id, cmd } = useLocalSearchParams();
   const deviceId = Number(id);
-  const { devices, positions, events, user } = useApp();
+  const { deviceById, positionOf, events, user } = useApp();
   const rights = rightsOf(user);
   const insets = useSafeAreaInsets();
-  const device = devices[deviceId];
+  const device = deviceById(deviceId);
   const [selected, setSelected] = useState(null);
   const [values, setValues] = useState({});
   const [sending, setSending] = useState(false);
@@ -37,7 +37,7 @@ export default function Commands() {
   const [history, setHistory] = useState([]);
   const [showAll, setShowAll] = useState(false);
   const [supported, setSupported] = useState(null); // command types the server can send to this tracker
-  const position = positions[deviceId];
+  const position = positionOf(deviceId);
   // only the command groups the dealer allows this customer (Rights)
   const groups = commandGroups(device, position)
     .filter((g) => rights.commandGroup(g.category))
