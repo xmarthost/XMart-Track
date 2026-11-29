@@ -96,7 +96,18 @@ The Play API cannot create the very first release, so this one is always uploade
    GitHub, writes "What's new" from the latest commit titles and uploads it to Play.
 4. Play reviews each update (usually hours, sometimes a few days); users get it through Play.
 
-## 5. Before applying for production: points to settle
+## 5. Play Console rules to complete (checked against the 2026 policy list)
+- **Android developer verification:** Play Console → register the package name `site.xmarttrack.app`
+  (required for every Play app since 30 September 2026; unregistered apps can be removed).
+- **Trader / non-trader declaration:** asked when the account is created (EEA / UK law). Selling only in Pakistan:
+  "non-trader" is allowed; if you sell to EEA / UK users, declare trader (address and phone become public).
+- **Target API:** the build targets API 36 (Expo SDK 58 / React Native 0.88), the current Play minimum.
+- **No in-app purchases:** subscriptions are paid to the dealer outside the app (a physical tracking service), so
+  Play Billing is not needed. Do not add a "pay now" link for subscriptions inside the app.
+- **Content rating, target audience, data safety, app access, ads, privacy policy, account deletion:** all must be
+  filled before the first release can be sent for review (`docs/play/LISTING.md`).
+
+## 6. Before applying for production: points to settle
 - **Map tiles**: the app loads Google map tiles from Google's public tile servers, which is not an
   official Google API. For a public Play app use an official source: Google Map Tiles API (paid, key
   required) or the free Carto/OSM layers within their terms.

@@ -6,7 +6,7 @@ commands). Phone screenshots 1080×2400 are fine. Hide real addresses or numbers
 
 ## Main store listing
 - **App name:** XMart Track
-- **Short description (max 80):** Live GPS vehicle tracking with ACC alerts, playback, geofences and WhatsApp.
+- **Short description (max 80):** Live GPS vehicle tracking with ignition alerts, playback and geofences.
 - **Category:** Maps & Navigation (or Auto & Vehicles). **Tags:** vehicle tracking, fleet, GPS tracker.
 - **Full description:**
 
@@ -16,14 +16,16 @@ XMart Track shows your vehicles live on the map from GPS trackers installed in t
 • Live tracking: the car moves smoothly on the map, with speed, direction, ignition (ACC) and battery voltage
 • Journey line: see the whole current trip on the roads, from where the car started
 • Playback: replay any day's route, with stops skipped
-• Alerts: ignition on/off, overspeed, alarms and geofence enter/exit, as app notifications and on WhatsApp
-• Per-vehicle WhatsApp numbers: each family member gets the alerts of their own car
+• Alerts: ignition on/off, overspeed, alarms and geofence enter/exit, as app notifications, SMS and messages
+• Per-vehicle alert numbers: each family member gets the alerts of their own car
 • Geofences: circle or polygon areas, always on, daily, on chosen days or one time
-• Live traffic layer, Google and free maps, satellite view
-• Tracker commands: upload interval, status, location and more, over the internet or by SMS
-• Reports and fleet overview
+• Several map styles, satellite view and a live traffic layer
+• Tracker commands: upload interval, status, location, fuel cut and more, over the internet or by SMS
+• Reports, trips and fleet overview
+• Dealer portal: dealers create customer accounts, give vehicles to customers and manage each vehicle's subscription
+• Works with more than 2,000 GPS tracker models
 
-An XMart Track account is required. Vehicles are added by IMEI of the GPS tracker.
+An XMart Track account is required. Your dealer adds your vehicle to your account, or creates the account for you.
 ```
 
 - **Contact details:** a support email (required, shown publicly), optional phone and website
@@ -47,16 +49,22 @@ An XMart Track account is required. Vehicles are added by IMEI of the GPS tracke
 | Account deletion | Yes, users can delete their account in the app; web link `https://xmarttrack.site/delete-account.html` |
 
 ### Reviewer login (App access)
-Create on the server (web → Settings → Users) a user only for Google, e.g. `playreview@xmarttrack.site`
-with a strong password, give it one vehicle (share a demo or real vehicle with it) and write:
+Make a customer account only for Google, with one vehicle on it:
+1. App → Me → **Dealer portal / Admin portal** → **New customer**: name `Play Review`, login `playreview@xmarttrack.site`,
+   a strong password (not used anywhere else). Rights: Account active ON, "Can send commands" **OFF** (so the
+   reviewer cannot cut a real vehicle's fuel).
+2. Open the customer → **Give one of my vehicles** → choose a vehicle you are fine to show (it should have recent GPS data).
+3. Play Console → App content → **App access** → "All or some functionality is restricted" → Add instructions:
 
 ```
 Login: playreview@xmarttrack.site
 Password: ********
 Server: https://xmarttrack.site (already filled on the login screen)
-Steps: log in → Monitor shows the vehicle on the map → tap it for details, playback, alerts, geofence.
+Steps: log in → Monitor shows the vehicle on the map → tap it for details, playback, alerts and geofences.
+Vehicles are added to customer accounts by their dealer, so the account already has a vehicle.
 ```
-Do not make this user an administrator. Keep the account working while the app is reviewed.
+Do not make this user an administrator or dealer. Keep the account and its vehicle working while the app is reviewed
+(also later: Google re-checks updates with the same login).
 
 ## Data safety form
 **Does the app collect or share user data?** Yes. **Encrypted in transit?** Yes (HTTPS).
@@ -67,7 +75,7 @@ Do not make this user an administrator. Keep the account working while the app i
 | Location → Precise location (vehicle GPS from the tracker) | Yes | No | Required | App functionality |
 | Personal info → Name | Yes | No | Required | Account management |
 | Personal info → Email address (login) | Yes | No | Required | Account management |
-| Personal info → Phone number (alert numbers) | Yes | Yes (WhatsApp/SMS gateway, to deliver alerts) | Optional | App functionality |
+| Personal info → Phone number (login or alert numbers) | Yes | Yes (SMS / WhatsApp gateway, only to deliver alerts) | Optional | App functionality |
 | Device or other IDs (push token) | Yes | Yes (Google Firebase, to deliver notifications) | Optional | App functionality |
 
 The app does not collect the phone's own location, contacts, photos, files, health, financial or browsing data,
