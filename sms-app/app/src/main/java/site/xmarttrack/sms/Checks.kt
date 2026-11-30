@@ -39,6 +39,10 @@ object Checks {
     /** auto-start / background activity pages of phone makers that stop background apps */
     private fun makerIntents(): List<Intent> {
         val components = listOf(
+            // Tecno / Infinix / itel (HiOS, XOS): Phone Master → Auto-start
+            "com.transsion.phonemaster" to "com.cyin.himgr.autostart.AutoStartActivity",
+            "com.transsion.phonemanager" to "com.itel.autobootmanager.activity.AutoBootMgrActivity",
+            "com.transsion.phonemaster" to "com.cyin.himgr.powermanager.views.activity.PowerManagerActivity",
             "com.coloros.safecenter" to "com.coloros.safecenter.permission.startup.StartupAppListActivity",
             "com.coloros.safecenter" to "com.coloros.safecenter.startupapp.StartupAppListActivity",
             "com.oplus.safecenter" to "com.oplus.safecenter.permission.startup.StartupAppListActivity",
@@ -87,7 +91,7 @@ object Checks {
         })
         list.add(Check(
             "Auto-start & background activity",
-            "Realme / Oppo / Xiaomi / Vivo: allow Auto-launch and \"Allow background activity\". Also lock the app in recent apps.",
+            "Tecno / Infinix / Realme / Oppo / Xiaomi / Vivo: allow Auto-start and background activity. Also lock the app in recent apps.",
             null,
         ) { open(it, *(makerIntents() + appDetails(it)).toTypedArray()) })
         return list
