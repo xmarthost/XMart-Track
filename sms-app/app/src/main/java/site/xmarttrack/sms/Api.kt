@@ -16,7 +16,7 @@ class Api(private val prefs: Prefs) {
     private fun open(path: String, method: String, readTimeout: Int): HttpURLConnection {
         val connection = URL(prefs.baseUrl() + path).openConnection() as HttpURLConnection
         connection.requestMethod = method
-        connection.connectTimeout = 15_000
+        connection.connectTimeout = 10_000
         connection.readTimeout = readTimeout
         connection.setRequestProperty("Authorization", prefs.token.trim())
         connection.setRequestProperty("Accept", "application/json")
@@ -35,7 +35,7 @@ class Api(private val prefs: Prefs) {
 
     /** waits up to [waitSeconds] for work on the server */
     fun pending(waitSeconds: Int): List<Job> {
-        val connection = open("/api/xmart/sms-gateway/pending?wait=$waitSeconds", "GET", (waitSeconds + 20) * 1000)
+        val connection = open("/api/xmart/sms-gateway/pending?wait=$waitSeconds", "GET", (waitSeconds + 10) * 1000)
         try {
             check(connection)
             val text = connection.inputStream.bufferedReader().use { it.readText() }
