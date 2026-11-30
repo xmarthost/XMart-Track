@@ -110,12 +110,36 @@ public class ServerResource extends BaseResource {
         } else {
             server.setNewServer(UserUtil.isEmpty(storage));
         }
+        if (user == null || !user.getAdministrator()) {
+            // XMart: gateway secrets are for the administrator only (this endpoint is public); others
+            // only see that a value is set
+            for (String key : SECRET_ATTRIBUTES) {
+                if (server.hasAttribute(key)) {
+                    server.set(key, "***");
+                }
+            }
+        }
         return server;
     }
+
+    static final List<String> SECRET_ATTRIBUTES = List.of(
+            "xm.sms.appToken", "xm.sms.authorization", "xm.sms.user", "xm.sms.password", "xm.sms.url",
+            "xm.sms.template", "xm.wa.secret", "xm.wa.account");
 
     @PUT
     public Response update(Server server) throws Exception {
         permissionsService.checkAdmin(getUserId());
+        // a page loaded before signing in has "***" for the secrets: keep the saved values
+        Server saved = storage.getObject(Server.class, new Request(new Columns.All()));
+        for (String key : SECRET_ATTRIBUTES) {
+            if ("***".equals(server.getString(key))) {
+                if (saved != null && saved.hasAttribute(key)) {
+                    server.set(key, saved.getString(key));
+                } else {
+                    server.removeAttribute(key);
+                }
+            }
+        }
         storage.updateObject(server, new Request(
                 new Columns.Exclude("id"),
                 new Condition.Equals("id", server.getId())));

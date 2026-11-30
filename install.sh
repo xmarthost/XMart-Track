@@ -18,7 +18,7 @@
 set -euo pipefail
 
 REPO_URL="https://github.com/xmarthost/XMart-Track.git"
-BRANCH="main"
+BRANCH="xmart-web-ui" # the XMart Track branch (main is the plain Traccar import)
 DOMAIN=""
 EMAIL=""
 ADMIN_PASSWORD=""

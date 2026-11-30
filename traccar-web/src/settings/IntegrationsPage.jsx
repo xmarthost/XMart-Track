@@ -356,6 +356,10 @@ const CustomerMessagesCard = ({ attributes, setAttribute, headerClass }) => {
   );
 };
 
+// attributes changed on the page since it opened (kept when the fresh server arrives)
+const diff = (before, after) =>
+  Object.fromEntries(Object.entries(after || {}).filter(([k, v]) => before?.[k] !== v));
+
 const IntegrationsPage = () => {
   const { classes } = useStyles();
   const dispatch = useDispatch();
@@ -369,6 +373,19 @@ const IntegrationsPage = () => {
     attributes: { ...original.attributes },
   }));
   const [saved, setSaved] = useState(false);
+  // the server loaded before signing in has the secrets hidden ("***"): load it again as admin
+  useAsyncTask(async ({ signal }) => {
+    const response = await fetchOrThrow('api/server', { signal });
+    const fresh = await response.json();
+    dispatch(sessionActions.updateServer(fresh));
+    setItem((current) => ({
+      ...current,
+      attributes: { ...fresh.attributes, ...diff(original.attributes, current.attributes) },
+    }));
+    setSmsUser((u) =>
+      u === (original.attributes['xm.sms.user'] || '') ? fresh.attributes['xm.sms.user'] || '' : u,
+    );
+  }, []);
   const [smsUser, setSmsUser] = useState(original.attributes['xm.sms.user'] || '');
   const [smsPassword, setSmsPassword] = useState('');
 
