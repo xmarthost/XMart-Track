@@ -6,15 +6,19 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.wifi.WifiManager
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import java.text.SimpleDateFormat
@@ -28,8 +32,9 @@ import java.util.Locale
  *
  * Screen off: Android puts the CPU and Wi-Fi to sleep, which stopped the connection until the screen
  * came on again. While the gateway runs it now keeps the CPU awake (partial wake lock) and Wi-Fi
- * awake (Wi-Fi lock), reconnects as soon as the network comes back, and an alarm every 10 minutes
- * restarts it if the phone stopped it.
+ * awake (Wi-Fi lock), reconnects as soon as the network comes back or the screen turns on, a watchdog
+ * cuts requests that hang after the phone slept, and an alarm clock (every 5 minutes), a job (every
+ * 15 minutes) and a restart after being killed bring it back if the phone stopped it.
  */
 class GatewayService : Service() {
 
@@ -39,6 +44,13 @@ class GatewayService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    private var api: Api? = null
+    private var screenReceiver: BroadcastReceiver? = null
+    private val handler by lazy { Handler(Looper.getMainLooper()) }
+
+    // last time the worker loop moved; the watchdog below restarts it when it hangs
+    @Volatile
+    private var lastBeat = SystemClock.elapsedRealtime()
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -59,11 +71,14 @@ class GatewayService : Service() {
             instance = this
             holdLocks()
             watchNetwork()
-            worker = Thread(::loop, "xmart-sms").also { it.start() }
+            watchScreen()
+            startWorker()
+            handler.postDelayed(watchdog, WATCHDOG_TICK_MS)
         } else {
-            wake() // started again by the watchdog: check now
+            kickIfStuck() // started again by an alarm or job: make sure it is moving
         }
         scheduleWatchdog(this)
+        KeepAliveJob.schedule(this)
         return START_STICKY
     }
 
@@ -73,10 +88,62 @@ class GatewayService : Service() {
         super.onTaskRemoved(rootIntent)
     }
 
+    private fun startWorker() {
+        lastBeat = SystemClock.elapsedRealtime()
+        val thread = Thread(::loop, "xmart-sms")
+        worker = thread
+        thread.start()
+    }
+
+    /** every 30 s: a request hanging after the phone slept is cut, a stuck worker is replaced */
+    private val watchdog = object : Runnable {
+        override fun run() {
+            if (!running) return
+            kickIfStuck()
+            handler.postDelayed(this, WATCHDOG_TICK_MS)
+        }
+    }
+
+    private fun kickIfStuck() {
+        val idle = SystemClock.elapsedRealtime() - lastBeat
+        if (idle > 45_000) {
+            try {
+                api?.current?.disconnect()
+            } catch (_: Exception) {
+            }
+            wake()
+        }
+        if (idle > 180_000 || worker?.isAlive != true) {
+            worker?.interrupt()
+            startWorker()
+        }
+    }
+
+    private fun watchScreen() {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) = kickIfStuck()
+        }
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_USER_PRESENT)
+            addAction(Intent.ACTION_POWER_CONNECTED)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(receiver, filter)
+        }
+        screenReceiver = receiver
+    }
+
     override fun onDestroy() {
         running = false
         worker?.interrupt()
         instance = null
+        handler.removeCallbacks(watchdog)
+        screenReceiver?.let { try { unregisterReceiver(it) } catch (_: Exception) {} }
+        // stopped by the phone, not by the Stop button: come back in a minute
+        if (Prefs(this).enabled) scheduleWatchdog(this, 60_000L)
         networkCallback?.let {
             try {
                 getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(it)
@@ -119,9 +186,11 @@ class GatewayService : Service() {
 
     private fun loop() {
         val prefs = Prefs(this)
-        val api = Api(prefs)
+        val api = Api(prefs).also { this.api = it }
+        val me = Thread.currentThread()
         var failures = 0
-        while (running) {
+        while (running && worker == me && !me.isInterrupted) {
+            lastBeat = SystemClock.elapsedRealtime()
             try {
                 if (!online()) {
                     prefs.lastError = "No internet on this phone"
@@ -137,7 +206,8 @@ class GatewayService : Service() {
                     Reports.restore(this, reports)
                     throw e
                 }
-                val jobs = api.pending(25)
+                val jobs = api.pending(20)
+                lastBeat = SystemClock.elapsedRealtime()
                 prefs.lastContact = System.currentTimeMillis()
                 prefs.lastError = ""
                 failures = 0
@@ -145,7 +215,8 @@ class GatewayService : Service() {
                 status(prefs, null)
             } catch (e: InterruptedException) {
                 break
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
+                if (Thread.currentThread().isInterrupted) break
                 failures += 1
                 prefs.lastError = e.message ?: e.toString()
                 status(prefs, prefs.lastError)
@@ -160,7 +231,7 @@ class GatewayService : Service() {
         try {
             synchronized(lock) { (lock as Object).wait(ms) }
         } catch (e: InterruptedException) {
-            running = false
+            Thread.currentThread().interrupt()
         }
     }
 
@@ -198,7 +269,8 @@ class GatewayService : Service() {
     companion object {
         private const val CHANNEL = "gateway"
         private const val NOTIFICATION_ID = 1
-        private const val WATCHDOG_MS = 10 * 60_000L
+        private const val WATCHDOG_MS = 5 * 60_000L
+        private const val WATCHDOG_TICK_MS = 30_000L
         private val lock = Any()
 
         @Volatile
@@ -225,17 +297,41 @@ class GatewayService : Service() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 
-        /** wakes the phone every 10 minutes (also in Doze) to check that the gateway still runs */
-        fun scheduleWatchdog(context: Context) {
+        fun canUseAlarmClock(context: Context): Boolean {
+            val alarms = context.getSystemService(AlarmManager::class.java) ?: return false
+            return Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarms.canScheduleExactAlarms()
+        }
+
+        /**
+         * Wakes the phone every 5 minutes to check that the gateway still runs. With "Alarms & reminders"
+         * allowed it is an alarm clock, which Android and phone makers do not delay or block in Doze.
+         */
+        fun scheduleWatchdog(context: Context, delay: Long = WATCHDOG_MS) {
             val alarms = context.getSystemService(AlarmManager::class.java) ?: return
+            val pending = watchdogIntent(context)
+            try {
+                if (canUseAlarmClock(context)) {
+                    val show = PendingIntent.getActivity(
+                        context, 8, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
+                    )
+                    alarms.setAlarmClock(AlarmManager.AlarmClockInfo(System.currentTimeMillis() + delay, show), pending)
+                    return
+                }
+            } catch (_: SecurityException) {
+            }
             alarms.setAndAllowWhileIdle(
-                AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + WATCHDOG_MS,
-                watchdogIntent(context),
+                AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + delay, pending,
             )
         }
 
         fun cancelWatchdog(context: Context) {
             context.getSystemService(AlarmManager::class.java)?.cancel(watchdogIntent(context))
+            KeepAliveJob.cancel(context)
+        }
+
+        /** the screen was opened: if the connection hangs, restart it now */
+        fun kick() {
+            instance?.let { service -> service.handler.post { service.kickIfStuck() } }
         }
     }
 }

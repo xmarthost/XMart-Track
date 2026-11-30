@@ -61,9 +61,8 @@ class MainActivity : Activity() {
     private lateinit var serverField: EditText
     private lateinit var tokenField: EditText
     private lateinit var historyBox: LinearLayout
-    private lateinit var filterRow: LinearLayout
+    private lateinit var seeAll: Button
     private lateinit var updateBox: LinearLayout
-    private var filter: String? = null
     private val main = Handler(Looper.getMainLooper())
     private val time = SimpleDateFormat("dd MMM, HH:mm:ss", Locale.getDefault())
     private var downloadId = -1L
@@ -80,6 +79,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         History.listener = { refresh() }
+        GatewayService.kick() // the phone may have left the connection hanging while the screen was off
         refresh()
         refreshChecks()
         ticker.run()
@@ -288,13 +288,12 @@ class MainActivity : Activity() {
             }
         })
         history.addView(head)
-        filterRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(0, dp(8), 0, dp(4))
-        }
-        history.addView(filterRow)
         historyBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         history.addView(historyBox)
+        seeAll = button("See all sent SMS", teal, outline = true) {
+            startActivity(Intent(this, HistoryActivity::class.java))
+        }
+        history.addView(seeAll)
         content.addView(history)
 
         // Android 15 draws behind the status and navigation bars: keep the screen inside them
@@ -505,55 +504,19 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun refreshFilters(items: List<History.Entry>) {
-        filterRow.removeAllViews()
-        listOf(
-            null to "All ${items.size}",
-            History.STATUS_DELIVERED to "Delivered ${items.count { it.status == History.STATUS_DELIVERED }}",
-            History.STATUS_FAILED to "Failed ${items.count { it.status == History.STATUS_FAILED }}",
-        ).forEach { (value, caption) ->
-            val active = filter == value
-            filterRow.addView(text(caption, 13f, if (active) Color.WHITE else teal, true).apply {
-                setPadding(dp(14), dp(7), dp(14), dp(7))
-                background = if (active) rounded(teal, 16) else rounded(Color.WHITE, 16, 1, teal)
-                layoutParams = LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(8) }
-                setOnClickListener { filter = value; refreshHistory() }
-            })
-        }
-    }
-
     private fun refreshHistory() {
         historyBox.removeAllViews()
         val all = History.all(this)
-        refreshFilters(all)
-        val items = all.filter { filter == null || it.status == filter }.take(200)
-        if (items.isEmpty()) {
-            historyBox.addView(text(if (all.isEmpty()) "No SMS yet. Every SMS sent shows here with its status." else "Nothing here.", 13f, muted)
+        if (all.isEmpty()) {
+            historyBox.addView(text("No SMS yet. Every SMS sent shows here with its status.", 13f, muted)
                 .apply { setPadding(0, dp(12), 0, dp(4)) })
-            return
         }
-        items.forEachIndexed { index, entry ->
+        all.take(5).forEachIndexed { index, entry ->
             if (index > 0) historyBox.addView(divider())
-            val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(12), 0, dp(12)) }
-            val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            top.addView(text(entry.phone, 15f, bold = true).apply { layoutParams = LinearLayout.LayoutParams(0, -2, 1f) })
-            val (caption, color) = when (entry.status) {
-                History.STATUS_DELIVERED -> "Delivered ✓✓" to green
-                History.STATUS_SENT -> "Sent ✓" to accent
-                History.STATUS_FAILED -> "Failed" to red
-                else -> "Sending…" to amber
-            }
-            top.addView(text(caption, 12f, color, true).apply {
-                setPadding(dp(10), dp(4), dp(10), dp(4))
-                background = rounded(Color.argb(28, Color.red(color), Color.green(color), Color.blue(color)), 12)
-            })
-            row.addView(top)
-            row.addView(text(entry.message, 13.5f, Color.parseColor("#334155")).apply { maxLines = 4; setPadding(0, dp(4), 0, dp(2)) })
-            val meta = time.format(Date(entry.time)) + (if (entry.serverId == 0L) " · test" else "") +
-                (if (entry.error.isNotEmpty()) " · ${entry.error}" else "")
-            row.addView(text(meta, 12f, if (entry.status == History.STATUS_FAILED) red else muted))
-            historyBox.addView(row)
+            historyBox.addView(HistoryRows.row(this, entry))
         }
+        seeAll.visibility = if (all.size > 5) View.VISIBLE else View.GONE
+        seeAll.text = "See all sent SMS (${all.size}) →"
     }
 
     // ---------------------------------------------------------------- updates
@@ -586,7 +549,7 @@ class MainActivity : Activity() {
             when (Updater.finishIfDone(this, downloadId)) {
                 null -> watchDownload(action)
                 true -> { action.isEnabled = true; action.text = "Install" }
-                false -> { action.isEnabled = true; action.text = "Download failed – try again" }
+                false -> { action.isEnabled = true; action.text = "Not downloaded – try again in a few minutes" }
             }
         }, 1000)
     }

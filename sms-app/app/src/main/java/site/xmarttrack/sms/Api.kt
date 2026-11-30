@@ -33,9 +33,14 @@ class Api(private val prefs: Prefs) {
         }
     }
 
+    /** the long-poll request in progress (the watchdog cuts it when the phone left it hanging) */
+    @Volatile
+    var current: HttpURLConnection? = null
+
     /** waits up to [waitSeconds] for work on the server */
     fun pending(waitSeconds: Int): List<Job> {
         val connection = open("/api/xmart/sms-gateway/pending?wait=$waitSeconds", "GET", (waitSeconds + 10) * 1000)
+        current = connection
         try {
             check(connection)
             val text = connection.inputStream.bufferedReader().use { it.readText() }
@@ -45,6 +50,7 @@ class Api(private val prefs: Prefs) {
                 Job(o.getLong("id"), o.getString("phone"), o.getString("message"))
             }
         } finally {
+            current = null
             connection.disconnect()
         }
     }

@@ -15,7 +15,8 @@ import java.net.URL
  * "sms-latest". The app checks it when opened, offers the update and installs the downloaded APK.
  */
 object Updater {
-    private const val RELEASE = "https://github.com/xmarthost/XMart-Track/releases/download/sms-latest"
+    private const val RELEASES = "https://github.com/xmarthost/XMart-Track/releases/download"
+    private const val RELEASE = "$RELEASES/sms-latest"
 
     data class Update(val versionCode: Int, val versionName: String, val notes: List<String>)
 
@@ -43,21 +44,38 @@ object Updater {
 
     /** starts the download; returns the download id */
     fun download(context: Context, update: Update): Long {
-        val request = DownloadManager.Request(Uri.parse("$RELEASE/XMartSMS.apk"))
+        // the build's own release (sms-v<code>): its link never changes, unlike sms-latest which GitHub
+        // may still serve as the previous file for a few minutes after a new build
+        val request = DownloadManager.Request(Uri.parse("$RELEASES/sms-v${update.versionCode}/XMartSMS.apk"))
             .setTitle("XMart SMS ${update.versionName}")
             .setMimeType("application/vnd.android.package-archive")
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-            .setDestinationInExternalFilesDir(context, Environment.DIRECTORY_DOWNLOADS, "XMartSMS-${update.versionCode}.apk")
+            .setDestinationInExternalFilesDir(
+                context, Environment.DIRECTORY_DOWNLOADS, "XMartSMS-${update.versionCode}-${System.currentTimeMillis()}.apk",
+            )
         return context.getSystemService(DownloadManager::class.java).enqueue(request)
     }
 
-    /** null while downloading, true when done (installer opened), false when failed */
+    /** version code inside a downloaded APK, or 0 when it cannot be read */
+    private fun apkVersion(context: Context, path: String?): Long {
+        if (path == null) return 0
+        val info = context.packageManager.getPackageArchiveInfo(path, 0) ?: return 0
+        return info.longVersionCode
+    }
+
+    /** null while downloading, true when done (installer opened), false when failed or not newer */
     fun finishIfDone(context: Context, id: Long): Boolean? {
         val manager = context.getSystemService(DownloadManager::class.java)
         manager.query(DownloadManager.Query().setFilterById(id)).use { cursor ->
             if (!cursor.moveToFirst()) return false
             when (cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))) {
                 DownloadManager.STATUS_SUCCESSFUL -> {
+                    val local = cursor.getString(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_LOCAL_URI))
+                    val path = local?.let { Uri.parse(it).path }
+                    val code = apkVersion(context, path)
+                    if (code in 1..BuildConfig.VERSION_CODE.toLong()) {
+                        return false // an old file came down: do not reinstall the same version
+                    }
                     install(context, manager.getUriForDownloadedFile(id))
                     return true
                 }

@@ -89,11 +89,27 @@ object Checks {
             open(it, Intent(Settings.ACTION_IGNORE_BACKGROUND_DATA_RESTRICTIONS_SETTINGS, Uri.parse("package:${it.packageName}")),
                 appDetails(it))
         })
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            list.add(Check(
+                "Alarms & reminders",
+                "Lets XMart SMS wake the phone every 5 minutes to check that it still runs.",
+                GatewayService.canUseAlarmClock(context),
+            ) {
+                open(it, Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${it.packageName}")),
+                    appDetails(it))
+            })
+        }
         list.add(Check(
             "Auto-start & background activity",
             "Tecno / Infinix / Realme / Oppo / Xiaomi / Vivo: allow Auto-start and background activity. Also lock the app in recent apps.",
             null,
-        ) { open(it, *(makerIntents() + appDetails(it)).toTypedArray()) })
+        ) {
+            // Phone Master (Tecno / Infinix / itel) or the maker's security app, else the app's settings
+            val launchers = listOf("com.transsion.phonemaster", "com.transsion.phonemanager", "com.coloros.safecenter",
+                "com.oplus.safecenter", "com.miui.securitycenter", "com.iqoo.secure")
+                .mapNotNull { pkg -> it.packageManager.getLaunchIntentForPackage(pkg) }
+            open(it, *(makerIntents() + launchers + appDetails(it)).toTypedArray())
+        })
         return list
     }
 }
