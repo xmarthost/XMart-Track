@@ -52,7 +52,15 @@ object SmsSender {
     fun send(context: Context, phone: String, message: String, serverId: Long): Boolean {
         val key = if (serverId > 0) "s$serverId" else "t${System.currentTimeMillis()}"
         val now = System.currentTimeMillis()
-        History.add(context, History.Entry(key, serverId, phone, message, now, History.STATUS_SENDING, "", now))
+        val entry = History.Entry(key, serverId, phone, message, now, History.STATUS_SENDING, "", now)
+        if (!History.claim(context, entry)) {
+            // already sent (it came by push and by the connection): tell the server again, do not resend
+            val known = History.find(context, key)
+            if (serverId > 0 && known != null && known.status != History.STATUS_SENDING) {
+                Reports.add(context, Reports.Report(serverId, known.status, known.error))
+            }
+            return true
+        }
         if (context.checkSelfPermission(Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) {
             fail(context, key, serverId, "No permission to send SMS: open XMart SMS and allow SMS")
             return false

@@ -84,6 +84,10 @@ public class XmartSmsManager implements SmsManager {
         if (server != null && PROVIDER_APP.equals(server.getString(KEY_PROVIDER))) {
             long id = XmartSmsQueue.enqueue(phone, message);
             LOGGER.info("SMS to {} queued for the XMart SMS app (#{})", phone, id);
+            if (XmartSmsPush.available() && !XmartSmsPush.tokens(server).isEmpty()) {
+                XmartSmsQueue.markPushed(id, XmartSmsPush.PUSH_LEASE_MS);
+                XmartSmsPush.push(server, id, phone, message);
+            }
             return CompletableFuture.completedFuture(null);
         }
         SmsManager manager = resolve();

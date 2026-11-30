@@ -14,11 +14,16 @@
 package org.traccar.api.resource;
 
 import org.traccar.api.BaseResource;
+import org.traccar.model.ObjectOperation;
 import org.traccar.model.Server;
 import org.traccar.notificators.XmartMessages;
 import org.traccar.session.cache.CacheManager;
+import org.traccar.sms.XmartSmsPush;
 import org.traccar.sms.XmartSmsQueue;
 import org.traccar.storage.StorageException;
+import org.traccar.storage.query.Columns;
+import org.traccar.storage.query.Condition;
+import org.traccar.storage.query.Request;
 
 import jakarta.annotation.security.PermitAll;
 import jakarta.inject.Inject;
@@ -34,6 +39,7 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -100,6 +106,34 @@ public class XmartSmsGatewayResource extends BaseResource {
     }
 
     /** the alert texts customers get: defaults and the administrator's own texts (server attributes) */
+    public record Registration(String token) {
+    }
+
+    /** the XMart SMS app's Firebase token: SMS are then pushed to it at once (newest 3 phones kept) */
+    @PermitAll
+    @POST
+    @Path("register")
+    public Map<String, Object> register(
+            @HeaderParam("Authorization") String authorization, @QueryParam("token") String token,
+            Registration registration) throws Exception {
+        checkToken(authorization, token);
+        if (registration == null || registration.token() == null || registration.token().isBlank()) {
+            throw new WebApplicationException(Response.status(Response.Status.BAD_REQUEST).build());
+        }
+        Server server = storage.getObject(Server.class, new Request(new Columns.All()));
+        List<String> tokens = new ArrayList<>();
+        tokens.add(registration.token().trim());
+        XmartSmsPush.tokens(server).stream().filter(t -> !tokens.contains(t)).limit(2).forEach(tokens::add);
+        String value = String.join(",", tokens);
+        if (!value.equals(server.getString(XmartSmsPush.KEY_TOKENS))) {
+            server.set(XmartSmsPush.KEY_TOKENS, value);
+            storage.updateObject(server, new Request(
+                    new Columns.Include("attributes"), new Condition.Equals("id", server.getId())));
+            cacheManager.invalidateObject(true, Server.class, server.getId(), ObjectOperation.UPDATE);
+        }
+        return Map.of("push", XmartSmsPush.available());
+    }
+
     @GET
     @Path("messages")
     public Map<String, Object> messages() throws StorageException {

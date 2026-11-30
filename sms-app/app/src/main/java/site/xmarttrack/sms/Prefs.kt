@@ -33,6 +33,20 @@ class Prefs(context: Context) {
         set(value) = prefs.edit().putString("lastError", value).apply()
 
     /** server address with https:// and no trailing slash */
+    /** Firebase token of this phone and the one the server has (push delivery) */
+    var pushToken: String
+        get() = prefs.getString("pushToken", "") ?: ""
+        set(value) = prefs.edit().putString("pushToken", value).apply()
+    var pushRegistered: String
+        get() = prefs.getString("pushRegistered", "") ?: ""
+        set(value) = prefs.edit().putString("pushRegistered", value).apply()
+    var pushError: String
+        get() = prefs.getString("pushError", "") ?: ""
+        set(value) = prefs.edit().putString("pushError", value).apply()
+    var lastPush: Long
+        get() = prefs.getLong("lastPush", 0)
+        set(value) = prefs.edit().putLong("lastPush", value).apply()
+
     fun baseUrl(): String {
         var url = server.trim().trimEnd('/')
         if (!url.startsWith("http://") && !url.startsWith("https://")) url = "https://$url"

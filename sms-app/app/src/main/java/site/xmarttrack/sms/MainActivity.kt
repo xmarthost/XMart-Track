@@ -52,6 +52,7 @@ class MainActivity : Activity() {
     private lateinit var statusBadge: TextView
     private lateinit var statusText: TextView
     private lateinit var statusDetail: TextView
+    private lateinit var pushText: TextView
     private lateinit var startButton: Button
     private lateinit var sentTile: TextView
     private lateinit var deliveredTile: TextView
@@ -216,8 +217,10 @@ class MainActivity : Activity() {
         val statusTexts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
         statusText = text("", 19f, bold = true)
         statusDetail = text("", 13f, muted)
+        pushText = text("", 12.5f, muted, true)
         statusTexts.addView(statusText)
         statusTexts.addView(statusDetail)
+        statusTexts.addView(pushText)
         statusRow.addView(statusBadge)
         statusRow.addView(statusTexts)
         status.addView(statusRow)
@@ -456,6 +459,18 @@ class MainActivity : Activity() {
             error.isNotEmpty() -> error
             contact > 0 -> "Sending alerts · last check ${ago(contact)}"
             else -> "Connecting to the server…"
+        }
+        val pushError = prefs.pushError
+        when {
+            !running -> pushText.text = ""
+            Push.active(this) -> {
+                pushText.text = "⚡ Instant push: ON" + if (prefs.lastPush > 0) " · last ${ago(prefs.lastPush)}" else ""
+                pushText.setTextColor(green)
+            }
+            else -> {
+                pushText.text = "Instant push: off" + if (pushError.isNotEmpty()) " – $pushError" else " (setting up…)"
+                pushText.setTextColor(amber)
+            }
         }
         sentTile.text = History.countToday(this).toString()
         deliveredTile.text = History.countToday(this, History.STATUS_DELIVERED).toString()

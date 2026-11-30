@@ -102,6 +102,7 @@ import org.traccar.sms.HttpSmsClient;
 import org.traccar.sms.SmsManager;
 import org.traccar.sms.SnsSmsClient;
 import org.traccar.sms.XmartSmsManager;
+import org.traccar.sms.XmartSmsPush;
 import org.traccar.speedlimit.OverpassSpeedLimitProvider;
 import org.traccar.speedlimit.SpeedLimitProvider;
 import org.traccar.storage.DatabaseStorage;
@@ -184,6 +185,7 @@ public class MainModule extends AbstractModule {
         } else if (config.hasKey(Keys.SMS_AWS_REGION)) {
             fallback = new SnsSmsClient(config);
         }
+        XmartSmsPush.init(config); // instant delivery to the XMart SMS app (Firebase)
         return new XmartSmsManager(client, cacheManager, fallback);
     }
 

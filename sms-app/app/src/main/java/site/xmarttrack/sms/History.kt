@@ -92,6 +92,26 @@ object History {
         changed()
     }
 
+    /**
+     * Adds the SMS unless it is already in the history and not failed: the same server SMS can arrive
+     * by push and by the app's own connection, and must go out once. Returns false when it was there.
+     */
+    fun claim(context: Context, entry: Entry): Boolean {
+        synchronized(lock) {
+            val list = load(context)
+            val existing = list.firstOrNull { it.key == entry.key }
+            if (existing != null && existing.status != STATUS_FAILED) return false
+            if (existing != null) list.remove(existing)
+            list.add(0, entry)
+            while (list.size > MAX) list.removeAt(list.size - 1)
+            save(context, list)
+        }
+        changed()
+        return true
+    }
+
+    fun find(context: Context, key: String): Entry? = synchronized(lock) { load(context).firstOrNull { it.key == key } }
+
     fun update(context: Context, key: String, status: String, error: String) {
         synchronized(lock) {
             val list = load(context)

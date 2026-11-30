@@ -124,7 +124,7 @@ public class ServerResource extends BaseResource {
 
     static final List<String> SECRET_ATTRIBUTES = List.of(
             "xm.sms.appToken", "xm.sms.authorization", "xm.sms.user", "xm.sms.password", "xm.sms.url",
-            "xm.sms.template", "xm.wa.secret", "xm.wa.account");
+            "xm.sms.template", "xm.sms.fcmTokens", "xm.wa.secret", "xm.wa.account");
 
     @PUT
     public Response update(Server server) throws Exception {

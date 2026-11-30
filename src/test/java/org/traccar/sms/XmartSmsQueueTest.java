@@ -48,4 +48,14 @@ public class XmartSmsQueueTest {
         producer.join();
     }
 
+    @Test
+    public void testPushLease() throws Exception {
+        XmartSmsQueue.clearForTest();
+        long id = XmartSmsQueue.enqueue("+923001234567", "pushed");
+        XmartSmsQueue.markPushed(id, 60_000);
+        org.junit.jupiter.api.Assertions.assertTrue(XmartSmsQueue.take(0, 10).isEmpty());
+        XmartSmsQueue.release(id); // the push failed: the long poll takes it at once
+        org.junit.jupiter.api.Assertions.assertEquals(1, XmartSmsQueue.take(0, 10).size());
+    }
+
 }

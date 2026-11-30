@@ -74,6 +74,7 @@ class GatewayService : Service() {
             watchScreen()
             startWorker()
             handler.postDelayed(watchdog, WATCHDOG_TICK_MS)
+            Push.refreshToken(this)
         } else {
             kickIfStuck() // started again by an alarm or job: make sure it is moving
         }
@@ -206,6 +207,7 @@ class GatewayService : Service() {
                     Reports.restore(this, reports)
                     throw e
                 }
+                Push.ensureRegistered(this, api)
                 val jobs = api.pending(20)
                 lastBeat = SystemClock.elapsedRealtime()
                 prefs.lastContact = System.currentTimeMillis()

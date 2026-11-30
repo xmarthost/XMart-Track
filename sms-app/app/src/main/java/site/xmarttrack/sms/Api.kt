@@ -55,6 +55,21 @@ class Api(private val prefs: Prefs) {
         }
     }
 
+    /** gives the server this phone's Firebase token; returns whether the server can push */
+    fun register(pushToken: String): Boolean {
+        val connection = open("/api/xmart/sms-gateway/register", "POST", 20_000)
+        try {
+            connection.doOutput = true
+            connection.setRequestProperty("Content-Type", "application/json")
+            connection.outputStream.use { it.write(JSONObject().put("token", pushToken).toString().toByteArray()) }
+            check(connection)
+            val text = connection.inputStream.bufferedReader().use { it.readText() }
+            return JSONObject(text).optBoolean("push", false)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
     fun report(reports: List<Reports.Report>) {
         if (reports.isEmpty()) return
         val body = JSONArray()

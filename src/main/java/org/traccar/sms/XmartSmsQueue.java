@@ -86,6 +86,33 @@ public final class XmartSmsQueue {
         }
     }
 
+    /** a push went out for this message: the long poll leaves it to the push for a short time */
+    public static void markPushed(long id, long leaseMs) {
+        synchronized (LOCK) {
+            for (Item item : ITEMS) {
+                if (item.id == id && STATUS_QUEUED.equals(item.status)) {
+                    long now = System.currentTimeMillis();
+                    item.status = STATUS_SENDING;
+                    item.leaseUntil = now + leaseMs;
+                    item.attempts += 1;
+                    item.updated = now;
+                }
+            }
+        }
+    }
+
+    /** the push failed: offer the message to the long poll right away */
+    public static void release(long id) {
+        synchronized (LOCK) {
+            for (Item item : ITEMS) {
+                if (item.id == id && STATUS_SENDING.equals(item.status)) {
+                    item.leaseUntil = 0;
+                }
+            }
+            LOCK.notifyAll();
+        }
+    }
+
     private static boolean ready(Item item, long now) {
         if (STATUS_QUEUED.equals(item.status)) {
             return true;
@@ -131,7 +158,7 @@ public final class XmartSmsQueue {
                     lastContact = System.currentTimeMillis();
                     return result;
                 }
-                LOCK.wait(Math.max(1, end - now));
+                LOCK.wait(Math.max(1, Math.min(5_000, end - now))); // also picks up expired push leases
             }
         }
     }
