@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Image, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, BackHandler, FlatList, Image, Modal, Platform, Pressable, StyleSheet, Text, TextInput, ToastAndroid, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { router, useNavigation } from 'expo-router';
+import { router, useFocusEffect, useNavigation } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import { isManager } from '../../state/role';
 import { useApp } from '../../state/AppState';
@@ -64,8 +64,8 @@ export default function Monitor() {
   const layout = useLayout();
   // 'list' = the layout's home screen, 'map' = the full map; Classic opens on the map
   const look = looks[layout] || looks.classic;
-  const mapFirst = layout === 'classic' || layout === 'fullmap';
-  const [view, setView] = useState(mapFirst ? 'map' : 'list');
+  // the app always opens on the vehicle list (like WanWay); the map is one tap away
+  const [view, setView] = useState('list');
   const [focusId, setFocusId] = useState(null);
   const [calloutOpen, setCalloutOpen] = useState(true);
   const insets = useSafeAreaInsets();
@@ -201,8 +201,36 @@ export default function Monitor() {
       firstLayout.current = false;
       return;
     }
-    setView(layout === 'classic' || layout === 'fullmap' ? 'map' : 'list');
+    setView('list');
   }, [layout]);
+
+  // Android back on Monitor: close the open vehicle, then back from the map to the list, and on the
+  // list "Press again to exit" (a second press within 2 seconds closes the app)
+  const lastBackRef = useRef(0);
+  useFocusEffect(
+    useCallback(() => {
+      const onBack = () => {
+        if (selectedId) {
+          setSelectedId(null);
+          return true;
+        }
+        if (view === 'map') {
+          setView('list');
+          return true;
+        }
+        const now = Date.now();
+        if (now - lastBackRef.current < 2000) {
+          BackHandler.exitApp();
+          return true;
+        }
+        lastBackRef.current = now;
+        if (Platform.OS === 'android') ToastAndroid.show('Press again to exit', ToastAndroid.SHORT);
+        return true;
+      };
+      const subscription = BackHandler.addEventListener('hardwareBackPress', onBack);
+      return () => subscription.remove();
+    }, [selectedId, view, setSelectedId]),
+  );
 
   // a vehicle chosen elsewhere (alert banner, overview) opens on the map
   useEffect(() => {
