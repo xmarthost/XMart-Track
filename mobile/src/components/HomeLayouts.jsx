@@ -86,7 +86,8 @@ function StatusChips({ list, positions }) {
   const count = (s) => list.filter((d) => getState(d, positions[d.id]) === s).length;
   const chips = [
     ['moving', 'Moving', count('moving')],
-    ['static', 'Parked', count('static')],
+    ['idle', 'Idle', count('idle')],
+    ['static', 'Static', count('static')],
     ['offline', 'Offline', count('offline') + count('inactive')],
   ];
   return (

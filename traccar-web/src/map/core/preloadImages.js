@@ -113,9 +113,12 @@ export const eventIconKey = (type) => (eventIcons.hasOwnProperty(type) ? type : 
 export const mapImages = {};
 
 // XMart: top-view car marker, rotated by course on the map
+// the same state colours as the XMart Track app: green moving, orange idle (engine on), blue static,
+// red offline, grey never connected
 export const carColors = {
   moving: ['#22C55E', '#15803D'],
-  static: ['#16A34A', '#166534'],
+  idle: ['#FBBF24', '#B45309'],
+  static: ['#3B82F6', '#1D4ED8'],
   offline: ['#EF4444', '#991B1B'],
   inactive: ['#94A3B8', '#475569'],
 };
@@ -145,6 +148,15 @@ const xmCarSvg = ([light, dark]) => {
 </svg>`)}`;
 };
 
+// playback: where the vehicle stood still ("P" like other tracking apps)
+const parkSvg = () => {
+  const size = Math.round(30 * (window.devicePixelRatio || 1));
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='${size}' height='${size}' viewBox='0 0 30 30'>
+<circle cx='15' cy='15' r='13' fill='#2563EB' stroke='#ffffff' stroke-width='2.5'/>
+<text x='15' y='20.5' text-anchor='middle' font-family='Arial, Helvetica, sans-serif' font-size='16' font-weight='900' fill='#ffffff'>P</text>
+</svg>`)}`;
+};
+
 const theme = createTheme({
   palette: {
     neutral: { main: grey[500] },
@@ -155,6 +167,7 @@ export default async () => {
   const background = await loadImage(backgroundSvg);
   mapImages.background = await prepareIcon(background);
   mapImages.direction = await prepareIcon(await loadImage(directionSvg));
+  mapImages['xm-park'] = prepareIcon(null, await loadImage(parkSvg()));
   await Promise.all(
     Object.entries(carColors).map(async ([state, color]) => {
       mapImages[`xmcar-${state}`] = prepareIcon(null, await loadImage(xmCarSvg(color)));

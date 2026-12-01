@@ -21,6 +21,7 @@ import {
   Autocomplete,
   TextField,
   createFilterOptions,
+  Switch,
   Button,
 } from '@mui/material';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
@@ -224,11 +225,59 @@ const PreferencesPage = () => {
                     <TextField {...params} label={t('attributePopupInfo')} />
                   )}
                 />
-                <FormControl>
+                {/* XMart: live route line on/off (default off) and its colour, the same as in the app */}
+                <FormControlLabel
+                  control={
+                    <Switch
+                      checked={Boolean(attributes['xm.liveTrail'])}
+                      onChange={(e) => {
+                        const next = { ...attributes };
+                        if (e.target.checked) next['xm.liveTrail'] = true;
+                        else delete next['xm.liveTrail'];
+                        setAttributes(next);
+                      }}
+                    />
+                  }
+                  label="Show the live route line behind a driving vehicle"
+                />
+                {attributes['xm.liveTrail'] && (
+                  <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+                    <span style={{ fontSize: 14 }}>Line colour</span>
+                    {[
+                      '#22C55E',
+                      '#2563EB',
+                      '#DC2626',
+                      '#F59E0B',
+                      '#7C3AED',
+                      '#0EA5A4',
+                      '#111827',
+                      '#EC4899',
+                    ].map((c) => (
+                      <span
+                        key={c}
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => setAttributes({ ...attributes, 'xm.liveTrailColor': c })}
+                        style={{
+                          width: 30,
+                          height: 30,
+                          borderRadius: 15,
+                          cursor: 'pointer',
+                          backgroundColor: c,
+                          border:
+                            (attributes['xm.liveTrailColor'] || '#22C55E') === c
+                              ? '4px solid #0F172A'
+                              : '1px solid #CBD5E1',
+                        }}
+                      />
+                    ))}
+                  </div>
+                )}
+                <FormControl disabled={!attributes['xm.liveTrail']}>
                   <InputLabel>{t('mapLiveRoutes')}</InputLabel>
                   <Select
                     label={t('mapLiveRoutes')}
-                    value={attributes.mapLiveRoutes || 'all'}
+                    value={attributes.mapLiveRoutes || 'selected'}
                     onChange={(e) =>
                       setAttributes({ ...attributes, mapLiveRoutes: e.target.value })
                     }

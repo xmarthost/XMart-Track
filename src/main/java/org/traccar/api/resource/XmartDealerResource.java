@@ -18,6 +18,7 @@ import org.traccar.model.Device;
 import org.traccar.model.ManagedUser;
 import org.traccar.model.ObjectOperation;
 import org.traccar.model.Permission;
+import org.traccar.model.Position;
 import org.traccar.model.Server;
 import org.traccar.model.User;
 import org.traccar.notificators.XmartAlertSms;
@@ -72,6 +73,64 @@ public class XmartDealerResource extends BaseResource {
     }
 
     public record SmsSwitch(boolean enabled) {
+    }
+
+    /** every vehicle of the dealer and of all their customers, with the latest positions and owners */
+    public record Fleet(List<Device> devices, List<Position> positions, Map<Long, List<Long>> owners,
+                        Map<Long, String> names) {
+    }
+
+    /**
+     * Monitor with "customers' vehicles" switched on: the dealer's own vehicles and every customer's
+     * (the administrator: all vehicles on the server), each with its latest position and its customers.
+     */
+    @GET
+    @Path("fleet")
+    public Fleet fleet() throws StorageException {
+        long userId = getUserId();
+        permissionsService.checkManager(userId);
+        boolean admin = permissionsService.getUser(userId).getAdministrator();
+
+        Map<Long, Device> devices = new LinkedHashMap<>();
+        Map<Long, Position> positions = new LinkedHashMap<>();
+        Map<Long, List<Long>> owners = new LinkedHashMap<>();
+        if (admin) {
+            storage.getObjects(Device.class, new Request(new Columns.All())).forEach(d -> devices.put(d.getId(), d));
+            storage.getObjects(Position.class, new Request(new Columns.All(), new Condition.LatestPositions(
+                    (Condition) null))).forEach(p -> positions.put(p.getDeviceId(), p));
+            for (Permission permission : storage.getPermissions(User.class, Device.class)) {
+                owners.computeIfAbsent(permission.getPropertyId(), k -> new ArrayList<>()).add(permission.getOwnerId());
+            }
+        } else {
+            List<Long> accounts = new ArrayList<>();
+            accounts.add(userId);
+            for (Permission permission : storage.getPermissions(User.class, userId, ManagedUser.class, 0)) {
+                accounts.add(permission.getPropertyId());
+            }
+            for (long account : accounts) {
+                var condition = new Condition.Permission(User.class, account, Device.class).excludeGroups();
+                storage.getObjects(Device.class, new Request(new Columns.All(), condition))
+                        .forEach(d -> devices.putIfAbsent(d.getId(), d));
+                storage.getObjects(Position.class, new Request(new Columns.All(), new Condition.LatestPositions(
+                        new Condition.Permission(User.class, account, Device.class))))
+                        .forEach(p -> positions.putIfAbsent(p.getDeviceId(), p));
+                if (account != userId) {
+                    for (Permission permission : storage.getPermissions(User.class, account, Device.class, 0)) {
+                        owners.computeIfAbsent(permission.getPropertyId(), k -> new ArrayList<>()).add(account);
+                    }
+                }
+            }
+        }
+        // the administrator's own account is not a "customer" of a vehicle
+        owners.values().forEach(list -> list.remove(userId));
+        Map<Long, String> names = new LinkedHashMap<>();
+        var ownerIds = owners.values().stream().flatMap(List::stream).collect(Collectors.toSet());
+        for (User user : storage.getObjects(User.class, new Request(new Columns.Include("id", "name")))) {
+            if (ownerIds.contains(user.getId())) {
+                names.put(user.getId(), user.getName());
+            }
+        }
+        return new Fleet(List.copyOf(devices.values()), List.copyOf(positions.values()), owners, names);
     }
 
     @Inject

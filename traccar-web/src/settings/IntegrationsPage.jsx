@@ -765,6 +765,29 @@ const IntegrationsPage = () => {
               fallback={brand.tealDark}
               onChange={(value) => setAttribute('colorNav', value)}
             />
+            {/* shown to dealers on their dashboard (My Service Provider card and app QR code) */}
+            <TextField
+              label="Service provider name (dealer dashboard)"
+              placeholder="XMart Track"
+              value={attributes['xm.provider.name'] || ''}
+              onChange={(e) => setAttribute('xm.provider.name', e.target.value)}
+            />
+            <TextField
+              label="Service provider contact person"
+              value={attributes['xm.provider.contact'] || ''}
+              onChange={(e) => setAttribute('xm.provider.contact', e.target.value)}
+            />
+            <TextField
+              label="Service provider telephone"
+              value={attributes['xm.provider.phone'] || ''}
+              onChange={(e) => setAttribute('xm.provider.phone', e.target.value)}
+            />
+            <TextField
+              label="App download link (QR code on the dashboard)"
+              placeholder="https://github.com/xmarthost/XMart-Track/releases/download/android-latest/XMartTrack.apk"
+              value={attributes['xm.appUrl'] || ''}
+              onChange={(e) => setAttribute('xm.appUrl', e.target.value)}
+            />
           </CardContent>
         </Card>
 

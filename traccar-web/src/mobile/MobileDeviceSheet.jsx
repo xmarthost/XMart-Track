@@ -29,7 +29,7 @@ import { useTranslation } from '../common/components/LocalizationProvider';
 import { useAttributePreference } from '../common/util/preferences';
 import { formatDistance, formatTime, formatVoltage } from '../common/util/formatter';
 import { speedFromKnots, speedUnitString } from '../common/util/converter';
-import { getDeviceState, sinceNow, stateColors } from '../common/util/xmartStatus';
+import { getDeviceState, sinceNow, stateColors, stateInfo } from '../common/util/xmartStatus';
 import { brand } from '../common/theme/palette';
 
 const actionColors = {
@@ -162,7 +162,8 @@ const MobileDeviceSheet = ({ deviceId, onClose }) => {
   const state = getDeviceState(device, position);
   const stateText = {
     moving: `${t('xmMoving')} ${position ? Math.round(speedFromKnots(position.speed, speedUnit)) : 0} ${speedUnitString(speedUnit, t)}`,
-    static: `${attributes.ignition ? t('xmIdle') : t('xmStatic')} ${!attributes.ignition && extras.accSince ? `${sinceNow(extras.accSince)} ` : ''}${position?.valid === false ? 'LBS' : 'GPS'}`,
+    idle: `${t('xmIdle')} ${stateInfo(device, position).badge} ${position?.valid === false ? 'LBS' : 'GPS'}`,
+    static: `${t('xmStatic')} ${stateInfo(device, position).badge} ${position?.valid === false ? 'LBS' : 'GPS'}`,
     offline: `${t('xmOffline')} ${sinceNow(device.lastUpdate)}`,
     inactive: t('xmInactive'),
   }[state];

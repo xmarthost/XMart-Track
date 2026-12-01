@@ -28,6 +28,9 @@ export function AppProvider({ children }) {
   const [extraDevices, setExtraDevices] = useState({});
   const [extraPositions, setExtraPositions] = useState({});
   const [positions, setPositions] = useState({});
+  // dealer / admin Monitor: null = own vehicles, 'all' = with every customer's, or one customer's id
+  const [fleetMode, setFleetMode] = useState(null);
+  const [fleet, setFleet] = useState({ devices: {}, positions: {}, owners: {}, names: {} });
   const [events, setEvents] = useState([]);
   const [trails, setTrails] = useState({});
   const [selectedId, setSelectedId] = useState(null);
@@ -214,16 +217,40 @@ export function AppProvider({ children }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id, selectedId, loadTrail]);
 
+  // customers' vehicles: loaded from the dealer portal and refreshed every 15 seconds while shown
+  const loadFleet = useCallback(async () => {
+    const result = await api('api/xmart/dealer/fleet', { timeout: 30000 });
+    setFleet({
+      devices: Object.fromEntries(result.devices.map((d) => [d.id, d])),
+      positions: Object.fromEntries(result.positions.map((p) => [p.deviceId, p])),
+      owners: result.owners || {},
+      names: result.names || {},
+    });
+  }, []);
+  useEffect(() => {
+    if (!user || fleetMode == null) return undefined;
+    loadFleet().catch((error) => logWarn('fleet', 'customers\' vehicles could not be loaded', error));
+    const timer = setInterval(() => loadFleet().catch(() => {}), 15000);
+    return () => clearInterval(timer);
+  }, [user?.id, fleetMode, loadFleet]);
+  useEffect(() => {
+    setFleetMode(null);
+  }, [user?.id]);
+
   const viewDevice = useCallback((device, position) => {
     setExtraDevices((previous) => ({ ...previous, [device.id]: device }));
     if (position) setExtraPositions((previous) => ({ ...previous, [device.id]: position }));
   }, []);
-  const deviceById = (id) => devices[id] || extraDevices[id];
-  const positionOf = (id) => positions[id] || extraPositions[id];
+  const deviceById = (id) => devices[id] || fleet.devices[id] || extraDevices[id];
+  const positionOf = (id) => positions[id] || fleet.positions[id] || extraPositions[id];
 
   const value = {
     loaded,
     viewDevice,
+    fleetMode,
+    setFleetMode,
+    fleet,
+    loadFleet,
     deviceById,
     positionOf,
     user,

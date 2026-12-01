@@ -230,6 +230,7 @@ const StatusCard = ({ deviceId, position, onClose, disableActions, desktopPaddin
 
   const stateLabel = {
     moving: t('xmMoving'),
+    idle: 'Idle',
     static: t('xmStatic'),
     offline: t('xmOffline'),
     inactive: t('xmInactive'),

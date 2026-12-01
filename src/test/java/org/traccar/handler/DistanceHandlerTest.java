@@ -30,4 +30,21 @@ public class DistanceHandlerTest {
 
     }
 
+    @Test
+    public void testNoDistanceFromZeroFix() {
+        CacheManager cacheManager = mock(CacheManager.class);
+        Position last = new Position();
+        last.setDeviceId(1);
+        last.set(Position.KEY_TOTAL_DISTANCE, 0.0);
+        org.mockito.Mockito.when(cacheManager.getPosition(1)).thenReturn(last);
+        DistanceHandler distanceHandler = new DistanceHandler(new Config(), cacheManager);
+
+        Position position = new Position();
+        position.setDeviceId(1);
+        position.setLatitude(33.15367);
+        position.setLongitude(73.788483);
+        distanceHandler.handlePosition(position, p -> {});
+        assertEquals(0.0, position.getAttributes().get(Position.KEY_TOTAL_DISTANCE));
+    }
+
 }

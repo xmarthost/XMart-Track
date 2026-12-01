@@ -24,7 +24,7 @@ export default function Overview() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [list.length]);
 
-  const counts = { moving: 0, static: 0, offline: 0, inactive: 0 };
+  const counts = { moving: 0, idle: 0, static: 0, offline: 0, inactive: 0 };
   list.forEach((d) => {
     counts[getState(d, positions[d.id])] += 1;
   });
@@ -33,7 +33,8 @@ export default function Overview() {
   const tiles = [
     ['Total', list.length, colors.text, 'directions-car'],
     ['Moving', counts.moving, colors.moving, 'speed'],
-    ['Parked', counts.static, colors.static, 'local-parking'],
+    ['Idle', counts.idle, colors.idle, 'hourglass-bottom'],
+    ['Static', counts.static, colors.static, 'local-parking'],
     ['Offline', counts.offline + counts.inactive, colors.offline, 'cloud-off'],
   ];
 

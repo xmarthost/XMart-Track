@@ -11,6 +11,7 @@ import StorefrontIcon from '@mui/icons-material/Storefront';
 import NotificationsActiveIcon from '@mui/icons-material/NotificationsActive';
 import AdminPanelSettingsIcon from '@mui/icons-material/AdminPanelSettings';
 import SmsIcon from '@mui/icons-material/Sms';
+import SpaceDashboardIcon from '@mui/icons-material/SpaceDashboard';
 import { useTranslation } from '../LocalizationProvider';
 import { useAdministrator, useManager, useRestriction } from '../../util/permissions';
 
@@ -76,6 +77,13 @@ const NavRail = () => {
   const { pathname } = location;
 
   const items = [
+    manager && {
+      key: 'dashboard',
+      label: 'Dashboard',
+      icon: <SpaceDashboardIcon />,
+      path: '/dashboard',
+      active: pathname.startsWith('/dashboard'),
+    },
     {
       key: 'monitor',
       label: t('xmMonitor'),

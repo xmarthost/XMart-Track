@@ -41,25 +41,34 @@ import ErrorIcon from '@mui/icons-material/Error';
 import { devicesActions } from '../../store';
 import { useTranslation } from '../../common/components/LocalizationProvider';
 import { useDeviceReadonly, useRestriction } from '../../common/util/permissions';
-import { useAttributePreference } from '../../common/util/preferences';
 import usePersistedState from '../../common/util/usePersistedState';
 import { useAsyncTask } from '../../reactHelper';
 import fetchOrThrow from '../../common/util/fetchOrThrow';
-import { speedFromKnots, speedUnitString } from '../../common/util/converter';
-import { getDeviceState, isExpired, sinceNow, stateColors } from '../../common/util/xmartStatus';
+import {
+  getDeviceState,
+  isExpired,
+  stateColors,
+  stateInfo,
+  stateLabels,
+  stateTab,
+} from '../../common/util/xmartStatus';
+import ScheduleIcon from '@mui/icons-material/Schedule';
+import TimerIcon from '@mui/icons-material/TimerOutlined';
+import RouteIcon from '@mui/icons-material/Route';
+import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import EngineControlDialog from '../../common/components/xmart/EngineControlDialog';
 import QuickAddDeviceDialog from '../../common/components/xmart/QuickAddDeviceDialog';
 import TrackerSmsDialog from '../../common/components/xmart/TrackerSmsDialog';
 import SmsIcon from '@mui/icons-material/Sms';
 
 const HEADER_ROW = 40;
-const DEVICE_ROW = 52;
+const DEVICE_ROW = 70;
 
 const tabStatuses = {
   all: [],
   online: ['online'],
   offline: ['offline'],
-  inactive: ['unknown'],
+  inactive: ['inactive'],
 };
 
 const useStyles = makeStyles()((theme) => ({
@@ -143,6 +152,16 @@ const useStyles = makeStyles()((theme) => ({
     whiteSpace: 'nowrap',
     overflow: 'hidden',
     textOverflow: 'ellipsis',
+  },
+  details: {
+    fontSize: '0.72rem',
+    fontWeight: 600,
+    color: theme.palette.text.primary,
+    whiteSpace: 'nowrap',
+    overflow: 'hidden',
+    display: 'flex',
+    alignItems: 'center',
+    marginTop: 2,
   },
   deviceSub: {
     fontSize: '0.75rem',
@@ -249,32 +268,54 @@ const useStyles = makeStyles()((theme) => ({
 
 const DeviceStateText = ({ device, position }) => {
   const { classes } = useStyles();
-  const t = useTranslation();
-  const speedUnit = useAttributePreference('speedUnit', 'kmh');
   const state = getDeviceState(device, position);
-
-  let text;
-  switch (state) {
-    case 'moving':
-      text = position
-        ? `${Math.round(speedFromKnots(position.speed, speedUnit))} ${speedUnitString(speedUnit, t)}`
-        : t('xmMoving');
-      break;
-    case 'static':
-      text = t('xmStatic');
-      break;
-    case 'offline':
-      text = isExpired(device) ? 'Expired' : `${t('xmOffline')} ${sinceNow(device.lastUpdate)}`;
-      break;
-    default:
-      text = t('xmInactive');
-  }
+  const text = state === 'offline' && isExpired(device) ? 'Expired' : stateLabels[state];
   return (
     <Typography className={classes.stateText} style={{ color: stateColors[state] }}>
       {text}
     </Typography>
   );
 };
+
+// badge under the car: speed while moving, else how long in this state (like WanWay / Tracksolid)
+const StateBadge = ({ info }) =>
+  info.badge ? (
+    <span
+      style={{
+        display: 'block',
+        marginTop: 3,
+        fontSize: 10.5,
+        fontWeight: 700,
+        lineHeight: '14px',
+        padding: '0 4px',
+        borderRadius: 5,
+        border: `1px solid ${stateColors[info.state]}`,
+        color: stateColors[info.state],
+        whiteSpace: 'nowrap',
+        textAlign: 'center',
+      }}
+    >
+      {info.badge}
+    </span>
+  ) : null;
+
+const detailIcons = { start: ScheduleIcon, for: TimerIcon, km: RouteIcon, none: InfoOutlinedIcon };
+const StateDetails = ({ info, className }) => (
+  <div className={className}>
+    {info.details.map((d) => {
+      const Icon = detailIcons[d.key] || ScheduleIcon;
+      return (
+        <span
+          key={d.key}
+          style={{ display: 'inline-flex', alignItems: 'center', gap: 2, marginRight: 10 }}
+        >
+          <Icon sx={{ fontSize: 13 }} />
+          {d.text}
+        </span>
+      );
+    })}
+  </div>
+);
 
 const Row = ({ index, style, rows, onToggleGroup, onMenu, mobile }) => {
   const { classes, cx } = useStyles();
@@ -313,7 +354,8 @@ const Row = ({ index, style, rows, onToggleGroup, onMenu, mobile }) => {
   }
 
   const { device } = row;
-  const state = getDeviceState(device, position);
+  const info = stateInfo(device, position);
+  const { state } = info;
   const attributes = position?.attributes || {};
 
   if (mobile) {
@@ -324,10 +366,15 @@ const Row = ({ index, style, rows, onToggleGroup, onMenu, mobile }) => {
           onClick={() => dispatch(devicesActions.selectId(device.id))}
         >
           <span
-            className={classes.carAvatar}
-            style={{ backgroundColor: `${stateColors[state]}1F`, color: stateColors[state] }}
+            style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: 58 }}
           >
-            <DirectionsCarIcon />
+            <span
+              className={classes.carAvatar}
+              style={{ backgroundColor: `${stateColors[state]}1F`, color: stateColors[state] }}
+            >
+              <DirectionsCarIcon />
+            </span>
+            <StateBadge info={info} />
           </span>
           <div className={classes.deviceText}>
             <Typography className={classes.deviceName} sx={{ fontSize: '0.95rem' }}>
@@ -338,6 +385,7 @@ const Row = ({ index, style, rows, onToggleGroup, onMenu, mobile }) => {
               {attributes.hasOwnProperty('ignition') &&
                 ` • ${t('xmAcc')} ${attributes.ignition ? t('xmAccOn') : t('xmAccOff')}`}
             </Typography>
+            <StateDetails info={info} className={classes.details} />
           </div>
           <span
             className={classes.statePill}
@@ -365,7 +413,12 @@ const Row = ({ index, style, rows, onToggleGroup, onMenu, mobile }) => {
       className={cx(classes.deviceRow, selectedId === device.id && classes.selected)}
       onClick={() => dispatch(devicesActions.selectId(device.id))}
     >
-      <span className={classes.dot} style={{ backgroundColor: stateColors[state] }} />
+      <span
+        style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: 54 }}
+      >
+        <DirectionsCarIcon style={{ color: stateColors[state] }} />
+        <StateBadge info={info} />
+      </span>
       <div className={classes.deviceText}>
         <Typography
           className={classes.deviceName}
@@ -374,6 +427,7 @@ const Row = ({ index, style, rows, onToggleGroup, onMenu, mobile }) => {
           {device.name}
         </Typography>
         <Typography className={classes.deviceSub}>{device.uniqueId}</Typography>
+        <StateDetails info={info} className={classes.details} />
       </div>
       <div className={classes.icons}>
         {attributes.hasOwnProperty('alarm') && (
@@ -433,6 +487,7 @@ const MonitorPanel = ({
   const disableReports = useRestriction('disableReports');
 
   const allDevices = useSelector((state) => state.devices.items);
+  const positions = useSelector((state) => state.session.positions);
   const customer = useSelector((state) => state.devices.customer);
   const groups = useSelector((state) => state.groups.items);
 
@@ -445,7 +500,7 @@ const MonitorPanel = ({
 
   const [, forceUpdate] = useReducer((x) => x + 1, 0);
   useEffect(() => {
-    const interval = setInterval(forceUpdate, 60000);
+    const interval = setInterval(forceUpdate, 15000); // "25m27s" style times stay current
     return () => clearInterval(interval);
   }, []);
 
@@ -475,12 +530,10 @@ const MonitorPanel = ({
       )
       .forEach((d) => {
         result.all += 1;
-        if (d.status === 'online') result.online += 1;
-        else if (d.status === 'offline') result.offline += 1;
-        else result.inactive += 1;
+        result[stateTab(getDeviceState(d, positions[d.id]))] += 1;
       });
     return result;
-  }, [allDevices, customer, keyword]);
+  }, [allDevices, customer, keyword, positions]);
 
   const rows = useMemo(() => {
     const byGroup = new Map();
@@ -589,7 +642,7 @@ const MonitorPanel = ({
             rowCount={rows.length}
             rowHeight={(index) => {
               if (rows[index].type === 'group') return mobile ? 34 : HEADER_ROW;
-              return mobile ? 84 : DEVICE_ROW;
+              return mobile ? 96 : DEVICE_ROW;
             }}
             rowProps={{
               rows,

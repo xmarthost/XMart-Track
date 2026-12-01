@@ -96,49 +96,117 @@ const useStyles = makeStyles()((theme) => ({
   },
 }));
 
+const ALL = -1;
+const digitsOf = (value) => String(value || '').replace(/\D/g, '');
+
+// Dealer / admin: whose vehicles Monitor shows — own, every customer's ("All") or one customer's.
+// Search by name, username, email or phone; each customer shows online / total vehicles.
 const CustomerSelector = () => {
   const { classes } = useStyles();
   const dispatch = useDispatch();
-  const t = useTranslation();
   const customer = useSelector((state) => state.devices.customer);
-  const [users, setUsers] = useState(null);
+  const ownDevices = useSelector((state) => state.devices.items);
+  const portal = useSelector((state) => state.devices.portal || {});
+  const [customers, setCustomers] = useState(null);
+  const [fleet, setFleet] = useState(null);
 
-  const loadUsers = useCatch(async () => {
-    if (users === null) {
-      const response = await fetchOrThrow('api/users');
-      setUsers(await response.json());
-    }
+  const loadFleet = async () => {
+    const response = await fetchOrThrow('api/xmart/dealer/fleet');
+    const result = await response.json();
+    setFleet(result);
+    return result;
+  };
+
+  const load = useCatch(async () => {
+    const [summary] = await Promise.all([
+      fetchOrThrow('api/xmart/dealer').then((r) => r.json()),
+      loadFleet(),
+    ]);
+    setCustomers(summary.customers || []);
   });
 
-  const selectCustomer = useCatch(async (user) => {
-    if (!user) {
+  const onlineOf = (ids) => {
+    const byId = Object.fromEntries((fleet?.devices || []).map((d) => [d.id, d]));
+    return ids.filter((id) => (byId[id] || ownDevices[id])?.status === 'online').length;
+  };
+
+  const selectCustomer = useCatch(async (option) => {
+    if (!option) {
       dispatch(devicesActions.setCustomer(null));
       return;
     }
-    const response = await fetchOrThrow(`api/devices?userId=${user.id}`);
-    const items = await response.json();
+    const data = fleet || (await loadFleet());
+    // vehicles that are not on this account are added for this view only (like the dealer portal)
+    data.devices.forEach((device) => {
+      if (!ownDevices[device.id] || portal[device.id]) dispatch(devicesActions.addPortal(device));
+    });
+    dispatch(sessionActions.updatePositions(data.positions));
+    const deviceIds =
+      option.id === ALL
+        ? data.devices.map((d) => d.id)
+        : data.devices
+            .filter((d) => (data.owners[d.id] || []).includes(option.id))
+            .map((d) => d.id);
     dispatch(
       devicesActions.setCustomer({
-        userId: user.id,
-        name: user.name,
-        deviceIds: items.map((it) => it.id),
+        userId: option.id,
+        name: option.id === ALL ? "All, with customers' vehicles" : option.name,
+        deviceIds,
       }),
     );
   });
+
+  const options = [
+    {
+      id: ALL,
+      name: "All, with customers' vehicles",
+      deviceIds: (fleet?.devices || []).map((d) => d.id),
+    },
+    ...(customers || []).sort((a, b) => a.name.localeCompare(b.name)),
+  ];
 
   return (
     <Autocomplete
       className={classes.customer}
       size="small"
-      options={users || []}
-      loading={users === null}
-      onOpen={loadUsers}
+      options={options}
+      loading={customers === null}
+      onOpen={() => customers === null && load()}
       value={customer ? { id: customer.userId, name: customer.name } : null}
       isOptionEqualToValue={(option, value) => option.id === value.id}
       getOptionLabel={(option) => option.name || ''}
       getOptionKey={(option) => option.id}
+      filterOptions={(items, { inputValue }) => {
+        const q = inputValue.trim().toLowerCase();
+        const qd = digitsOf(q).replace(/^92/, '').replace(/^0/, '');
+        return items.filter(
+          (c) =>
+            !q ||
+            `${c.name} ${c.email || ''} ${c.phone || ''}`.toLowerCase().includes(q) ||
+            (qd.length >= 3 && digitsOf(c.phone).includes(qd)),
+        );
+      }}
+      renderOption={({ key, ...props }, option) => (
+        <li key={key} {...props}>
+          <Box sx={{ minWidth: 0 }}>
+            <Typography variant="body2" fontWeight={option.id === ALL ? 700 : 500} noWrap>
+              {option.name}
+              <Typography component="span" variant="body2" color="textSecondary">
+                {` (${onlineOf(option.deviceIds || [])}/${(option.deviceIds || []).length})`}
+              </Typography>
+            </Typography>
+            {option.id !== ALL && (
+              <Typography variant="caption" color="textSecondary" noWrap component="div">
+                {[option.email, option.phone].filter(Boolean).join(' • ')}
+              </Typography>
+            )}
+          </Box>
+        </li>
+      )}
       onChange={(_, value) => selectCustomer(value)}
-      renderInput={(params) => <TextField {...params} placeholder={t('xmAllCustomers')} />}
+      renderInput={(params) => (
+        <TextField {...params} placeholder="My vehicles (search customers)" />
+      )}
     />
   );
 };

@@ -102,7 +102,7 @@ const App = () => {
     !window.sessionStorage.getItem('xmDealerHome')
   ) {
     window.sessionStorage.setItem('xmDealerHome', '1');
-    return <Navigate to="/dealer" replace />;
+    return <Navigate to="/dashboard" replace />;
   }
   if (termsUrl && !user.attributes.termsAccepted) {
     return <TermsDialog open onCancel={() => navigate('/login')} onAccept={() => acceptTerms()} />;

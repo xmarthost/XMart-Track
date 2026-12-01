@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import { api } from '../../../api/server';
-import { colors, duration, formatDateTime, kmh } from '../../../state/status';
+import { colors, duration, formatDateTime, kmh, shortDuration } from '../../../state/status';
 import TrackMap from '../../../map/TrackMap';
 import { useApp } from '../../../state/AppState';
 import { vehicleIcon } from '../../../state/vehicleLook';
@@ -110,6 +110,15 @@ export default function Playback() {
         initialViewState={last ? { center: [last.longitude, last.latitude], zoom: 14 } : { center: [69.3451, 30.3753], zoom: 4.5 }}
         trail={route.length > 1 ? route : null}
         smooth={false}
+        marks={segments
+          .filter((seg) => seg.kind === 'stop' && (seg.latitude || seg.longitude))
+          .map((seg, i) => ({
+            id: `${seg.startTime}-${i}`,
+            latitude: seg.latitude,
+            longitude: seg.longitude,
+            label: shortDuration(seg.duration),
+            onPress: () => Alert.alert('Parked', `${formatDateTime(seg.startTime)} – ${formatDateTime(seg.endTime)}\n${shortDuration(seg.duration)}${seg.address ? `\n${seg.address}` : ''}`),
+          }))}
         cars={
           current
             ? [{ id: deviceId, latitude: current.latitude, longitude: current.longitude, course: current.course, state: 'moving', icon: vehicleIcon(deviceById(deviceId), 'moving').key }]

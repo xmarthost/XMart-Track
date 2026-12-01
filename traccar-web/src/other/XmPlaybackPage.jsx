@@ -280,6 +280,22 @@ const XmPlaybackPage = () => {
       <div className={classes.map}>
         <MapView>
           <MapRoutePath positions={positions} color={brand.green} />
+          <MapMarkers
+            markers={stops
+              .filter((stop) => stop.latitude || stop.longitude)
+              .map((stop, i) => ({
+                id: -1 - i,
+                latitude: stop.latitude,
+                longitude: stop.longitude,
+                image: 'xm-park',
+                title: formatDurationShort(stop.duration),
+              }))}
+            showTitles
+            onClick={({ id }) => {
+              const stop = stops[-1 - id];
+              if (stop) seekTo(stop.startTime);
+            }}
+          />
           <MapMarkers markers={marker} />
           {positions.length > 0 && <MapCamera positions={positions} />}
         </MapView>

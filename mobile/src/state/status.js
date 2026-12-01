@@ -13,7 +13,9 @@ export const colors = {
   header: palette.header,
   headerText: palette.headerText,
   dark: palette.dark,
+  // the same status colours for every account, theme and layout (moving / idle / static / offline)
   moving: '#16A34A',
+  idle: '#F59E0B',
   static: '#2563EB',
   offline: '#DC2626',
   inactive: '#94A3B8',
@@ -22,6 +24,7 @@ export const colors = {
 
 export const carImages = {
   moving: require('../../assets/cars/car-moving.png'),
+  idle: require('../../assets/vehicles/sedan-orange.png'),
   static: require('../../assets/cars/car-static.png'),
   offline: require('../../assets/cars/car-offline.png'),
   inactive: require('../../assets/cars/car-inactive.png'),
@@ -30,15 +33,86 @@ export const carImages = {
 // a vehicle whose subscription (expiry set by the dealer) has ended: red, it stops updating
 export const isExpired = (device) => Boolean(device?.expirationTime) && new Date(device.expirationTime).getTime() < Date.now();
 
+// minutes a vehicle may stay silent before it counts as offline (parked trackers report less often)
+const SILENT_MINUTES = 35;
+
 export const getState = (device, position) => {
   if (isExpired(device)) return 'offline';
-  if (!device || device.status === 'unknown') return 'inactive';
+  if (!device) return 'inactive';
+  // "inactive" only for a tracker that never sent anything; one that stopped reporting is offline
+  if (!device.lastUpdate && !position) return 'inactive';
   if (device.status === 'offline') return 'offline';
+  if (device.status !== 'online') {
+    const age = device.lastUpdate ? Date.now() - new Date(device.lastUpdate).getTime() : Infinity;
+    if (age > SILENT_MINUTES * 60 * 1000) return 'offline';
+  }
   // "moving" only from a recent GPS fix: an old fix (tracker not reporting) is not shown as driving
   const fresh = position?.fixTime && Date.now() - new Date(position.fixTime).getTime() < 3 * 60 * 1000;
   const motion = position?.attributes?.motion;
   if (fresh && (motion === true || (motion === undefined && position?.speed > 1.5))) return 'moving';
-  return 'static';
+  return position?.attributes?.ignition ? 'idle' : 'static';
+};
+
+// "25m27s", "16h17m", "2d23h" (like the lists of WanWay / Tracksolid)
+export const shortDuration = (ms) => {
+  if (ms == null || Number.isNaN(ms) || ms < 0) return '';
+  const s = Math.floor(ms / 1000);
+  const d = Math.floor(s / 86400);
+  const h = Math.floor((s % 86400) / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  if (d > 0) return `${d}d${h}h`;
+  if (h > 0) return `${h}h${m}m`;
+  return `${m}m${s % 60}s`;
+};
+
+const pad2 = (n) => String(n).padStart(2, '0');
+// today: 09:11:12, other days: 2026-11-29
+export const clockOrDate = (time) => {
+  if (!time) return '';
+  const d = new Date(time);
+  const now = new Date();
+  if (d.toDateString() === now.toDateString()) return `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+};
+
+/**
+ * What the list shows for a vehicle: badge under the icon (speed or time in this state), the label
+ * and a details line: since when (time), for how long and, while driving, km of this drive.
+ * The server keeps the state times on each position (xmState / xmSince / xmStopSince / xmTripStart).
+ */
+export const stateInfo = (device, position) => {
+  const state = getState(device, position);
+  const a = position?.attributes || {};
+  const label = { moving: 'Moving', idle: 'Idle', static: 'Static', offline: isExpired(device) ? 'Expired' : 'Offline', inactive: 'Inactive' }[state];
+  if (state === 'moving') {
+    const start = a.xmState === 'moving' && a.xmSince ? a.xmSince : null;
+    const km = a.xmTripStart != null && a.totalDistance != null ? (a.totalDistance - a.xmTripStart) / 1000 : null;
+    return {
+      state,
+      label,
+      badge: `${kmh(position?.speed)} km/h`,
+      details: [
+        start && { icon: 'schedule', text: clockOrDate(start) },
+        start && { icon: 'timer', text: shortDuration(Date.now() - start) },
+        km != null && km >= 0 && { icon: 'route', text: `${km.toFixed(2)}km` },
+      ].filter(Boolean),
+    };
+  }
+  if (state === 'idle' || state === 'static') {
+    const start = (state === 'idle' ? a.xmState === 'idle' && a.xmSince : a.xmStopSince) || a.xmStopSince || position?.fixTime;
+    const ms = start ? Date.now() - new Date(start).getTime() : null;
+    return {
+      state,
+      label,
+      badge: shortDuration(ms),
+      details: start ? [{ icon: 'place', text: clockOrDate(start) }, { icon: 'timer', text: shortDuration(ms) }] : [],
+    };
+  }
+  if (state === 'offline') {
+    const ms = device?.lastUpdate ? Date.now() - new Date(device.lastUpdate).getTime() : null;
+    return { state, label, badge: shortDuration(ms), details: device?.lastUpdate ? [{ icon: 'history', text: clockOrDate(device.lastUpdate) }] : [] };
+  }
+  return { state, label, badge: '', details: [{ icon: 'info-outline', text: 'No data from the tracker yet' }] };
 };
 
 export const kmh = (knots) => Math.round((knots || 0) * 1.852);

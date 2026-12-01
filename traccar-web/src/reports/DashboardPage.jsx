@@ -101,7 +101,7 @@ const DashboardPage = () => {
   const deviceKey = Object.keys(devices).join();
 
   const counts = useMemo(() => {
-    const result = { total: 0, moving: 0, static: 0, offline: 0, inactive: 0 };
+    const result = { total: 0, moving: 0, idle: 0, static: 0, offline: 0, inactive: 0 };
     Object.values(devices).forEach((device) => {
       result.total += 1;
       result[getDeviceState(device, positions[device.id])] += 1;
@@ -136,6 +136,7 @@ const DashboardPage = () => {
   const tiles = [
     { key: 'total', label: t('xmTotal'), value: counts.total, color: '#0F172A' },
     { key: 'moving', label: t('xmMoving'), value: counts.moving, color: stateColors.moving },
+    { key: 'idle', label: 'Idle', value: counts.idle, color: stateColors.idle },
     { key: 'static', label: t('xmStatic'), value: counts.static, color: stateColors.static },
     { key: 'offline', label: t('xmOffline'), value: counts.offline, color: stateColors.offline },
     {

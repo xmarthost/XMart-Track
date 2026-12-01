@@ -1,11 +1,13 @@
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import { colors } from '../state/status';
 import { saveTheme, setLayout, themeId, themes, useLayout } from '../state/theme';
 import { chooseMapStyle, getMapState } from '../map/mapState';
-import { Button, ui, useContentStyle } from '../components/ui';
+import { Button, SwitchRow, ui, useContentStyle } from '../components/ui';
+import { apiJson } from '../api/server';
+import { useApp } from '../state/AppState';
 
 const layoutInfo = [
   { id: 'classic', name: 'Classic', icon: 'map', who: 'Like common tracking apps', text: 'List and Map tabs, buttons on both sides, big vehicle card with all details.' },
@@ -35,6 +37,47 @@ function Preview({ id }) {
       {id === 'split' && (<>{map({ flex: 1, marginBottom: 3 })}{block({ height: 8, marginBottom: 2 })}{block({ height: 8 })}</>)}
       {id === 'simple' && (<>{block({ flex: 1, marginBottom: 3 })}<View style={{ flexDirection: 'row', gap: 3 }}>{[0, 1, 2].map((i) => <View key={i} style={{ flex: 1, height: 12, borderRadius: 3, backgroundColor: colors.teal }} />)}</View></>)}
     </View>
+  );
+}
+
+// the line drawn behind a driving vehicle on the live map: per account, off by default, own colour
+export const TRAIL_COLORS = ['#22C55E', '#2563EB', '#DC2626', '#F59E0B', '#7C3AED', '#0EA5A4', '#111827', '#EC4899'];
+function LiveTrailSetting() {
+  const { user, setUser } = useApp();
+  const on = Boolean(user?.attributes?.['xm.liveTrail']);
+  const color = user?.attributes?.['xm.liveTrailColor'] || TRAIL_COLORS[0];
+  const save = async (changes) => {
+    const attributes = { ...user.attributes, ...changes };
+    if (!attributes['xm.liveTrail']) delete attributes['xm.liveTrail'];
+    setUser({ ...user, attributes });
+    try {
+      setUser(await apiJson(`api/users/${user.id}`, 'PUT', { ...user, attributes }));
+    } catch (e) {
+      Alert.alert('Live line', String(e.message || e));
+    }
+  };
+  return (
+    <>
+      <Text style={styles.section}>Live route line</Text>
+      <View style={[ui.card, { padding: 14 }]}>
+        <SwitchRow label="Show the line behind a driving vehicle" value={on} onValueChange={(v) => save({ 'xm.liveTrail': v })} />
+        <Text style={ui.help}>The line on the live map where the vehicle has driven. Playback always shows its route.</Text>
+        {on && (
+          <>
+            <Text style={[ui.label, { marginTop: 12 }]}>Line colour</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 6 }}>
+              {TRAIL_COLORS.map((c) => (
+                <Pressable
+                  key={c}
+                  onPress={() => save({ 'xm.liveTrailColor': c })}
+                  style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: c, borderWidth: c === color ? 4 : 1, borderColor: c === color ? colors.text : colors.border }}
+                />
+              ))}
+            </View>
+          </>
+        )}
+      </View>
+    </>
   );
 }
 
@@ -100,6 +143,8 @@ export default function Appearance() {
           <Text style={styles.noticeText}>Close XMart Track and open it again to see the new theme.</Text>
         </View>
       )}
+
+      {!first && <LiveTrailSetting />}
 
       {first ? <Button title="Continue" icon="check" style={{ marginTop: 16 }} onPress={() => {
             setLayout(layout);

@@ -43,7 +43,7 @@ export const lineGeoJSON = (points) => ({
 
 // Map drawn by MapLibre with Google or free raster tiles, car markers and an optional green trail.
 const TrackMap = forwardRef(function TrackMap(
-  { style, initialViewState, cars = [], trail, trailCarId, smooth = true, callout, onCarPress, onPress, onRegionChange, children },
+  { style, initialViewState, cars = [], trail, trailCarId, showTrail = true, trailColor = '#4ADE80', marks = [], smooth = true, callout, onCarPress, onPress, onRegionChange, children },
   cameraRef,
 ) {
   const { active, tiles, notice, traffic, trafficStamp } = useMapState();
@@ -113,13 +113,13 @@ const TrackMap = forwardRef(function TrackMap(
         {/* always mounted before the cars so the line stays under the car icons */}
         <GeoJSONSource
           id="trail"
-          data={pieces.length ? { type: 'Feature', properties: {}, geometry: { type: 'MultiLineString', coordinates: pieces } } : emptyCollection}
+          data={showTrail && pieces.length ? { type: 'Feature', properties: {}, geometry: { type: 'MultiLineString', coordinates: pieces } } : emptyCollection}
         >
           <Layer
             id="trail-line"
             type="line"
             layout={{ 'line-cap': 'round', 'line-join': 'round' }}
-            paint={{ 'line-color': '#4ADE80', 'line-opacity': 0.8, 'line-width': 4 }}
+            paint={{ 'line-color': trailColor, 'line-opacity': 0.85, 'line-width': 4 }}
           />
         </GeoJSONSource>
         <GeoJSONSource
@@ -152,6 +152,17 @@ const TrackMap = forwardRef(function TrackMap(
             paint={{ 'icon-opacity': ['get', 'opacity'] }}
           />
         </GeoJSONSource>
+        {/* playback: a "P" where the vehicle stood (stops), with how long */}
+        {marks.map((m) => (
+          <ViewAnnotation key={m.id} id={`mark-${m.id}`} lngLat={[m.longitude, m.latitude]} anchor="bottom">
+            <Pressable onPress={m.onPress} style={styles.markBox}>
+              {m.label ? <Text style={styles.markLabel}>{m.label}</Text> : null}
+              <View style={[styles.mark, { backgroundColor: m.color || '#2563EB' }]}>
+                <Text style={styles.markText}>{m.text || 'P'}</Text>
+              </View>
+            </Pressable>
+          </ViewAnnotation>
+        ))}
         {/* a details popup that sits on a car (Pro layout); it follows the smoothly moving car */}
         {callout && (() => {
           const car = smoothCars.find((c) => c.id === callout.carId);
@@ -178,6 +189,10 @@ const TrackMap = forwardRef(function TrackMap(
 export default TrackMap;
 
 const styles = StyleSheet.create({
+  markBox: { alignItems: 'center' },
+  mark: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#FFF', elevation: 3 },
+  markText: { color: '#FFF', fontWeight: '900', fontSize: 14 },
+  markLabel: { backgroundColor: '#FFFFFFEE', color: '#1E293B', fontSize: 10, fontWeight: '700', paddingHorizontal: 4, borderRadius: 4, marginBottom: 2, overflow: 'hidden' },
   notice: {
     position: 'absolute',
     bottom: 34,

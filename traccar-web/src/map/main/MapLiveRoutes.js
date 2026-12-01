@@ -9,7 +9,13 @@ const MapLiveRoutes = ({ deviceIds }) => {
   const theme = useTheme();
   const t = useTranslation();
 
-  const type = useAttributePreference('mapLiveRoutes', 'all');
+  // XMart: the live line is the account's own setting (the same as in the app, Layout & theme):
+  // off by default, colour of the user's choice; "selected" / "all" from the map preferences
+  const user = useSelector((state) => state.session.user);
+  const liveTrail = Boolean(user?.attributes?.['xm.liveTrail']);
+  const trailColor = user?.attributes?.['xm.liveTrailColor'] || '#22C55E';
+  const preference = useAttributePreference('mapLiveRoutes', 'selected');
+  const type = liveTrail ? (preference === 'none' ? 'selected' : preference) : 'none';
 
   const devices = useSelector((state) => state.devices.items);
   const selectedDeviceId = useSelector((state) => state.devices.selectedId);
@@ -53,7 +59,7 @@ const MapLiveRoutes = ({ deviceIds }) => {
           ),
         },
         properties: {
-          color: devices[deviceId]?.attributes?.['web.reportColor'] || '#16A34A',
+          color: trailColor,
           width: mapLineWidth,
           opacity: mapLineOpacity,
         },
@@ -62,6 +68,7 @@ const MapLiveRoutes = ({ deviceIds }) => {
     dataDeps: [
       theme,
       type,
+      trailColor,
       devices,
       selectedDeviceId,
       history,

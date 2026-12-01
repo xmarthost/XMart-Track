@@ -5,10 +5,11 @@ import { router, useNavigation } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import { isManager } from '../../state/role';
 import { useApp } from '../../state/AppState';
-import { colors, getState, kmh, since, isExpired } from '../../state/status';
+import { colors, getState, stateInfo } from '../../state/status';
 import VehicleSheet from '../../components/VehicleSheet';
 import MapButtons from '../../components/MapButtons';
 import PullToRefresh from '../../components/PullToRefresh';
+import CustomerPicker from '../../components/CustomerPicker';
 import TrackMap from '../../map/TrackMap';
 import { moveDuration } from '../../map/smoothMotion';
 import { findStyle, mapStyles } from '../../map/mapStyles';
@@ -18,12 +19,15 @@ import { useLayout } from '../../state/theme';
 import { DashboardHome, SimpleHome, SplitHome } from '../../components/HomeLayouts';
 import { PRO_BAR_HEIGHT, PRO_TOP_HEIGHT, ProActionBar, ProCallout, ProTopCard } from '../../components/ProVehicle';
 
+// tabs count by the state shown on each row (online = moving, idle or static)
 const tabs = [
   { key: 'all', label: 'All' },
   { key: 'online', label: 'Online' },
+  { key: 'moving', label: 'Moving' },
   { key: 'offline', label: 'Offline' },
-  { key: 'unknown', label: 'Inactive' },
+  { key: 'inactive', label: 'Inactive' },
 ];
+const tabOf = (state) => (state === 'moving' || state === 'idle' || state === 'static' ? 'online' : state);
 const STREET_ZOOM = 16;
 // how the map screen looks in each layout: header + tabs, map buttons, vehicle card
 const looks = {
@@ -39,7 +43,24 @@ const BAR_SPACE = 84; // the Full Map option bar and its margin
 const homeLabel = { classic: 'List', list: 'List', fullmap: 'Vehicles', pro: 'Vehicles', dashboard: 'Dashboard', split: 'Split', simple: 'Vehicles' };
 
 export default function Monitor() {
-  const { user, devices, positions, trails, selectedId, setSelectedId, refresh, loaded } = useApp();
+  const { user, devices: ownDevices, positions: ownPositions, trails, selectedId, setSelectedId, refresh, loaded, fleet, fleetMode, setFleetMode } = useApp();
+  const [pickerOpen, setPickerOpen] = useState(false);
+  // dealer / admin: own vehicles, or with every customer's, or one customer's (CustomerPicker)
+  const devices = useMemo(() => {
+    if (fleetMode == null) return ownDevices;
+    if (fleetMode === 'all') return { ...fleet.devices, ...ownDevices };
+    return Object.fromEntries(
+      Object.values(fleet.devices)
+        .filter((d) => (fleet.owners[d.id] || []).includes(fleetMode))
+        .map((d) => [d.id, ownDevices[d.id] || d]),
+    );
+  }, [fleetMode, fleet, ownDevices]);
+  const positions = useMemo(
+    () => (fleetMode == null ? ownPositions : { ...fleet.positions, ...ownPositions }),
+    [fleetMode, fleet, ownPositions],
+  );
+  const ownerNames = (id) => (fleet.owners[id] || []).map((o) => fleet.names[o]).filter(Boolean).join(', ');
+  const modeTitle = fleetMode == null ? null : fleetMode === 'all' ? "All, with customers' vehicles" : fleet.names[fleetMode] || 'Customer';
   const layout = useLayout();
   // 'list' = the layout's home screen, 'map' = the full map; Classic opens on the map
   const look = looks[layout] || looks.classic;
@@ -61,17 +82,26 @@ export default function Monitor() {
   const list = useMemo(() => {
     const lower = keyword.toLowerCase();
     return Object.values(devices)
-      .filter((d) => [d.name, d.uniqueId, d.phone].some((s) => s && s.toLowerCase().includes(lower)))
+      .filter((d) => [d.name, d.uniqueId, d.phone, fleetMode != null && ownerNames(d.id)].some((s) => s && s.toLowerCase().includes(lower)))
       .sort((a, b) => a.name.localeCompare(b.name));
-  }, [devices, keyword]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [devices, keyword, fleetMode]);
   const counts = useMemo(() => {
-    const result = { all: list.length, online: 0, offline: 0, unknown: 0 };
+    const result = { all: list.length, online: 0, moving: 0, offline: 0, inactive: 0 };
     list.forEach((d) => {
-      result[d.status in result ? d.status : 'unknown'] += 1;
+      const state = getState(d, positions[d.id]);
+      result[tabOf(state)] += 1;
+      if (state === 'moving') result.moving += 1;
     });
     return result;
-  }, [list]);
-  const filtered = tab === 'all' ? list : list.filter((d) => d.status === tab);
+  }, [list, positions]);
+  const filtered =
+    tab === 'all'
+      ? list
+      : list.filter((d) => {
+          const state = getState(d, positions[d.id]);
+          return tab === 'moving' ? state === 'moving' : tabOf(state) === tab;
+        });
   const withPositions = list.filter((d) => positions[d.id]);
   const selected = selectedId ? devices[selectedId] : null;
   const selectedPosition = selectedId ? positions[selectedId] : null;
@@ -134,6 +164,15 @@ export default function Monitor() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedId, selectedPosition, view]);
+
+  // a vehicle without any location yet (new tracker, no GPS yet): show it at 0,0 in the open sea, like
+  // other tracking apps, instead of leaving the map on another vehicle's place
+  useEffect(() => {
+    if (view !== 'map' || !selected || selectedPosition || !cameraRef.current) return;
+    lastCenteredRef.current = `${selectedId}:none`;
+    cameraRef.current.easeTo({ center: [0, 0], zoom: 3, bearing: 0, padding, duration: 500 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedId, Boolean(selectedPosition), view]);
 
   // the sheet's real height is known after it renders: re-center for it
   useEffect(() => {
@@ -224,6 +263,10 @@ export default function Monitor() {
     }
   };
 
+  const noLocation = Boolean(selected) && !selectedPosition;
+  const placeholder = noLocation
+    ? [{ id: selected.id, latitude: 0, longitude: 0, course: 0, state: 'inactive', icon: vehicleIcon(selected, 'inactive').key, opacity: 1 }]
+    : [];
   const cars = withPositions.map((device) => {
     const position = positions[device.id];
     return {
@@ -244,15 +287,12 @@ export default function Monitor() {
     else chooseMapStyle(google ? 'googleHybrid' : 'freeSatellite');
   };
 
+  // one vehicle in the list: icon with speed / time in this state under it, name, IMEI, since when,
+  // for how long and the km of the current drive; the state in its colour on the right
   const renderRow = ({ item }) => {
     const position = positions[item.id];
-    const state = getState(item, position);
-    const stateLabel = {
-      moving: `${kmh(position?.speed)} km/h`,
-      static: 'Static',
-      offline: isExpired(item) ? 'Expired' : `Offline ${since(item.lastUpdate)}`,
-      inactive: 'Inactive',
-    }[state];
+    const info = stateInfo(item, position);
+    const { state } = info;
     const acc = position?.attributes?.ignition;
     return (
       <Pressable
@@ -260,22 +300,42 @@ export default function Monitor() {
         onPress={() => openVehicle(item.id)}
         android_ripple={{ color: colors.border }}
       >
-        {/* engine ON (and online): a full green ring round the vehicle; back to normal when it is off */}
-        <View style={[styles.avatar, { backgroundColor: `${colors[state]}1F` }, acc && state !== 'offline' && styles.avatarOn]}>
-          <Image source={vehicleIcon(item, state).image} style={{ width: 38, height: 38 }} />
+        <View style={styles.avatarBox}>
+          {/* engine ON (and online): a full green ring round the vehicle; back to normal when it is off */}
+          <View style={[styles.avatar, { backgroundColor: `${colors[state]}1F` }, acc && state !== 'offline' && styles.avatarOn]}>
+            <Image source={vehicleIcon(item, state).image} style={{ width: 38, height: 38 }} />
+          </View>
+          {info.badge ? (
+            <Text style={[styles.badge, { color: colors[state], borderColor: colors[state] }]} numberOfLines={1}>
+              {info.badge}
+            </Text>
+          ) : null}
         </View>
         <View style={{ flex: 1 }}>
-          <Text style={styles.cardName} numberOfLines={1}>
-            {item.name}
-          </Text>
+          <View style={styles.cardTop}>
+            <Text style={styles.cardName} numberOfLines={1}>
+              {item.name}
+            </Text>
+            <Text style={[styles.stateText, { color: colors[state] }]}>{info.label}</Text>
+          </View>
           <Text style={styles.cardSub} numberOfLines={1}>
             {item.uniqueId}
-            {acc !== undefined ? ` • ACC ${acc ? 'ON' : 'OFF'}` : ''}
+            {acc !== undefined && state !== 'inactive' ? ` • ACC ${acc ? 'ON' : 'OFF'}` : ''}
           </Text>
+          {fleetMode != null && ownerNames(item.id) ? (
+            <Text style={styles.owner} numberOfLines={1}>{`👤 ${ownerNames(item.id)}`}</Text>
+          ) : null}
+          {info.details.length > 0 && (
+            <View style={styles.details}>
+              {info.details.map((d) => (
+                <View key={d.icon} style={styles.detail}>
+                  <MaterialIcons name={d.icon} size={14} color={colors.muted} />
+                  <Text style={styles.detailText} numberOfLines={1}>{d.text}</Text>
+                </View>
+              ))}
+            </View>
+          )}
         </View>
-        <Text style={[styles.statePill, { color: colors[state], backgroundColor: `${colors[state]}17` }]}>
-          {stateLabel}
-        </Text>
       </Pressable>
     );
   };
@@ -287,6 +347,11 @@ export default function Monitor() {
       <View style={styles.header}>
         <Image source={require('../../../assets/icon.png')} style={styles.headerIcon} />
         <Text style={styles.headerTitle}>{user?.name}</Text>
+        {isManager(user) && (
+          <Pressable style={[styles.headerAction, { right: 52 }]} onPress={() => setPickerOpen(true)} hitSlop={10}>
+            <MaterialIcons name="account-tree" size={24} color={fleetMode != null ? colors.amber : colors.headerText} />
+          </Pressable>
+        )}
         <Pressable style={styles.headerAction} onPress={() => router.push('/appearance')} hitSlop={10}>
           <MaterialIcons name="dashboard-customize" size={24} color={colors.headerText} />
         </Pressable>
@@ -310,9 +375,11 @@ export default function Monitor() {
             ref={cameraRef}
             style={StyleSheet.absoluteFill}
             initialViewState={initialViewState}
-            cars={cars}
+            cars={[...cars, ...placeholder]}
             trail={selectedId ? trails[selectedId] : null}
             trailCarId={selectedId}
+            showTrail={Boolean(user?.attributes?.['xm.liveTrail'])}
+            trailColor={user?.attributes?.['xm.liveTrailColor'] || '#22C55E'}
             onCarPress={openVehicle}
             callout={
               proOpen && calloutOpen
@@ -320,6 +387,12 @@ export default function Monitor() {
                 : null
             }
           />
+          {noLocation && view === 'map' && (
+            <View pointerEvents="none" style={[styles.noLocation, { top: proOpen ? PRO_TOP_HEIGHT + 20 : 70 }]}>
+              <MaterialIcons name="location-off" size={18} color="#FFF" />
+              <Text style={styles.noLocationText}>{`${selected.name}: no location yet. It shows here (0,0) until the tracker sends its first GPS position.`}</Text>
+            </View>
+          )}
           {!(view === 'list' && (layout === 'dashboard' || layout === 'split')) && (
           <MapButtons
             onRefresh={() => refresh().catch(() => {})}
@@ -400,11 +473,25 @@ export default function Monitor() {
               <MaterialIcons name="search" size={22} color={colors.muted} />
               <TextInput
                 style={styles.searchInput}
-                placeholder="IMEI / Device Name / SIM No."
+                placeholder={fleetMode != null ? 'IMEI / Name / SIM / Customer' : 'IMEI / Device Name / SIM No.'}
                 value={keyword}
                 onChangeText={setKeyword}
               />
+              {isManager(user) && (
+                <Pressable onPress={() => setPickerOpen(true)} hitSlop={8}>
+                  <MaterialIcons name="account-tree" size={22} color={fleetMode != null ? '#7C3AED' : colors.muted} />
+                </Pressable>
+              )}
             </View>
+            {modeTitle && (
+              <Pressable style={styles.modeBar} onPress={() => setPickerOpen(true)}>
+                <MaterialIcons name="groups" size={18} color="#7C3AED" />
+                <Text style={styles.modeText} numberOfLines={1}>{`Showing: ${modeTitle}`}</Text>
+                <Pressable onPress={() => setFleetMode(null)} hitSlop={10}>
+                  <MaterialIcons name="close" size={18} color="#7C3AED" />
+                </Pressable>
+              </Pressable>
+            )}
             <View style={styles.tabs}>
               {tabs.map((item) => (
                 <Pressable
@@ -420,7 +507,7 @@ export default function Monitor() {
             </View>
             <PullToRefresh
               onRefresh={refresh}
-              summary={`Online ${counts.online}  •  Offline ${counts.offline + counts.unknown}`}
+              summary={`Online ${counts.online}  •  Offline ${counts.offline + counts.inactive}`}
             >
               {(onScroll) => (
                 <FlatList
@@ -492,6 +579,7 @@ export default function Monitor() {
           </View>
         </Pressable>
       </Modal>
+      <CustomerPicker visible={pickerOpen} onClose={() => setPickerOpen(false)} />
     </SafeAreaView>
   );
 }
@@ -542,13 +630,25 @@ const styles = StyleSheet.create({
   },
   cardSelected: { borderWidth: 2, borderColor: colors.teal },
   avatar: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },
+  avatarBox: { alignItems: 'center', width: 66 },
+  owner: { fontSize: 12.5, color: '#7C3AED', fontWeight: '700', marginTop: 2 },
+  modeBar: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 12, marginBottom: 6, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 12, backgroundColor: '#7C3AED14' },
+  modeText: { flex: 1, color: '#7C3AED', fontWeight: '700', fontSize: 13 },
+  noLocation: { position: 'absolute', left: 70, right: 70, flexDirection: 'row', gap: 8, alignItems: 'center', backgroundColor: '#0F172ADD', borderRadius: 14, paddingHorizontal: 12, paddingVertical: 8 },
+  noLocationText: { flex: 1, color: '#FFF', fontSize: 12.5, fontWeight: '600' },
+  badge: { marginTop: 4, fontSize: 11, fontWeight: '700', borderWidth: 1, borderRadius: 6, paddingHorizontal: 5, paddingVertical: 1, minWidth: 58, textAlign: 'center', overflow: 'hidden' },
+  cardTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  stateText: { marginLeft: 'auto', fontSize: 13, fontWeight: '800' },
+  details: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 5 },
+  detail: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  detailText: { fontSize: 12.5, color: colors.text, fontWeight: '600' },
   welcome: { alignItems: 'center', padding: 28, margin: 12, backgroundColor: colors.card, borderRadius: 20 },
   welcomeTitle: { fontSize: 19, fontWeight: '800', color: colors.text, marginTop: 8 },
   welcomeText: { fontSize: 14, color: colors.muted, textAlign: 'center', marginTop: 6 },
   welcomeButton: { marginTop: 14, backgroundColor: colors.teal, borderRadius: 14, paddingHorizontal: 22, paddingVertical: 12 },
   welcomeButtonText: { color: '#FFF', fontWeight: '800', fontSize: 15 },
   avatarOn: { borderWidth: 3, borderColor: '#16A34A', backgroundColor: '#16A34A1F' },
-  cardName: { fontSize: 16, fontWeight: '700', color: colors.text },
+  cardName: { flex: 1, fontSize: 16, fontWeight: '700', color: colors.text },
   cardSub: { fontSize: 13, color: colors.muted, marginTop: 2, fontWeight: '500' },
   statePill: { fontSize: 13, fontWeight: '700', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, overflow: 'hidden' },
   empty: { textAlign: 'center', color: colors.muted, marginTop: 40 },

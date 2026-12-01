@@ -32,6 +32,27 @@ const MainMap = ({ filteredPositions, selectedPosition, onEventsClick, bare = fa
 
   const [rulerActive, setRulerActive] = useState(false);
 
+  // XMart: the selected vehicle has no location yet (new tracker): a grey car at 0,0 in the sea
+  // and a note, never another vehicle's place
+  const selectedId = useSelector((state) => state.devices.selectedId);
+  const selectedDevice = useSelector((state) => state.devices.items[selectedId]);
+  const hasPosition = useSelector((state) => Boolean(state.session.positions[selectedId]));
+  const noLocation = Boolean(selectedDevice) && !hasPosition;
+  const markerPositions = noLocation
+    ? [
+        ...filteredPositions,
+        {
+          id: -selectedId,
+          deviceId: selectedId,
+          latitude: 0,
+          longitude: 0,
+          course: 0,
+          attributes: {},
+          xmNoFix: true,
+        },
+      ]
+    : filteredPositions;
+
   const onMarkerClick = useCallback(
     (_, deviceId) => {
       dispatch(devicesActions.selectId(deviceId));
@@ -48,7 +69,7 @@ const MainMap = ({ filteredPositions, selectedPosition, onEventsClick, bare = fa
         <MapLiveRoutes deviceIds={filteredPositions.map((p) => p.deviceId)} />
         <PoiMap />
         <MapPositionMarkers
-          positions={filteredPositions}
+          positions={markerPositions}
           onMarkerClick={onMarkerClick}
           selectedPosition={selectedPosition}
           showStatus
@@ -61,6 +82,27 @@ const MainMap = ({ filteredPositions, selectedPosition, onEventsClick, bare = fa
           <MapNotification enabled={eventsAvailable} onClick={onEventsClick} />
         )}
       </MapView>
+      {noLocation && (
+        <div
+          style={{
+            position: 'absolute',
+            top: 70,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            zIndex: 5,
+            maxWidth: 420,
+            padding: '8px 14px',
+            borderRadius: 12,
+            background: 'rgba(15,23,42,0.88)',
+            color: '#fff',
+            fontSize: 13,
+            fontWeight: 600,
+            pointerEvents: 'none',
+          }}
+        >
+          {`${selectedDevice.name}: no location yet. It shows at 0,0 until the tracker sends its first GPS position.`}
+        </div>
+      )}
       {!bare && <MapScale />}
       {!bare && <MapCurrentLocation />}
       {!bare && <MapGeocoder />}

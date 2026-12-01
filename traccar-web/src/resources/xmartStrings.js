@@ -89,10 +89,10 @@ export default {
       'Sends alerts from your linked WhatsApp number. Copy the API secret from xmartsender.com (Tools, API Keys). The key needs the wa_send permission.',
     xmWhatsappAccount: 'WhatsApp account unique ID',
     xmWhatsappAccountHelp: 'Shown in the XMart Sender dashboard under WhatsApp accounts.',
-    xmSmsAlertsHelp:
-      'Also send the alerts by SMS from the SMS gateway (Pakistani mobile numbers).',
+    xmSmsAlertsHelp: 'Also send the alerts by SMS from the SMS gateway (Pakistani mobile numbers).',
     xmSmsNumbers: 'Mobile numbers',
-    xmSmsNumbersHelp: 'Type a number and press Enter, with or without 0: it is saved as +92 300 1234567.',
+    xmSmsNumbersHelp:
+      'Type a number and press Enter, with or without 0: it is saved as +92 300 1234567.',
     xmSmsSameNumbers: 'SMS go to the WhatsApp & SMS numbers above.',
     xmSmsBlocked: 'Alert SMS are switched off for this account by your dealer or the admin.',
     xmAlertAccOn: 'Vehicle started (ACC ON)',

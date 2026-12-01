@@ -16,7 +16,7 @@ import { rightsOf } from '../state/role';
 export const PRO_BAR_HEIGHT = 88;
 export const PRO_TOP_HEIGHT = 78;
 
-const stateLabel = { moving: 'Moving', static: 'Static', offline: 'Offline', inactive: 'Inactive' };
+const stateLabel = { moving: 'Moving', idle: 'Idle', static: 'Static', offline: 'Offline', inactive: 'Inactive' };
 
 export function ProTopCard({ device, position, onBack }) {
   const { user } = useApp();

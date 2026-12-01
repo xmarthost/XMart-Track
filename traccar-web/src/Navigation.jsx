@@ -3,6 +3,7 @@ import { Route, Routes, useSearchParams } from 'react-router-dom';
 import { useDispatch } from 'react-redux';
 import MainPage from './main/MainPage';
 import DealerPage from './other/DealerPage';
+import XmDashboardPage from './other/XmDashboardPage';
 import App from './App';
 import Loader from './common/components/Loader';
 import { useAsyncTask } from './reactHelper';
@@ -150,6 +151,7 @@ const Navigation = () => {
           <Route path="tracking/:id" element={<TrackingPage />} />
           <Route path="me" element={<MePage />} />
           <Route path="dealer" element={<DealerPage />} />
+          <Route path="dashboard" element={<XmDashboardPage />} />
           <Route path="device-commands/:id" element={<DeviceCommandsPage />} />
           <Route path="device-more/:id" element={<DeviceMorePage />} />
           <Route path="events" element={<EventsPage />} />

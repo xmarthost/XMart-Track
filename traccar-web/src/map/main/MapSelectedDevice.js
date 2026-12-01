@@ -21,6 +21,14 @@ const MapSelectedDevice = () => {
 
   const previousPosition = usePrevious(position);
 
+  // XMart: a vehicle without any location yet (new tracker): show the open sea at 0,0, like other
+  // tracking apps, instead of leaving the map on another vehicle's place
+  useEffect(() => {
+    if (currentId && !position && (currentId !== previousId || currentTime !== previousTime)) {
+      map.easeTo({ center: toMapCoordinates(0, 0), zoom: 3 });
+    }
+  }, [currentId, previousId, currentTime, previousTime, position]);
+
   useEffect(() => {
     const positionChanged =
       position &&

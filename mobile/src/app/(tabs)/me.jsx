@@ -32,7 +32,7 @@ export default function Me() {
     ['notifications-active', 'Notification setup (app closed)', () => router.push('/notification-setup')],
     ['devices', manager ? 'Devices (add by IMEI)' : 'My vehicles', () => router.push('/devices')],
     ...(rights.can('geofences') ? [['hexagon', 'Geofences', () => router.push('/geofences')]] : []),
-    ['dashboard-customize', 'Layout & theme', () => router.push('/appearance')],
+    ['dashboard-customize', 'Layout, theme & live line', () => router.push('/appearance')],
     ['security', 'Account, password & delete account', () => router.push('/account')],
     ['policy', 'Privacy policy', () => Linking.openURL(`${getBase()}/privacy.html`)],
     ['bug-report', 'Diagnostics & logs', () => router.push('/diagnostics')],

@@ -7,7 +7,8 @@ import { useApp } from '../state/AppState';
 import { colors } from '../state/status';
 import { APP_FEATURES, isAdmin, isDealer } from '../state/role';
 import { COMMAND_CATEGORIES } from '../state/trackerCommands';
-import { Button, Card, Field, SwitchRow, ui, useContentStyle } from '../components/ui';
+import { Button, Card, Chips, Field, SwitchRow, ui, useContentStyle } from '../components/ui';
+import LoginShare, { makePassword } from '../components/LoginShare';
 import ExpiryPicker, { expiryColor, expiryText } from '../components/ExpiryPicker';
 
 
@@ -19,6 +20,11 @@ export default function Customer() {
   const admin = isAdmin(user);
   const [account, setAccount] = useState(null);
   const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [created, setCreated] = useState(null); // new account: login to copy / send to the customer
+  const [dealers, setDealers] = useState([]);
+  const [superior, setSuperior] = useState(0);
   const [expiryFor, setExpiryFor] = useState(null); // vehicle whose expiry is being changed
   const [expiryValue, setExpiryValue] = useState(null);
   const [linked, setLinked] = useState([]);
@@ -54,7 +60,21 @@ export default function Customer() {
     api(admin ? 'api/devices?all=true&excludeAttributes=true' : 'api/devices?excludeAttributes=true').then(setMine).catch(() => setMine(null));
   }, [admin]);
 
+  useEffect(() => {
+    if (!admin || !isNew) return;
+    api('api/xmart/dealer')
+      .then((data) => setDealers((data.customers || []).filter((c) => c.dealer)))
+      .catch(() => setDealers([]));
+  }, [admin, isNew]);
+
   if (!account) return <View style={ui.screen} />;
+  const info = (key) => account.attributes?.[key] || '';
+  const setInfo = (key, value) => {
+    const attributes = { ...(account.attributes || {}) };
+    if (value) attributes[key] = value;
+    else delete attributes[key];
+    setAccount({ ...account, attributes });
+  };
   const dealerAccount = isDealer(account) || Boolean(newDealer && isNew);
   const set = (changes) => setAccount({ ...account, ...changes });
   // rights kept on the customer's account (user attributes xm.rights.*), see state/role.js
@@ -91,8 +111,12 @@ export default function Customer() {
       Alert.alert('Account', 'Name and login (username, phone or email) are required.');
       return;
     }
-    if (isNew && password.length < 6) {
+    if ((isNew || password) && password.length < 6) {
       Alert.alert('Account', 'Password: at least 6 characters.');
+      return;
+    }
+    if ((isNew || password) && password !== confirm) {
+      Alert.alert('Account', 'The two passwords are not the same.');
       return;
     }
     // logins are matched in lower case on the server
@@ -102,13 +126,18 @@ export default function Customer() {
     setSaving(true);
     try {
       const saved = isNew ? await apiJson('api/users', 'POST', body) : await apiJson(`api/users/${account.id}`, 'PUT', body);
-      setPassword('');
+      if (isNew && admin && superior) {
+        // the chosen dealer manages the new customer
+        await apiJson('api/permissions', 'POST', { userId: superior, managedUserId: saved.id }).catch((e) =>
+          Alert.alert('Dealer', `Account created, but giving it to the dealer failed: ${e.message || e}`),
+        );
+      }
       if (isNew) {
-        Alert.alert('Account created', `${saved.name} can now sign in with "${saved.email}" and the password you set.`, [
-          { text: 'Add vehicles', onPress: () => router.replace(`/customer?id=${saved.id}`) },
-        ]);
+        setCreated({ id: saved.id, name: saved.name, login: saved.email, password });
       } else {
         setAccount(saved);
+        setPassword('');
+        setConfirm('');
         Alert.alert('Saved', `${saved.name} is updated.`);
       }
     } catch (e) {
@@ -163,22 +192,95 @@ export default function Customer() {
   return (
     <ScrollView style={ui.screen} contentContainerStyle={contentStyle} keyboardShouldPersistTaps="handled">
       <Stack.Screen options={{ title: isNew ? (dealerAccount ? 'New dealer' : 'New customer') : account.name }} />
-      <Card title={dealerAccount ? 'Dealer account' : 'Customer account'}>
-        <Field label="Name" value={account.name} onChangeText={(name) => set({ name })} placeholder="Customer name" />
-        <Field label="Login: username, phone or email" value={account.email} onChangeText={(email) => set({ email })} autoCapitalize="none" placeholder="ali.khan or 03001234567" />
-        <Field label="Contact phone" value={account.phone || ''} onChangeText={(phone) => set({ phone })} keyboardType="phone-pad" placeholder="03001234567" />
+      {created && <LoginShare created={created} onClose={() => router.replace(`/customer?id=${created.id}`)} />}
+
+      <Card title={dealerAccount ? 'Dealer account' : 'Customer account'} subtitle={isNew ? 'Fields with * are required.' : undefined}>
+        <Field label="Customer name *" value={account.name} onChangeText={(name) => set({ name })} placeholder="e.g. Ali Khan" />
         <Field
-          label={isNew ? 'Password' : 'New password (leave empty to keep)'}
+          label="Login account * (username, phone or email)"
+          value={account.email}
+          onChangeText={(email) => set({ email })}
+          autoCapitalize="none"
+          placeholder="ali.khan or 03001234567"
+        />
+        <Field
+          label={isNew ? 'Password *' : 'New password (leave empty to keep)'}
           value={password}
           onChangeText={setPassword}
-          secureTextEntry
+          secureTextEntry={!showPassword}
+          autoCapitalize="none"
           placeholder="At least 6 characters"
+        />
+        {(isNew || password) && (
+          <Field
+            label="Confirm password *"
+            value={confirm}
+            onChangeText={setConfirm}
+            secureTextEntry={!showPassword}
+            autoCapitalize="none"
+            placeholder="Type the password again"
+          />
+        )}
+        <View style={{ flexDirection: 'row', gap: 16, marginTop: 8 }}>
+          <Pressable onPress={() => setShowPassword(!showPassword)} hitSlop={6}>
+            <Text style={{ color: colors.teal, fontWeight: '700' }}>{showPassword ? 'Hide password' : 'Show password'}</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => {
+              const generated = makePassword();
+              setPassword(generated);
+              setConfirm(generated);
+              setShowPassword(true);
+            }}
+            hitSlop={6}
+          >
+            <Text style={{ color: colors.teal, fontWeight: '700' }}>Generate password</Text>
+          </Pressable>
+        </View>
+        {admin && isNew && dealers.length > 0 && !dealerAccount && (
+          <>
+            <Text style={[ui.label, { marginTop: 14 }]}>Superior (dealer) *</Text>
+            <Chips
+              options={[{ value: 0, label: user.name }, ...dealers.map((d) => ({ value: d.id, label: d.name }))]}
+              value={superior}
+              onChange={setSuperior}
+            />
+          </>
+        )}
+        {admin && (
+          <>
+            <Text style={[ui.label, { marginTop: 14 }]}>Customer type *</Text>
+            <Chips
+              options={[{ value: 'customer', label: 'Common user' }, { value: 'dealer', label: 'Dealer' }]}
+              value={account.userLimit !== 0 ? 'dealer' : 'customer'}
+              onChange={(type) => set(type === 'dealer' ? { userLimit: account.userLimit || 100, deviceLimit: -1 } : { userLimit: 0 })}
+            />
+          </>
+        )}
+        <Text style={[ui.label, { marginTop: 14 }]}>Status *</Text>
+        <Chips
+          options={[{ value: 'on', label: 'Enabled' }, { value: 'off', label: 'Disabled' }]}
+          value={account.disabled ? 'off' : 'on'}
+          onChange={(v) => set({ disabled: v === 'off' })}
         />
       </Card>
 
+      <Card title="Other information">
+        <Field label="Contact person" value={info('xm.contact')} onChangeText={(v) => setInfo('xm.contact', v)} placeholder="Name of the person to contact" />
+        <Field label="Tel / Mobile" value={account.phone || ''} onChangeText={(phone) => set({ phone })} keyboardType="phone-pad" placeholder="03001234567" />
+        <Field label="Email" value={info('xm.email')} onChangeText={(v) => setInfo('xm.email', v)} keyboardType="email-address" autoCapitalize="none" placeholder="name@example.com" />
+        <Field label="Address" value={info('xm.address')} onChangeText={(v) => setInfo('xm.address', v)} placeholder="Street, city" />
+        <Field
+          label={`Remarks (${info('xm.remarks').length}/150)`}
+          value={info('xm.remarks')}
+          onChangeText={(v) => setInfo('xm.remarks', v.slice(0, 150))}
+          multiline
+          style={{ marginTop: 10 }}
+          placeholder="Notes for yourself"
+        />
+      </Card>
 
       <Card title="Rights" subtitle={dealerAccount ? undefined : 'What this customer can see and do in the app and on the website.'}>
-        <SwitchRow label="Account active" value={!account.disabled} onValueChange={(on) => set({ disabled: !on })} />
         <SwitchRow
           label={dealerAccount ? 'Alert SMS for this dealer and all their customers' : 'Alert SMS (SMS gateway)'}
           value={!rightsAttr['xm.rights.noSms']}

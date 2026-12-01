@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useSelector } from 'react-redux';
 import dayjs from 'dayjs';
+import { getDeviceState, stateTab } from '../common/util/xmartStatus';
 
 export default (
   keyword,
@@ -32,7 +33,12 @@ export default (
       .filter((device) => !customerIds || customerIds.has(device.id))
       // portal vehicles (not on this account) only show while opened from the portal
       .filter((device) => !portal[device.id] || (customerIds && customerIds.has(device.id)))
-      .filter((device) => !filter.statuses.length || filter.statuses.includes(device.status))
+      // tabs by the state shown on the row: online = moving / idle / static, offline, inactive
+      .filter(
+        (device) =>
+          !filter.statuses.length ||
+          filter.statuses.includes(stateTab(getDeviceState(device, positions[device.id]))),
+      )
       .filter(
         (device) =>
           !filter.groups.length || deviceGroups(device).some((id) => filter.groups.includes(id)),

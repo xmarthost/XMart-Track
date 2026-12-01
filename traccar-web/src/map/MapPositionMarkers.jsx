@@ -68,7 +68,7 @@ const MapPositionMarkers = ({
         deviceId: position.deviceId,
         latitude: position.latitude,
         longitude: position.longitude,
-        image: `xmcar-${getDeviceState(device, position)}`,
+        image: position.xmNoFix ? 'xmcar-inactive' : `xmcar-${getDeviceState(device, position)}`,
         title: titles[titleField || 'name'],
         rotation: position.course,
         rotate: true,

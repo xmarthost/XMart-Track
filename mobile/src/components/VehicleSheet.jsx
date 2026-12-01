@@ -7,7 +7,7 @@ import { api } from '../api/server';
 import ShareLinkModal from './ShareLinkModal';
 import ExpiredNote from './ExpiredNote';
 import { logWarn } from '../state/log';
-import { colors, duration, formatDateTime, getState, isExpired, kmh, since } from '../state/status';
+import { colors, duration, formatDateTime, getState, isExpired, kmh, since, stateInfo } from '../state/status';
 import { rightsOf } from '../state/role';
 import { useApp } from '../state/AppState';
 
@@ -199,10 +199,12 @@ export default function VehicleSheet({ device, position, onClose, onHeight, vari
   const extras = useAccSince(device.id, attributes.ignition);
   const voltage = useVoltage(device.id, attributes);
 
+  const info = stateInfo(device, position);
   const stateText = {
-    moving: `Moving ${kmh(position?.speed)} km/h`,
-    static: `${attributes.ignition ? 'Idle' : 'Static'} ${!attributes.ignition && extras.accSince ? since(extras.accSince) : ''} ${position?.valid === false ? 'LBS' : 'GPS'}`,
-    offline: isExpired(device) ? 'Expired' : `Offline ${since(device.lastUpdate)}`,
+    moving: `Moving ${kmh(position?.speed)} km/h${info.details[1] ? ` · ${info.details[1].text}` : ''}`,
+    idle: `Idle ${info.badge} ${position?.valid === false ? 'LBS' : 'GPS'}`,
+    static: `Static ${info.badge} ${position?.valid === false ? 'LBS' : 'GPS'}`,
+    offline: isExpired(device) ? 'Expired' : `Offline ${info.badge}`,
     inactive: 'Inactive',
   }[state];
 

@@ -42,6 +42,10 @@ public class DistanceHandler extends BasePositionHandler {
         this.maxError = config.getInteger(Keys.COORDINATES_MAX_ERROR);
     }
 
+    private static boolean noFix(Position position) {
+        return position.getLatitude() == 0 && position.getLongitude() == 0;
+    }
+
     @Override
     public void onPosition(Position position, Callback callback) {
 
@@ -55,6 +59,11 @@ public class DistanceHandler extends BasePositionHandler {
             totalDistance = last.getDouble(Position.KEY_TOTAL_DISTANCE);
             if (!position.hasAttribute(Position.KEY_DISTANCE)) {
                 distance = DistanceCalculator.distance(position, last);
+                // XMart: a new tracker first reports 0,0 (no GPS fix yet); the jump from there to the real
+                // place added thousands of km to the mileage (e.g. 8514 km). No distance from or to 0,0.
+                if (noFix(last) || noFix(position)) {
+                    distance = 0;
+                }
             }
             if (filter && last.getLatitude() != 0 && last.getLongitude() != 0) {
                 boolean satisfiesMin = minError == 0 || distance > minError;
