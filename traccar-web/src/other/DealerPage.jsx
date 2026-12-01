@@ -52,6 +52,7 @@ import { devicesActions, sessionActions } from '../store';
 import { useAdministrator } from '../common/util/permissions';
 import { findModel, setupFor } from '../common/components/xmart/trackerSetup';
 import ModelAutocomplete from '../common/components/xmart/ModelAutocomplete';
+import CustomerDialog from '../common/components/xmart/CustomerDialog';
 
 // Dealer portal (web): customers, vehicles, expiries and quick access to every vehicle.
 // Expiry belongs to the vehicle, not the account: an expired vehicle turns red and stops updating,
@@ -209,258 +210,6 @@ const ExpiryDialog = ({ vehicle, onClose, onSaved }) => {
         <Button onClick={onClose}>Cancel</Button>
         <Button variant="contained" onClick={save}>
           Save
-        </Button>
-      </DialogActions>
-    </Dialog>
-  );
-};
-
-const makePassword = () => {
-  const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
-  const random = new Uint32Array(8);
-  crypto.getRandomValues(random);
-  return Array.from(random, (n) => chars[n % chars.length]).join('');
-};
-
-const loginText = ({ name, login, password }) =>
-  [
-    `XMart Track login for ${name}`,
-    `Website: ${window.location.origin}`,
-    `Username: ${login}`,
-    `Password: ${password}`,
-    'App: search "XMart Track" or ask your dealer for the app link.',
-  ].join('\n');
-
-// New customer, like the WhatGPS / Tracksolid form: account (name, login, password twice, superior,
-// type, status) and other information (contact, phone, email, address, remarks). After it is created
-// the username and password are shown to copy or send by WhatsApp at once.
-const blankCustomer = {
-  name: '',
-  email: '',
-  password: '',
-  confirm: '',
-  superior: 0,
-  type: 'customer',
-  enabled: true,
-  contact: '',
-  phone: '',
-  realEmail: '',
-  address: '',
-  remarks: '',
-};
-const CustomerDialog = ({ open, onClose, onSaved, dealers = [] }) => {
-  const { classes } = useStyles();
-  const admin = useAdministrator();
-  const me = useSelector((state) => state.session.user);
-  const [values, setValues] = useState(blankCustomer);
-  const [show, setShow] = useState(false);
-  const [created, setCreated] = useState(null);
-  const [copied, setCopied] = useState(null);
-  const mismatch = values.confirm && values.password !== values.confirm;
-  const save = useCatch(async () => {
-    const attributes = {};
-    if (values.contact.trim()) attributes['xm.contact'] = values.contact.trim();
-    if (values.realEmail.trim()) attributes['xm.email'] = values.realEmail.trim();
-    if (values.address.trim()) attributes['xm.address'] = values.address.trim();
-    if (values.remarks.trim()) attributes['xm.remarks'] = values.remarks.trim();
-    const dealer = values.type === 'dealer';
-    const response = await fetchOrThrow('api/users', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        name: values.name.trim(),
-        email: values.email.trim().toLowerCase(),
-        phone: values.phone.trim() || null,
-        password: values.password,
-        disabled: !values.enabled,
-        deviceLimit: dealer ? -1 : 0,
-        userLimit: dealer ? 100 : 0,
-        attributes,
-      }),
-    });
-    const user = await response.json();
-    if (admin && values.superior) {
-      await fetchOrThrow('api/permissions', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId: Number(values.superior), managedUserId: user.id }),
-      });
-    }
-    setCreated({ name: user.name, login: user.email, password: values.password });
-    onSaved();
-  });
-  const set = (key) => (e) => setValues({ ...values, [key]: e.target.value });
-  const close = () => {
-    setValues(blankCustomer);
-    setCreated(null);
-    setShow(false);
-    onClose();
-  };
-  const copy = async (what, text) => {
-    await navigator.clipboard.writeText(text);
-    setCopied(what);
-    setTimeout(() => setCopied(null), 1800);
-  };
-
-  if (created) {
-    return (
-      <Dialog open={open} onClose={close} fullWidth maxWidth="xs">
-        <DialogTitle>Account created</DialogTitle>
-        <DialogContent>
-          <div className={classes.form}>
-            <Alert severity="success">{`Send these details to ${created.name}.`}</Alert>
-            {[
-              ['login', 'Username', created.login],
-              ['password', 'Password', created.password],
-            ].map(([key, label, value]) => (
-              <TextField
-                key={key}
-                label={label}
-                value={value}
-                slotProps={{
-                  input: {
-                    readOnly: true,
-                    endAdornment: (
-                      <InputAdornment position="end">
-                        <Button size="small" onClick={() => copy(key, value)}>
-                          {copied === key ? 'Copied' : 'Copy'}
-                        </Button>
-                      </InputAdornment>
-                    ),
-                  },
-                }}
-              />
-            ))}
-            <Button variant="outlined" onClick={() => copy('all', loginText(created))}>
-              {copied === 'all' ? 'Copied' : 'Copy username & password'}
-            </Button>
-            <Button
-              variant="contained"
-              color="success"
-              href={`https://wa.me/?text=${encodeURIComponent(loginText(created))}`}
-              target="_blank"
-              rel="noreferrer"
-            >
-              Send by WhatsApp
-            </Button>
-          </div>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={close}>Done</Button>
-        </DialogActions>
-      </Dialog>
-    );
-  }
-
-  return (
-    <Dialog open={open} onClose={close} fullWidth maxWidth="sm">
-      <DialogTitle>Add customer</DialogTitle>
-      <DialogContent>
-        <div className={classes.form}>
-          <Typography variant="subtitle2" color="textSecondary">
-            Account (fields with * are required)
-          </Typography>
-          <TextField label="Customer name *" value={values.name} onChange={set('name')} autoFocus />
-          <TextField
-            label="Login account * (username, phone or email)"
-            value={values.email}
-            onChange={set('email')}
-            helperText="The customer signs in to the app and the website with this"
-          />
-          <TextField
-            label="Password *"
-            type={show ? 'text' : 'password'}
-            value={values.password}
-            onChange={set('password')}
-            helperText="At least 6 characters"
-            slotProps={{
-              input: {
-                endAdornment: (
-                  <InputAdornment position="end">
-                    <Button
-                      size="small"
-                      onClick={() => {
-                        const generated = makePassword();
-                        setValues({ ...values, password: generated, confirm: generated });
-                        setShow(true);
-                      }}
-                    >
-                      Generate
-                    </Button>
-                    <Button size="small" onClick={() => setShow(!show)}>
-                      {show ? 'Hide' : 'Show'}
-                    </Button>
-                  </InputAdornment>
-                ),
-              },
-            }}
-          />
-          <TextField
-            label="Confirm password *"
-            type={show ? 'text' : 'password'}
-            value={values.confirm}
-            onChange={set('confirm')}
-            error={Boolean(mismatch)}
-            helperText={mismatch ? 'The two passwords are not the same' : ' '}
-          />
-          {admin && (
-            <TextField select label="Superior *" value={values.superior} onChange={set('superior')}>
-              <MenuItem value={0}>{me?.name || 'Me'}</MenuItem>
-              {dealers.map((d) => (
-                <MenuItem key={d.id} value={d.id}>
-                  {d.name}
-                </MenuItem>
-              ))}
-            </TextField>
-          )}
-          {admin && (
-            <TextField select label="Customer type *" value={values.type} onChange={set('type')}>
-              <MenuItem value="customer">Common user</MenuItem>
-              <MenuItem value="dealer">Dealer (can create customers)</MenuItem>
-            </TextField>
-          )}
-          <TextField
-            select
-            label="Status *"
-            value={values.enabled ? 'on' : 'off'}
-            onChange={(e) => setValues({ ...values, enabled: e.target.value === 'on' })}
-          >
-            <MenuItem value="on">Enable</MenuItem>
-            <MenuItem value="off">Disable</MenuItem>
-          </TextField>
-          <Typography variant="subtitle2" color="textSecondary" sx={{ mt: 1 }}>
-            Other information
-          </Typography>
-          <TextField label="Contact" value={values.contact} onChange={set('contact')} />
-          <TextField label="Tel / Mob" value={values.phone} onChange={set('phone')} />
-          <TextField label="Email" value={values.realEmail} onChange={set('realEmail')} />
-          <TextField label="Address" value={values.address} onChange={set('address')} />
-          <TextField
-            label="Remarks"
-            value={values.remarks}
-            onChange={(e) => setValues({ ...values, remarks: e.target.value.slice(0, 150) })}
-            multiline
-            minRows={2}
-            helperText={`${values.remarks.length}/150`}
-          />
-          <Typography variant="caption" color="textSecondary">
-            The account never expires. Expiry is set on each vehicle.
-          </Typography>
-        </div>
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={close}>Cancel</Button>
-        <Button
-          variant="contained"
-          disabled={
-            !values.name.trim() ||
-            !values.email.trim() ||
-            values.password.length < 6 ||
-            values.password !== values.confirm
-          }
-          onClick={save}
-        >
-          Create
         </Button>
       </DialogActions>
     </Dialog>
@@ -824,6 +573,7 @@ const DealerPage = () => {
   const [newCustomer, setNewCustomer] = useState(false);
   const [newVehicle, setNewVehicle] = useState(false);
   const [rightsFor, setRightsFor] = useState(null);
+  const [editCustomer, setEditCustomer] = useState(null);
 
   useAsyncTask(
     async ({ signal }) => {
@@ -1242,7 +992,7 @@ const DealerPage = () => {
                         </Tooltip>
                       )}
                       <Tooltip title="Edit account">
-                        <IconButton onClick={() => navigate(`/settings/user/${c.id}`)}>
+                        <IconButton onClick={() => setEditCustomer(c.id)}>
                           <EditIcon />
                         </IconButton>
                       </Tooltip>
@@ -1292,8 +1042,13 @@ const DealerPage = () => {
         }}
       />
       <CustomerDialog
+        open={Boolean(editCustomer)}
+        accountId={editCustomer}
+        onClose={() => setEditCustomer(null)}
+        onSaved={() => reload()}
+      />
+      <CustomerDialog
         open={newCustomer}
-        dealers={dealers}
         onClose={() => setNewCustomer(false)}
         onSaved={() => {
           reload();
