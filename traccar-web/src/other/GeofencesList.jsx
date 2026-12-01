@@ -36,7 +36,16 @@ const GeofencesList = ({ onGeofenceSelected }) => {
       {Object.values(items).map((item, index, list) => (
         <Fragment key={item.id}>
           <ListItemButton key={item.id} onClick={() => onGeofenceSelected(item.id)}>
-            <ListItemText primary={item.name} />
+            <ListItemText
+              primary={item.name}
+              secondary={
+                item.attributes?.xmPaused
+                  ? 'Paused'
+                  : /^CIRCLE/i.test(item.area || '')
+                    ? 'Circle'
+                    : 'Area'
+              }
+            />
             <CollectionActions
               itemId={item.id}
               editPath="/settings/geofence"

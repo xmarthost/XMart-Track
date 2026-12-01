@@ -1,6 +1,21 @@
 import { useState } from 'react';
-import { useDispatch } from 'react-redux';
-import { Divider, Typography, IconButton, Toolbar, Paper } from '@mui/material';
+import { useDispatch, useSelector } from 'react-redux';
+import {
+  Button,
+  Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  Divider,
+  IconButton,
+  MenuItem,
+  Paper,
+  TextField,
+  Toolbar,
+  Typography,
+} from '@mui/material';
+import AddLocationAltIcon from '@mui/icons-material/AddLocationAlt';
 import Tooltip from '@mui/material/Tooltip';
 import { makeStyles } from 'tss-react/mui';
 import UploadFileIcon from '@mui/icons-material/UploadFile';
@@ -59,6 +74,40 @@ const GeofencesPage = () => {
   const t = useTranslation();
 
   const [selectedGeofenceId, setSelectedGeofenceId] = useState();
+  // XMart: like the app, a circle around a vehicle in two clicks (vehicle + radius)
+  const devices = useSelector((state) => state.devices.items);
+  const positions = useSelector((state) => state.session.positions);
+  const [circleOpen, setCircleOpen] = useState(false);
+  const [circle, setCircle] = useState({ deviceId: '', radius: 200, name: '' });
+  const createCircle = async () => {
+    const position = positions[circle.deviceId];
+    const device = devices[circle.deviceId];
+    if (!position) {
+      dispatch(messagesActions.push('This vehicle has no location yet.'));
+      return;
+    }
+    try {
+      const response = await fetchOrThrow('api/geofences', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: circle.name.trim() || `${device.name} area`,
+          area: `CIRCLE (${position.latitude} ${position.longitude}, ${circle.radius})`,
+          attributes: {},
+        }),
+      });
+      const item = await response.json();
+      await fetchOrThrow('api/permissions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ deviceId: Number(circle.deviceId), geofenceId: item.id }),
+      });
+      setCircleOpen(false);
+      navigate(`/settings/geofence/${item.id}`);
+    } catch (error) {
+      dispatch(messagesActions.push(error.message));
+    }
+  };
 
   const handleFile = (event) => {
     const files = Array.from(event.target.files);
@@ -101,6 +150,11 @@ const GeofencesPage = () => {
             <Typography variant="h6" className={classes.title}>
               {t('sharedGeofences')}
             </Typography>
+            <Tooltip title="Circle around a vehicle">
+              <IconButton onClick={() => setCircleOpen(true)}>
+                <AddLocationAltIcon />
+              </IconButton>
+            </Tooltip>
             <label htmlFor="upload-gpx">
               <input
                 accept=".gpx"
@@ -128,6 +182,53 @@ const GeofencesPage = () => {
           <MapGeocoder />
         </div>
       </div>
+      <Dialog open={circleOpen} onClose={() => setCircleOpen(false)} fullWidth maxWidth="xs">
+        <DialogTitle>Circle around a vehicle</DialogTitle>
+        <DialogContent
+          sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: '8px !important' }}
+        >
+          <TextField
+            select
+            label="Vehicle"
+            value={circle.deviceId}
+            onChange={(e) => setCircle({ ...circle, deviceId: e.target.value })}
+          >
+            {Object.values(devices)
+              .sort((a, b) => a.name.localeCompare(b.name))
+              .map((d) => (
+                <MenuItem key={d.id} value={d.id} disabled={!positions[d.id]}>
+                  {`${d.name}${positions[d.id] ? '' : ' (no location yet)'}`}
+                </MenuItem>
+              ))}
+          </TextField>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            {[100, 200, 500, 1000, 3000].map((r) => (
+              <Chip
+                key={r}
+                label={r < 1000 ? `${r} m` : `${r / 1000} km`}
+                color={circle.radius === r ? 'primary' : 'default'}
+                onClick={() => setCircle({ ...circle, radius: r })}
+              />
+            ))}
+          </div>
+          <TextField
+            label="Name"
+            placeholder="Home, Office, School…"
+            value={circle.name}
+            onChange={(e) => setCircle({ ...circle, name: e.target.value })}
+          />
+          <Typography variant="caption" color="textSecondary">
+            Next: choose the vehicles, the schedule and the alerts. Other shapes: draw them on the
+            map with the tools at the top of the map.
+          </Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setCircleOpen(false)}>Cancel</Button>
+          <Button variant="contained" disabled={!circle.deviceId} onClick={createCircle}>
+            Create
+          </Button>
+        </DialogActions>
+      </Dialog>
     </div>
   );
 };

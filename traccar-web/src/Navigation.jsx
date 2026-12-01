@@ -49,6 +49,7 @@ const RegisterPage = lazy(() => import('./login/RegisterPage'));
 const ResetPasswordPage = lazy(() => import('./login/ResetPasswordPage'));
 const GeofencesPage = lazy(() => import('./other/GeofencesPage'));
 const GeofencePage = lazy(() => import('./settings/GeofencePage'));
+const XmGeofencePage = lazy(() => import('./settings/XmGeofencePage'));
 const EventPage = lazy(() => import('./other/EventPage'));
 const PreferencesPage = lazy(() => import('./settings/PreferencesPage'));
 const AccumulatorsPage = lazy(() => import('./settings/AccumulatorsPage'));
@@ -181,7 +182,7 @@ const Navigation = () => {
             <Route path="drivers" element={<DriversPage />} />
             <Route path="driver/:id" element={<DriverPage />} />
             <Route path="driver" element={<DriverPage />} />
-            <Route path="geofence/:id" element={<GeofencePage />} />
+            <Route path="geofence/:id" element={<XmGeofencePage />} />
             <Route path="geofence" element={<GeofencePage />} />
             <Route path="groups" element={<GroupsPage />} />
             <Route path="group/:id/connections" element={<GroupConnectionsPage />} />

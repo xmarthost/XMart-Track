@@ -26,6 +26,7 @@ import { useCatch } from '../reactHelper';
 import useSettingsStyles from './common/useSettingsStyles';
 import ServerQrCodeDialog from '../common/components/ServerQrCodeDialog';
 import fetchOrThrow from '../common/util/fetchOrThrow';
+import { phoneList, prettyPhone } from '../common/util/phone';
 
 const DevicePage = () => {
   const { classes } = useSettingsStyles();
@@ -42,6 +43,7 @@ const DevicePage = () => {
   const [item, setItem] = useState(uniqueId ? { uniqueId } : null);
   const [showQr, setShowQr] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [numbersText, setNumbersText] = useState(null); // WhatsApp & SMS numbers while typing
 
   const handleFileInput = useCatch(async (newFile, type) => {
     const attribute = type === 'icon' ? 'deviceIcon' : 'deviceImage';
@@ -170,6 +172,61 @@ const DevicePage = () => {
               <Button variant="outlined" color="primary" onClick={() => setShowQr(true)}>
                 {t('sharedQrCode')}
               </Button>
+            </AccordionDetails>
+          </Accordion>
+          {/* XMart: the same vehicle settings as the app */}
+          <Accordion defaultExpanded>
+            <AccordionSummary expandIcon={<ExpandMoreIcon />}>
+              <Typography variant="subtitle1">WhatsApp & SMS alerts, theft protection</Typography>
+            </AccordionSummary>
+            <AccordionDetails className={classes.details}>
+              <TextField
+                label="WhatsApp & SMS numbers for this vehicle"
+                placeholder="+92 300 1234567, 03331234567"
+                value={
+                  numbersText ??
+                  phoneList(item.attributes?.['xm.whatsappNumbers']).map(prettyPhone).join(', ')
+                }
+                onChange={(e) => setNumbersText(e.target.value)}
+                onBlur={() => {
+                  if (numbersText === null) return; // nothing typed
+                  const saved = phoneList(numbersText).join(',');
+                  const attributes = { ...item.attributes };
+                  if (saved) attributes['xm.whatsappNumbers'] = saved;
+                  else delete attributes['xm.whatsappNumbers'];
+                  setItem({ ...item, attributes });
+                  setNumbersText(null);
+                }}
+                helperText="Alerts of this vehicle go to these numbers on WhatsApp and by SMS. With or without 0: +92 is added."
+              />
+              <FormControlLabel
+                control={
+                  <Checkbox
+                    checked={Boolean(item.attributes?.['xm.whatsappAlsoAccount'])}
+                    onChange={(e) => {
+                      const attributes = { ...item.attributes };
+                      if (e.target.checked) attributes['xm.whatsappAlsoAccount'] = true;
+                      else delete attributes['xm.whatsappAlsoAccount'];
+                      setItem({ ...item, attributes });
+                    }}
+                  />
+                }
+                label="Also send to the account numbers"
+              />
+              <FormControlLabel
+                control={
+                  <Checkbox
+                    checked={Boolean(item.attributes?.['xm.parkAlarm'])}
+                    onChange={(e) => {
+                      const attributes = { ...item.attributes };
+                      if (e.target.checked) attributes['xm.parkAlarm'] = true;
+                      else delete attributes['xm.parkAlarm'];
+                      setItem({ ...item, attributes });
+                    }}
+                  />
+                }
+                label="Theft protection: alert if the vehicle moves while ACC is OFF"
+              />
             </AccordionDetails>
           </Accordion>
           {item.id && (

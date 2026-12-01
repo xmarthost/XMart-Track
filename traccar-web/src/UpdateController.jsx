@@ -21,7 +21,12 @@ const UpdateController = () => {
 
     const url = new URL('sw.js', document.baseURI).href;
     const workbox = new Workbox(url, { scope: document.baseURI });
-    const onWaiting = () => setWaitingWorker(workbox);
+    // XMart: a new version is put in use at once (the page reloads); an old page asking for files of
+    // the previous version kept loading for ever after an update
+    const onWaiting = () => {
+      setWaitingWorker(workbox);
+      workbox.messageSkipWaiting();
+    };
     const onControlling = (event) => {
       if (event.isUpdate) window.location.reload();
     };
@@ -34,14 +39,17 @@ const UpdateController = () => {
       .register({ immediate: true })
       .then((registration) => {
         if (!disposed && registration) {
-          interval = setInterval(async () => {
-            if (!registration.installing && navigator.onLine) {
-              const response = await fetch(url, { cache: 'no-store' });
-              if (response.ok) {
-                await registration.update();
+          interval = setInterval(
+            async () => {
+              if (!registration.installing && navigator.onLine) {
+                const response = await fetch(url, { cache: 'no-store' });
+                if (response.ok) {
+                  await registration.update();
+                }
               }
-            }
-          }, updateInterval);
+            },
+            Math.min(updateInterval, 600000),
+          );
         }
       })
       .catch(console.error);

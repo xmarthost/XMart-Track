@@ -14,6 +14,20 @@ import AppThemeProvider from './AppThemeProvider';
 
 preloadImages();
 
+// XMart: after a new version is installed an open page may ask for script files of the previous
+// version that are gone; reload once to get the new version instead of loading for ever
+window.addEventListener('vite:preloadError', (event) => {
+  event.preventDefault();
+  try {
+    const last = Number(window.sessionStorage.getItem('xmReloadedAt') || 0);
+    if (Date.now() - last < 30000) return;
+    window.sessionStorage.setItem('xmReloadedAt', String(Date.now()));
+  } catch {
+    // storage not available: reload anyway
+  }
+  window.location.reload();
+});
+
 const root = createRoot(document.getElementById('root'));
 root.render(
   <ErrorBoundary>

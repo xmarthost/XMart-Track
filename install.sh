@@ -228,6 +228,10 @@ set_config notificator.types "$NOTIFICATORS"
 if [ -n "$DOMAIN" ]; then
   if [ "$SSL" -eq 1 ]; then set_config web.url "https://$DOMAIN"; else set_config web.url "http://$DOMAIN"; fi
 fi
+# stay signed in on the website: sessions are kept in the database (an update / restart no longer
+# signs everyone out) and last 30 days
+set_config web.persistSession 'true'
+set_config web.sessionTimeout '2592000'
 set_config geocoder.format '%f'
 set_config geocoder.cacheSize '20000'
 set_config processing.copyAttributes.enable 'true'

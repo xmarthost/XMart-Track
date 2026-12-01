@@ -13,6 +13,10 @@ const RADIUS_M = 25; // GPS accuracy (1 standard deviation) used by OSRM
 const BEARING_RANGE = 60; // degrees either side of the tracker's course a matched road may run
 const RETRY_LAST_MS = 10000; // the growing last chunk is matched again at most this often
 const REQUEST_SPACING_MS = 1100;
+// a drive that has just started has only a few fixes; matching those few often picks the street next
+// to the right one (the car then seemed to cross houses or go the other way): match from this much on
+const MIN_MATCH_POINTS = 5;
+const MIN_MATCH_LENGTH_M = 150;
 
 const cache = new Map(); // chunk key -> [[lon, lat], ...] (matched) or null (failed)
 let queue = Promise.resolve();
@@ -101,11 +105,14 @@ export function useMatchedTrail(points) {
     return list;
   }, [coords]);
 
+  const enough = coords.length >= MIN_MATCH_POINTS && lineLength(coords) >= MIN_MATCH_LENGTH_M;
+
   useEffect(() => {
     let alive = true;
+    if (!enough) return undefined;
     chunks.forEach((chunk, index) => {
       const key = keyOf(chunk);
-      if (cache.has(key) || chunk.length < 2) return;
+      if (cache.has(key) || chunk.length < MIN_MATCH_POINTS) return;
       const isLast = index === chunks.length - 1;
       if (isLast && Date.now() - (lastTry.current.last || 0) < RETRY_LAST_MS) return;
       if (isLast) lastTry.current.last = Date.now();
@@ -121,10 +128,10 @@ export function useMatchedTrail(points) {
     return () => {
       alive = false;
     };
-  }, [chunks]);
+  }, [chunks, enough]);
 
   return useMemo(() => {
-    if (coords.length < 2) return coords.map((c) => [c[0], c[1]]);
+    if (coords.length < 2 || !enough) return coords.map((c) => [c[0], c[1]]);
     const out = [];
     chunks.forEach((chunk) => {
       const matched = cache.get(keyOf(chunk)) || chunk.map((c) => [c[0], c[1]]);
@@ -132,7 +139,7 @@ export function useMatchedTrail(points) {
     });
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chunks, coords, version]);
+  }, [chunks, coords, version, enough]);
 }
 
 // Cuts the line where the (smoothly moving) car is, so the line ends under the car and never runs

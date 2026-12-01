@@ -99,8 +99,12 @@ object History {
     fun claim(context: Context, entry: Entry): Boolean {
         synchronized(lock) {
             val list = load(context)
+            // the same SMS (same server number, phone and text, within 6 hours) is not sent twice; an
+            // old entry with the same number but another SMS is a different message
             val existing = list.firstOrNull { it.key == entry.key }
-            if (existing != null && existing.status != STATUS_FAILED) return false
+            val same = existing != null && existing.phone == entry.phone && existing.message == entry.message &&
+                entry.time - existing.time < 6 * 3600_000L
+            if (same && existing!!.status != STATUS_FAILED) return false
             if (existing != null) list.remove(existing)
             list.add(0, entry)
             while (list.size > MAX) list.removeAt(list.size - 1)

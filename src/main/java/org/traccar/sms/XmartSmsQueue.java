@@ -67,7 +67,8 @@ public final class XmartSmsQueue {
 
     private static final Object LOCK = new Object();
     private static final Deque<Item> ITEMS = new ArrayDeque<>();
-    private static long nextId = 1;
+    // starts from the clock so numbers never repeat after a server restart (the phone remembers them)
+    private static long nextId = System.currentTimeMillis();
     private static volatile long lastContact;
 
     private XmartSmsQueue() {

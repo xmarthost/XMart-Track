@@ -67,14 +67,17 @@ function nearest(line, p, from = 0, to = line.length - 1) {
 function roadPath(line, from, to) {
   const straight = [from, to];
   if (!line || line.length < 2) return straight;
+  // only a road line right under the car counts: streets in a housing block are 30-40 m apart, so a
+  // wider reach made the car follow the next street (it seemed to cross the houses in between)
   const end = nearest(line, to, Math.max(0, line.length - 120));
-  if (end.d > 40) return straight;
+  if (end.d > 20) return straight;
   const start = nearest(line, from, Math.max(0, end.i - 120), end.i + 1);
-  if (start.d > 40 || start.i > end.i) return straight;
+  if (start.d > 20 || start.i > end.i) return straight;
   const path = [from, ...line.slice(start.i + 1, end.i + 1), to];
   const length = pathLength(path);
-  // a road detour much longer than the straight move is a matching mistake
-  return length <= distanceM(from, to) * 4 + 80 ? path : straight; // U-turns are much longer than the gap
+  // a road detour much longer than the straight move is a matching mistake (round the block the
+  // other way); a U-turn or a bend is at most about twice the straight move between two fixes
+  return length <= distanceM(from, to) * 2.2 + 25 ? path : straight;
 }
 
 const pathLength = (path) => path.reduce((sum, c, i) => (i ? sum + distanceM(path[i - 1], c) : 0), 0);
