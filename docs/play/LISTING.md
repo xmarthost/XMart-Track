@@ -85,3 +85,10 @@ and does not use data for ads or analytics.
 `INTERNET`, `POST_NOTIFICATIONS`, `VIBRATE`, `RECEIVE_BOOT_COMPLETED`, `WAKE_LOCK` only. No location,
 background location, install-packages, battery-optimisation or overlay permissions, so no permission
 declaration forms are needed.
+
+## Graphics (upload in Main store listing)
+
+- App icon: `docs/play/icon-512.png` (512×512, 32-bit PNG)
+- Feature graphic: `docs/play/feature-graphic-1024x500.png`
+- Phone screenshots (1080×1920, upload in this order): `docs/play/screenshots/phone-01.png` … `phone-05.png`.
+  The map on the playback picture is a drawing (no real vehicle or place); all names in the pictures are demo data.

@@ -44,6 +44,7 @@ All releases: https://github.com/xmarthost/XMart-Track/releases
 | v2.15.1 | 2026-12-01 | Settings → Customers (/settings/users) uses the same new customer form as the dealer portal, for new customers and for editing (contact, phone, email, address, remarks, status); its list shows login, phone, type and status; the old Traccar user form stays for the administrator under "Advanced settings". |
 | v2.16.0 | 2026-12-01 | The app opens on the vehicle list (not the map); Android back on Monitor closes the open vehicle, then goes from the map to the list, and on the list shows "Press again to exit" (a second press within 2 seconds closes the app). |
 | v2.17.0 | 2026-12-01 | XMart SMS sends again after a server update (SMS numbers no longer restart at 1, which made the phone skip new SMS; XMart SMS 1.3.1); website stays signed in for 30 days and over server updates, and no longer keeps loading after a new version; geofences on the website like the app (circle around a vehicle, vehicles, schedule always / one time / daily / chosen days, pause, enter / exit alerts); vehicle settings on the website have WhatsApp & SMS numbers and theft protection; in the app the car no longer crosses houses or turns the wrong way when a drive starts. |
+| v2.17.1 | 2026-12-02 | New XMart Track app icon (the new X logo with the orange pin), on a dark blue background on the phone and on the start screen; new Google Play pictures (icon, feature graphic and 5 phone screenshots in `docs/play/`). |
 
 ## Earlier versions (before 2.0.0, by commit)
 

@@ -44,7 +44,7 @@ module.exports = {
       versionCode: Number(process.env.APP_VERSION_CODE || 1),
       adaptiveIcon: {
         foregroundImage: './assets/adaptive-icon.png',
-        backgroundColor: '#FFFFFF',
+        backgroundColor: '#011C45',
       },
       permissions: androidPermissions,
       ...(playStore
@@ -70,7 +70,7 @@ module.exports = {
       [
         'expo-splash-screen',
         {
-          backgroundColor: '#0A4A55',
+          backgroundColor: '#011C45',
           image: './assets/splash-icon.png',
           imageWidth: 180,
         },
