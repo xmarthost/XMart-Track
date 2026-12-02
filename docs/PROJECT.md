@@ -153,10 +153,20 @@ grep -a "353701092411038" /opt/xmart-track/logs/tracker-server.log | tail -50
 
 Done:
 - Organization developer account verified (no 12 testers / 14 days rule).
-- App created, the first AAB uploaded to **Internal testing**, the owner's email added as a tester.
+- GitHub default branch is `xmart-web-ui`; the "Google Play (AAB)" workflow runs from the Actions tab.
+- Internal testing works: build **1001** (`play-v1001`, commit `d379490`) is installed from Play on the
+  owner's phone. That build still has the teal icon (made before the final logo).
+- Build **1002** (`play-v1002`, commit `7455e22`) has the **final logo on white**: upload `XMartTrack.aab`
+  from https://github.com/xmarthost/XMart-Track/releases/tag/play-v1002 to Internal testing → Create new
+  release → Save → Review → Start rollout. The phone then gets it as a Play update.
 - Listing graphics ready in `docs/play/` (final logo on white).
 
-Open problem: **the internal testing link shows "not found"**. Check in this order:
+Why the Play page shows a grey Android icon and "site.xmarttrack.app (unreviewed)": the store listing
+(name, icon, texts) is not filled in / not reviewed yet. Internal tests show that placeholder until the
+Main store listing is saved and the app has been reviewed once. The icon on the phone's home screen comes
+from the AAB itself (build 1002 fixes it).
+
+If the internal testing link ever shows "not found" again, check in this order:
 1. Play Console → Testing → Internal testing → **Releases**: the release must be **rolled out**
    ("Start rollout to Internal testing"), not saved as a draft. For a new app the first release can take a
    few hours (sometimes longer) to become available after rollout.
