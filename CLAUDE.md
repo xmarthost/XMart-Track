@@ -1,5 +1,8 @@
 # XMart Track — working rules
 
+Full project details (parts, releases, server commands, custom features, secrets by name, Play status,
+open items): `docs/PROJECT.md`. Read it first in a new session.
+
 - Every update the owner should be able to roll back to gets a new number in `VERSION` (2.0.0 → 2.1.0 for
   features, 2.0.1 for fixes) and a row in `docs/VERSIONS.md`; the Android workflow then publishes release vX.Y.Z.
 - Branch `xmart-web-ui`. Each server/web push creates a GitHub release `server-v<n>`; each app push creates

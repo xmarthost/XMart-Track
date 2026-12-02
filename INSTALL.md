@@ -9,7 +9,7 @@
 ## Install (one command)
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/xmarthost/XMart-Track/main/install.sh | sudo bash -s -- --domain xmarttrack.site --email you@example.com
+curl -fsSL https://raw.githubusercontent.com/xmarthost/XMart-Track/xmart-web-ui/install.sh | sudo bash -s -- --branch xmart-web-ui --domain xmarttrack.site --email you@example.com
 ```
 
 Options:

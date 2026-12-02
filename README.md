@@ -1,3 +1,15 @@
+# XMart Track
+
+GPS vehicle tracking for Pakistan, built on Traccar: Java server, web panel (https://xmarttrack.site),
+Android / iOS app and the XMart SMS gateway app. Working branch: `xmart-web-ui`.
+
+**Start here: [docs/PROJECT.md](docs/PROJECT.md)** (whole project), [INSTALL.md](INSTALL.md) (server),
+[docs/VERSIONS.md](docs/VERSIONS.md) (versions and rollback), [docs/PLAY-STORE.md](docs/PLAY-STORE.md) (Google Play).
+
+The original Traccar readme follows.
+
+---
+
 # [Traccar](https://www.traccar.org)
 
 ## Overview

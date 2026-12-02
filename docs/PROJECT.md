@@ -1,0 +1,208 @@
+# XMart Track – full project handbook
+
+Start here. This page explains the whole project for a new person or a new Claude session: what it is, where
+each part lives, how releases work, how to install / update / roll back the server, what is custom compared
+with Traccar, which secrets exist (names only, never values) and what is still open.
+
+Other documents:
+- [`CLAUDE.md`](../CLAUDE.md): working rules (versions, commit titles, mobile safe area, checks).
+- [`docs/VERSIONS.md`](VERSIONS.md): every version with its changes and the rollback command.
+- [`docs/ROLLBACKS.md`](ROLLBACKS.md), [`docs/REMOVED-FEATURES.md`](REMOVED-FEATURES.md): what was undone and why.
+- [`INSTALL.md`](../INSTALL.md): VPS installation.
+- [`docs/PLAY-STORE.md`](PLAY-STORE.md) (English) and [`docs/PLAY-STORE-GUIDE-URDU.md`](PLAY-STORE-GUIDE-URDU.md):
+  Google Play publishing; [`docs/play/`](play/): listing texts, icon, feature graphic, screenshots.
+- [`docs/ANALYSIS-2026-11-22.md`](ANALYSIS-2026-11-22.md): the November 2026 tracking problem (it was the tracker).
+
+## 1. What XMart Track is
+
+A GPS vehicle tracking platform for Pakistan, run by XMart (dealer / reseller model):
+
+| Part | Folder | What it is |
+|---|---|---|
+| Server | `src/` (Java 21, Traccar fork) | receives tracker data, stores it, sends alerts (push, SMS, WhatsApp) |
+| Web panel | `traccar-web/` (React + Vite + MUI) | https://xmarttrack.site – admin, dealer portal, customers |
+| Mobile app | `mobile/` (Expo SDK 58, React Native 0.88) | "XMart Track" for Android (APK + Google Play) and iOS (unsigned build) |
+| XMart SMS | `sms-app/` (native Kotlin) | Android SMS gateway: an Android phone sends the alert SMS for the server |
+| Installer | `install.sh` | one command installs or updates the whole server on a VPS |
+
+- GitHub: https://github.com/xmarthost/XMart-Track
+- **Working branch: `xmart-web-ui`.** `main` is the plain Traccar import (the repository's default branch on
+  GitHub is still `main`; changing it to `xmart-web-ui` in Settings → General makes hand-started workflows such
+  as "Google Play (AAB)" appear in the Actions list).
+- Live server: https://xmarttrack.site (Ubuntu VPS). Android package / iOS bundle: `site.xmarttrack.app`.
+- Users: admin → dealers (accounts with `userLimit` ≠ 0, can create customers) → customers. Accounts never
+  expire; each vehicle has its own expiry.
+
+## 2. Versions and releases
+
+- One version number for everything, in the file `VERSION` (e.g. `2.17.3`). Features: 2.x.0, fixes: 2.x.y.
+  Every version gets a row in `docs/VERSIONS.md`.
+- Commit titles are user-facing (they appear in the app's "What's new" window and in release notes): plain words.
+- GitHub Actions (`.github/workflows/`):
+
+| Workflow | File | Runs when | Produces |
+|---|---|---|---|
+| Android APK | `android.yml` | push touching `mobile/**` or `VERSION` | release `vX.Y.Z` / `android-v<n>` / `android-latest` with `XMartTrack.apk` |
+| iOS IPA (unsigned) | `ios.yml` | push touching `mobile/**` | `ios-v<n>` |
+| Server release | `server-release.yml` | push touching `src/**`, `traccar-web/**`, `install.sh` | `server-v<n>` |
+| Web interface build | `web-build.yml` | push touching `traccar-web/**` | built web files (for small VPS) |
+| XMart SMS APK | `sms-app.yml` | push touching `sms-app/**` | `sms-v<n>` and `sms-latest` (the SMS app updates from it) |
+| Google Play (AAB) | `android-play.yml` | started by hand | `play-v<n>` AAB, optional upload to Play |
+
+- The GitHub APK updates itself from GitHub (in-app "New version released" window). The Play build
+  (`XMART_STORE=play`) has no GitHub updater; Play updates it. The two are signed with different keys, so a
+  phone must uninstall one before installing the other.
+
+## 3. Server: install, update, roll back
+
+Install or update (same command; database, users and settings are kept):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/xmarthost/XMart-Track/xmart-web-ui/install.sh | sudo bash -s -- --branch xmart-web-ui --domain xmarttrack.site
+```
+
+Install an exact version (rollback), e.g. v2.17.0:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/xmarthost/XMart-Track/xmart-web-ui/install.sh | sudo bash -s -- --version v2.17.0 --domain xmarttrack.site
+```
+
+On the VPS:
+- App: `/opt/xmart-track`, service `xmart-track` (`systemctl status|restart xmart-track`).
+- Log: `tail -f /opt/xmart-track/logs/tracker-server.log`.
+- Admin login and DB password: `/root/xmart-track-credentials.txt`.
+- Firebase service account (push for the app and XMart SMS): `/root/firebase-service-account.json`.
+- Database: MariaDB; web: nginx + Let's Encrypt; firewall opens 22, 80, 443 and tracker ports 5001–5300.
+- Tracker ports used: GT06 / WanWay G19S 5023, H02 5013, JT808 5015, OsmAnd (phone apps) 5055.
+- Installer settings: `web.persistSession=true`, `web.sessionTimeout=2592000` (30-day login),
+  timezone Asia/Karachi, km/h, `status.ignoreOffline=gt06,jt808`, `copyAttributes` for battery/ignition/odometer.
+
+GT06 logs for one tracker (example IMEI):
+
+```bash
+grep -a "353701092411038" /opt/xmart-track/logs/tracker-server.log | tail -50
+```
+
+## 4. What is custom (compared with Traccar)
+
+### Server (`src/main/java/org/traccar/`)
+- `handler/XmartStateHandler`: vehicle state (moving / idle / static / offline) with `xmState`, `xmSince`,
+  `xmStopSince`, `xmTripStart` on each position. `DistanceHandler`: no distance from 0,0 fixes; new
+  trackers start at 0 km.
+- `api/resource/XmartDealerResource` (`/api/xmart/dealer`, `/fleet`, `/sms`): dealer portal, all customers'
+  vehicles, dealer SMS on/off.
+- `api/resource/XmartSmsGatewayResource` (`/api/xmart/sms-gateway/pending|status|register|messages|history`):
+  the XMart SMS phone collects SMS to send. `sms/XmartSmsQueue` (ids start from the clock), `XmartSmsPush`
+  (Firebase high-priority push wakes the phone), `XmartSmsManager`.
+- `api/resource/XmartLinkResource` (`/api/xmart/link`): a customer adds a tracker to their own login with its
+  IMEI and the 6-digit link code from the dealer (`xm.linkCode`); with `xm.selfLink` on, IMEI alone.
+- `notificators/XmartAlertSms` (who gets the SMS, on/off rules, no duplicates), `XmartMessages` (default
+  customer texts, editable by the admin as server attributes `xm.msg.sms.<type>` / `xm.msg.wa.<type>`),
+  `NotificatorXmartWhatsapp`.
+- `sms/XmartPhone`: phone number clean-up (+92 default, 03xx → +923xx; SMS only to Pakistani numbers).
+- `api/security/LoginService.findByPhone`: login with email, phone or username.
+- `api/resource/ServerResource`: secret server attributes are hidden from non-admins.
+- Main attributes: `xm.whatsappNumbers` (WhatsApp & SMS numbers), `xm.rights.noSms`, `xm.dealer.smsOff`,
+  `xm.smsAlertsOff`, `xm.liveTrail`, `xm.liveTrailColor`, `xm.provider.*`, `xm.appUrl`, customer info
+  `xm.contact` / `xm.email` / `xm.address` / `xm.remarks`, geofence `xmSchedule` / `xmPaused` / `xmDevices`.
+- Tests: `src/test/java/...` (`XmartPhoneTest`, `XmartAlertSmsTest`, `XmartStateHandlerTest`,
+  `DistanceHandlerTest`, `XmartSmsQueueTest`). Run `./gradlew test` and `./gradlew checkstyleMain`.
+
+### Web (`traccar-web/src/`)
+- XMart shell: `common/components/xmart/` (AppHeader with customer selector, NavRail, CustomerDialog = one
+  customer form for the whole site).
+- Monitor list with status badges (`main/xmart/MonitorPanel`, `common/util/xmartStatus.js`), dealer dashboard
+  `/dashboard` (`other/XmDashboardPage`), playback with parking markers (`other/XmPlaybackPage`), dealer
+  portal (`other/DealerPage`), geofences like the app (`settings/XmGeofencePage`), SMS alerts and gateway
+  (`settings/SmsAlertsPage`, `IntegrationsPage`), vehicle WhatsApp & SMS numbers in `settings/DevicePage`.
+- `UpdateController` reloads after a new release; `index.jsx` reloads on a stale-chunk error.
+- Check: `cd traccar-web && npm run lint && npm run build`.
+
+### Mobile app (`mobile/`)
+- Screens in `src/app/` (Expo Router): tabs (Monitor list/map, Alerts, Me), `device/[id]/playback`,
+  customers, overview, geofences, reports, alert settings, appearance (layouts + themes + live line),
+  SMS messages, notification setup, account (delete account).
+- State: `src/state/` (`status.js` vehicle state, `vehicleLook.js` colours, `AppState`, `theme.js`).
+- Map: MapLibre (`src/map/TrackMap`, `roadMatch`, `smoothMotion`).
+- Opens on the List; Android back twice to exit.
+- Rules: keep buttons above the navigation bar (`useContentStyle()` / `useSafeAreaInsets()`), and run
+  `mobile/scripts/check.sh` before every app release.
+- Icon / splash: `mobile/assets/icon.png`, `adaptive-icon.png` (white background), `splash-icon.png`
+  (white splash), `notification-icon.png`.
+
+### XMart SMS (`sms-app/`, version in `sms-app/VERSION`)
+- Kotlin, `site.xmarttrack.sms`. `GatewayService` (foreground service, wake/wifi lock, long poll, watchdog),
+  `PushService` (Firebase wake-up), `KeepAliveReceiver` / `KeepAliveJob`, `Checks` (battery / auto-start
+  checklist incl. Tecno / Infinix / itel), `History` (sent SMS, no duplicates), `Updater` (installs
+  `sms-v<code>` after checking the version code).
+- Connects with the server address and the gateway token from the web panel (Integrations).
+
+## 5. Secrets (names only – values are never written in the repository or in chat)
+
+| Where | Name | Used for |
+|---|---|---|
+| GitHub → Settings → Secrets → Actions | `PLAY_UPLOAD_KEYSTORE_BASE64`, `PLAY_UPLOAD_STORE_PASSWORD`, `PLAY_UPLOAD_KEY_ALIAS` (`upload`), `PLAY_UPLOAD_KEY_PASSWORD` | signing the Play AAB |
+| GitHub secret | `PLAY_SERVICE_ACCOUNT_JSON` | optional: automatic upload to Play |
+| GitHub secret | `GOOGLE_MAPS_API_KEY` | optional: street addresses in the app |
+| VPS | `/root/firebase-service-account.json` | push notifications |
+| VPS | `/root/xmart-track-credentials.txt` | admin login, database password |
+| Web panel | SMS gateway token | XMart SMS phone login (regenerate if it was ever shared) |
+| Owner's computer | `upload-keystore.jks` + passwords | Play upload key (keep a backup) |
+
+## 6. Google Play status and next steps (December 2026)
+
+Done:
+- Organization developer account verified (no 12 testers / 14 days rule).
+- App created, the first AAB uploaded to **Internal testing**, the owner's email added as a tester.
+- Listing graphics ready in `docs/play/` (final logo on white).
+
+Open problem: **the internal testing link shows "not found"**. Check in this order:
+1. Play Console → Testing → Internal testing → **Releases**: the release must be **rolled out**
+   ("Start rollout to Internal testing"), not saved as a draft. For a new app the first release can take a
+   few hours (sometimes longer) to become available after rollout.
+2. Internal testing → **Testers** tab: the email list that contains the owner's email must be **ticked** for
+   this track, then **Save changes**.
+3. Open the **"Join on the web" / opt-in link** from the Testers tab (not a Play Store search) while signed
+   in to Chrome with **the same Google account** that is on the list, and press **"Become a tester" /
+   "Accept invite"**. Only after that does the Play Store link open.
+4. On the phone the Play Store must use **that same Google account** (Play Store → profile picture →
+   switch account). Many "not found" cases are a different account on the phone.
+5. Dashboard → **Publishing overview**: if changes are waiting ("Send changes for review"), send them;
+   with managed publishing on, press "Publish changes".
+6. If the GitHub APK is installed on the phone, uninstall it first (different signing key).
+
+Then, to publish:
+1. App content: privacy policy `https://xmarttrack.site/privacy.html`, account deletion
+   `https://xmarttrack.site/delete-account.html`, app access (reviewer login, see `docs/play/LISTING.md`),
+   ads (none), content rating, target audience (18+), data safety, news app (no), government app (no).
+2. Main store listing: texts from `docs/play/LISTING.md`, icon `docs/play/icon-512.png`, feature graphic
+   `docs/play/feature-graphic-1024x500.png`, screenshots `docs/play/screenshots/phone-01..05.png`.
+3. Android developer verification: register the package name `site.xmarttrack.app`.
+4. Production → Create release → choose the tested build (or upload a new AAB) → Send for review.
+5. Later releases: GitHub Actions → **Google Play (AAB)** → Run workflow (branch `xmart-web-ui`; track and
+   status). With `PLAY_SERVICE_ACCOUNT_JSON` the workflow uploads to Play itself.
+
+Points to settle before a big public launch (see `docs/PLAY-STORE.md` section 6): official map tile source,
+own OSRM server for road matching, restrict the Google key to the package name and the Play signing SHA-1.
+
+## 7. Open items and offers not done yet
+
+- `server.timeout` in the installer (drop half-open tracker connections sooner).
+- H02 model-specific command set (S20 parameters differ from the protocol PDF).
+- Forwarding positions to WanWay; ignore 0,0 positions everywhere; Ruhavik-style vehicle models.
+- The Play listing screenshots use demo data; replace them with real screens later if wanted.
+
+## 8. How to work on this project (for a new Claude session)
+
+1. Clone and use the working branch:
+
+```bash
+git clone https://github.com/xmarthost/XMart-Track.git && cd XMart-Track && git checkout xmart-web-ui
+```
+
+2. Read `CLAUDE.md` and this file. Answer the owner in Roman Urdu, in plain words.
+3. Before a release: server `./gradlew test checkstyleMain`, web `npm run lint && npm run build`
+   (in `traccar-web/`), app `bash mobile/scripts/check.sh`.
+4. Bump `VERSION`, add a row to `docs/VERSIONS.md`, commit with a plain-words title, push to
+   `xmart-web-ui`, and give the owner the server update command from section 3.
+5. Never paste or commit keys, passwords, tokens or customer data.
