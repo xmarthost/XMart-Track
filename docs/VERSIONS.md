@@ -46,6 +46,7 @@ All releases: https://github.com/xmarthost/XMart-Track/releases
 | v2.17.0 | 2026-12-01 | XMart SMS sends again after a server update (SMS numbers no longer restart at 1, which made the phone skip new SMS; XMart SMS 1.3.1); website stays signed in for 30 days and over server updates, and no longer keeps loading after a new version; geofences on the website like the app (circle around a vehicle, vehicles, schedule always / one time / daily / chosen days, pause, enter / exit alerts); vehicle settings on the website have WhatsApp & SMS numbers and theft protection; in the app the car no longer crosses houses or turns the wrong way when a drive starts. |
 | v2.17.1 | 2026-12-02 | New XMart Track app icon (the new X logo with the orange pin), on a dark blue background on the phone and on the start screen; new Google Play pictures (icon, feature graphic and 5 phone screenshots in `docs/play/`). |
 | v2.17.2 | 2026-12-02 | App icon in the app colours: the X logo with the orange pin is now on teal instead of dark blue; the start screen is teal again like before; Google Play pictures updated to match. |
+| v2.17.3 | 2026-12-02 | Final XMart Track logo (white and green X with the orange pin and ring) on a white background: app icon, start screen (now white), login and header logo; Google Play pictures updated. |
 
 ## Earlier versions (before 2.0.0, by commit)
 
