@@ -192,6 +192,23 @@ Then, to publish:
 5. Later releases: GitHub Actions → **Google Play (AAB)** → Run workflow (branch `xmart-web-ui`; track and
    status). With `PLAY_SERVICE_ACCOUNT_JSON` the workflow uploads to Play itself.
 
+### Automatic upload: `PLAY_SERVICE_ACCOUNT_JSON` (not set yet)
+Build 1001's log says "No PLAY_SERVICE_ACCOUNT_JSON secret", so uploads are still by hand. To set it up
+(the very first release must be uploaded by hand anyway, which is done):
+1. https://console.cloud.google.com → create or choose a project (e.g. "xmart-track-play").
+2. APIs & Services → Library → enable **Google Play Android Developer API**.
+3. IAM & Admin → Service accounts → Create service account (e.g. `play-upload`); no Google Cloud role needed.
+4. Open it → Keys → Add key → Create new key → **JSON**: a `.json` file downloads. Keep it private.
+5. Play Console → **Users and permissions** → Invite new users → paste the service account email
+   (`...@...iam.gserviceaccount.com`) → App permissions: add XMart Track with **Release apps to testing
+   tracks**, **Manage testing tracks and edit tester lists** (and **Release to production** if wanted) →
+   Invite user. It can take up to a day before Google accepts the new account.
+6. GitHub → Settings → Secrets and variables → Actions → New repository secret → Name
+   `PLAY_SERVICE_ACCOUNT_JSON`, Secret = the whole text of the JSON file → Add secret. Then delete the
+   downloaded file from the computer (or keep it in a password manager).
+7. Test: Actions → Google Play (AAB) → Run workflow → track `internal`, status `draft`; the step
+   "Upload to Google Play" must be green and the draft appears in Play Console.
+
 Points to settle before a big public launch (see `docs/PLAY-STORE.md` section 6): official map tile source,
 own OSRM server for road matching, restrict the Google key to the package name and the Play signing SHA-1.
 
