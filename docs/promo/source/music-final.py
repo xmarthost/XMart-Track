@@ -36,7 +36,8 @@ for k in range(13):   # zoom sweep
     a=int(k*len(n)/13); b=int((k+1)*len(n)/13); f=300*2**(k*0.42); sw[a:b]=bp(n,f,min(f*2.2,20000))[a:b]
 put(S,sw*env(d,1.8,0.6),3.7,0.35)
 d=1.4; f=60*np.exp(-tt(d)*3)+30; put(S,np.sin(2*np.pi*np.cumsum(f)/SR)*np.exp(-tt(d)*3),6.1,0.5)  # boom on city
-d=1.6; n=hp(rng.standard_normal(int(d*SR)),3000)*np.linspace(0,1,int(d*SR))**2; put(S,n,6.4,0.25)  # riser
+d=1.2; n=hp(rng.standard_normal(int(d*SR)),2500)*np.hanning(int(d*SR)); put(S,n,7.0,0.22)  # reveal whoosh
+d=1.5; put(S,(np.sin(2*np.pi*1568*tt(d))+np.sin(2*np.pi*2093*tt(d)))*np.exp(-tt(d)*3),7.6,0.06)
 # ---------- voice segment (6 s) ----------
 Vv=seg(6.0)
 pad(Vv,[57,60,64],0,6.0,0.04)
@@ -66,7 +67,7 @@ talk/=np.max(np.abs(talk))+1e-9
 put(Vv,talk*env(d,0.1,0.4),1.55,0.32)
 # ---------- assemble ----------
 def cut(a,b): return m3[int(a*SR):int(b*SR)]
-parts=[cut(0,3.0),S*0.6,cut(3.0,69.9),Vv,cut(69.9,86.0)]
+parts=[S*0.6,cut(0,3.0),cut(3.0,69.9),Vv,cut(69.9,86.0)]
 X=parts[0]; fx=int(0.06*SR)
 for p in parts[1:]:
     r=np.linspace(0,1,fx)[:,None]; X[-fx:]*=1-r; p=p.copy(); p[:fx]*=r; X=np.concatenate([X,p])

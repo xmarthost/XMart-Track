@@ -491,11 +491,11 @@ const oldRender=function(t){
  const h1=$('intro').querySelector('h1'),pp=$('intro').querySelector('p');
  h1.style.opacity=prog(t,0.7,1.1);h1.style.transform=`translateY(${40*(1-out(prog(t,0.7,1.2)))}px)`;pp.style.opacity=prog(t,1.2,1.6);pp.style.transform=`translateY(${30*(1-out(prog(t,1.2,1.7)))}px)`;
  let wy=2200;
- if(t>2.5&&t<3.05){wy=1920-2200*ease(prog(t,2.55,3.05))}
+ if(t>2.5&&t<3.5){const w=prog(t,2.55,3.05);wy=w<1?1920-2200*ease(w):-280-1920*ease(prog(t,3.05,3.45))}
  else if(t>T.wipe2-0.1&&t<T.outro+0.5){const w=prog(t,T.wipe2,T.outro);wy=w<1?1920-2200*ease(w):-280-1920*ease(prog(t,T.outro,T.outro+0.4))}
  $('wipe').style.top=wy+'px';
  // phone
- const pe=t>=3.0?1:0,px=ease(prog(t,T.phoneOut,T.phoneOut+0.7));
+ const pe=out(prog(t,3.05,3.8)),px=ease(prog(t,T.phoneOut,T.phoneOut+0.7));
  $('phone').style.transform=`translateY(${(1-pe)*900+px*1600}px)`;
  CAPS.forEach((c,i)=>{const e=$('cap'+i);const a=prog(t,c.a,c.a+0.45),b=prog(t,c.b-0.35,c.b);e.style.opacity=Math.min(a,1-b);e.style.transform=`translateX(${(1-out(a))*-80+b*80}px)`});
  // tabs + list
@@ -660,7 +660,7 @@ function satRender(u){
  const c0=Math.min(prog(u,0.4,0.9),1-prog(u,5.2,5.6)),c1=Math.min(prog(u,5.9,6.4),1-prog(u,7.2,7.6));
  $('sc0').style.opacity=c0;$('sc0').style.transform=`translateX(${(1-out(prog(u,0.4,1.0)))*-80}px)`;$('sc1').style.opacity=c1;$('sc1').style.transform=`translateX(${(1-out(c1))*-80}px)`;
  // city -> shrinks into the phone screen
- const k=ease(prog(u,6.7,7.6)); const co=prog(u,5.2,6.1)*(1-prog(u,7.65,8.0));
+ const k=0; const co=prog(u,5.2,6.1);
  const sc=$('satcity'); sc.style.opacity=co; sc.style.display=co>0?'block':'none';
  $('satsvg').style.opacity=u>6.15?0:1; $('sat').style.background=u>6.15?'transparent':'#020617';
  const bx=180*k,by=450*k,bw=1080-360*k,bh=1920-500*k;
@@ -677,11 +677,12 @@ function satRender(u){
   $('schs').textContent=Math.round(46+Math.sin(u*2)*2)+' km/h'}
 }
 window.render=function(t){
- if(t<A0||t>=A0+SAT){$('sat').style.display='none';const tt=t<A0?t:t-SAT;oldRender(tt);vmRender(tt);return}
- oldRender(A0);$('intro').style.display='none';
- const u=t-A0;$('sat').style.display='block';satRender(u);
- let wy=2200; if(u<0.4)wy=-280-1920*ease(u/0.4);
- $('wipe').style.top=wy+'px';
+ const iz=$('intro');
+ if(t>=SAT){$('sat').style.display='none';iz.style.zIndex='';iz.style.clipPath='none';const tt=t-SAT;oldRender(tt);vmRender(tt);return}
+ oldRender(0);$('sat').style.display='block';satRender(t);$('wipe').style.top='2200px';
+ // white welcome screen opens as a circle from the car
+ if(t>SAT-0.75){const r=2300*ease(prog(t,SAT-0.75,SAT));iz.style.display='flex';iz.style.zIndex=76;iz.style.clipPath=`circle(${r.toFixed(0)}px at 540px 1181px)`}
+ else iz.style.display='none';
 };
 window.TL=T; window.TEXIT=()=>tExit;
 window.render(0);
