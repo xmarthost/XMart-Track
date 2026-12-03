@@ -1,7 +1,7 @@
 import numpy as np
 from scipy.signal import butter, sosfilt
 from scipy.io import wavfile
-SR=48000; DUR=34.0; N=int(SR*DUR)
+SR=48000; DUR=67.0; N=int(SR*DUR)
 L=np.zeros(N); Rr=np.zeros(N)
 rng=np.random.default_rng(3)
 def add(sig,t0,gain=1.0,pan=0.0):
@@ -28,8 +28,8 @@ ROOT=[45,41,48,43]
 def bar(t): return int(t/(4*B))
 def chord_at(t): return CH[bar(t)%4]
 # --- section volumes ---
-def drums_on(t): return 3.0<=t<19.6 or 23.0<=t<32.0
-def full(t): return 3.0<=t<32.5
+def drums_on(t): return (3.0<=t<29.9) or (36.0<=t<57.9) or (58.4<=t<65.2)
+def full(t): return 3.0<=t<65.5
 # pad (whole song)
 for b in range(int(DUR/(4*B))+1):
     t0=b*4*B; d=4*B+0.3
@@ -39,29 +39,29 @@ for b in range(int(DUR/(4*B))+1):
         for det in (-0.08,0.08):
             sig+=saw(note(n+12)*(1+det/100*3),d)
     sig=lp(sig,1800 if full(t0) else 1200)*env(d,0.25,0.4)
-    g=0.035 if not (19.6<=t0<23) else 0.05
+    g=0.035 if not (29.9<=t0<36) else 0.05
     add(sig,t0,g,-0.3); add(sig,t0+0.012,g,0.3)
 # arpeggio plucks (16ths)
 s16=B/4
 k=0; t=0.0
-while t<33.0:
+while t<66.0:
     c=chord_at(t); n=c[k%3]+24 if (k//3)%2==0 else c[(k+1)%3]+12
     d=0.22; x=np.sin(2*np.pi*note(n)*tt(d))+0.3*np.sin(4*np.pi*note(n)*tt(d))
     x*=env(d,0.002,k=18)
-    g=0.07 if (t<3 or 29.75<=t) else (0.05 if not 19.6<=t<23 else 0.03)
+    g=0.07 if (t<3 or 62.6<=t) else (0.05 if not 29.9<=t<36 else 0.03)
     add(x,t,g,0.4 if k%2 else -0.4)
     k+=1; t+=s16
 # bass eighths
 t=3.0
-while t<32.0:
-    if not (19.6<=t<23.0):
+while t<65.2:
+    if not (29.9<=t<36.0 or 57.9<=t<58.4):
         r=ROOT[bar(t)%4]; d=B/2*0.9
         x=lp(saw(note(r),d)+0.5*np.sin(2*np.pi*note(r-12)*tt(d)),700)*env(d,0.005,0.05)
         add(x,t,0.22)
     t+=B/2
 # drums
 t=3.0; beat=0
-while t<32.0:
+while t<65.2:
     if drums_on(t):
         d=0.35; tk=tt(d); f=45+90*np.exp(-tk*30)
         kick=np.sin(2*np.pi*np.cumsum(f)/SR)*np.exp(-tk*9); add(kick,t,0.55)
@@ -101,12 +101,13 @@ def impact(t0):
     sh=hp(rng.standard_normal(int(d*SR)),6000)*np.exp(-tk*3); add(sh,t0,0.12,-0.3); add(sh[::-1][:len(sh)]*0+sh,t0+0.01,0.12,0.3)
     for n in (69,72,76,81):
         x=np.sin(2*np.pi*note(n+12)*tt(d))*env(d,0.003,k=2.5); add(x,t0,0.05)
-whoosh(2.55); whoosh(29.2)
-for t0 in (11.3,13.0,13.8): ding(t0)
-for t0 in (16.0,17.3,22.4): click(t0)
-power_down(17.85); power_up(22.95)
-for i in range(6): pop(26.5+i*0.18,700+i*90)
-pop(29.85,600); impact(31.0)
+whoosh(2.55); whoosh(10.4,0.5); whoosh(57.9); whoosh(61.1)
+for t0 in (26.4,34.7,39.8,48.7,52.8): whoosh(t0,0.35)
+for t0 in (22.6,23.6,24.4,47.33): ding(t0)
+for t0 in (6.6,9.9,26.3,27.6,29.1,34.6,35.6,39.7,41.0,43.2,44.9,48.6,52.7): click(t0)
+power_down(29.9); power_up(35.9)
+for i in range(6): pop(58.5+i*0.18,700+i*90)
+pop(62.6,600); impact(62.9)
 # final chord ring + fades
 mix=np.stack([L,Rr],1)
 fade=np.ones(N); fi=int(0.4*SR); fade[:fi]=np.linspace(0,1,fi); fo=int(1.6*SR); fade[-fo:]=np.linspace(1,0,fo)

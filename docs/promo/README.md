@@ -1,6 +1,6 @@
 # XMart Track promo reel
 
-`XMart-Track-Reel.mp4`: 34 s, 1080×1920 (Facebook / Instagram Reel), 30 fps, H.264 + AAC.
+`XMart-Track-Reel.mp4`: 67 s, 1080×1920 (Facebook / Instagram Reel), 30 fps, H.264 + AAC.
 Scenes: logo → live tracking on the map → alerts (over-speed, geofence, SMS) → engine cut-off → engine
 resume → more features → "Coming soon" on Google Play.
 
