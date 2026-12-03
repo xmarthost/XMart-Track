@@ -142,11 +142,12 @@ html,body{width:1080px;height:1920px;overflow:hidden;font-family:Inter,"Inter Di
 .vmav{position:absolute;left:50%;top:330px;width:230px;height:230px;margin-left:-115px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 10px rgba(255,255,255,.15)}
 .vmav img{width:150px;height:150px}
 .vring{position:absolute;left:50%;top:445px;width:230px;height:230px;margin:-115px 0 0 -115px;border-radius:50%;border:4px solid rgba(110,225,235,.8)}
+.spk{position:absolute;top:400px;width:190px;padding:14px 10px;border-radius:22px;background:rgba(255,255,255,.12);border:2px solid rgba(255,255,255,.2);font-size:23px;font-weight:700;text-align:center}.spk .dots{display:flex;justify-content:center;gap:8px;margin-top:10px}.spk .dots i{display:block;width:12px;height:12px;border-radius:50%;background:#6EE1EB}.spk.on{background:rgba(34,197,94,.25);border-color:#22C55E}
 .vmn{position:absolute;top:620px;left:0;right:0;font-size:52px;font-weight:800}
 .vms{position:absolute;top:695px;left:0;right:0;font-size:28px;color:#BFE6EA}
 .wave{position:absolute;top:790px;left:60px;right:60px;height:170px;display:flex;align-items:center;justify-content:center;gap:7px}
 .wave i{display:block;width:9px;border-radius:5px;background:linear-gradient(180deg,#6EE1EB,#22C55E)}
-.vmi{position:absolute;top:1000px;left:70px;right:70px;background:rgba(255,255,255,.1);border:2px solid rgba(255,255,255,.18);border-radius:24px;padding:20px 24px;font-size:24px;line-height:1.4;color:#E2F4F6;display:flex;gap:16px;align-items:center;text-align:left}
+.vmi{position:absolute;top:965px;left:70px;right:70px;background:rgba(255,255,255,.1);border:2px solid rgba(255,255,255,.18);border-radius:24px;padding:20px 24px;font-size:24px;line-height:1.4;color:#E2F4F6;display:flex;gap:16px;align-items:center;text-align:left}
 .vmi svg{width:46px;height:46px;fill:#6EE1EB;flex:none}
 .vmb{position:absolute;bottom:70px;left:0;right:0;display:flex;justify-content:center;gap:70px}
 .vmb div{display:flex;flex-direction:column;align-items:center;gap:12px;font-size:21px;color:#CFE7EA}
@@ -157,9 +158,9 @@ html,body{width:1080px;height:1920px;overflow:hidden;font-family:Inter,"Inter Di
 #satsvg{position:absolute;inset:0}
 #satcity{position:absolute;inset:0;overflow:hidden;background:#F1F3F4}
 #scw{position:absolute;left:0;top:0;transform-origin:0 0}
-#scar{position:absolute;left:540px;top:1180px;width:130px;height:130px;margin:-65px 0 0 -65px}#scar img{width:130px;height:130px}
-.sring{position:absolute;left:540px;top:1180px;border-radius:50%;border:5px solid rgba(26,115,232,.7);background:rgba(26,115,232,.08)}
-#schip{position:absolute;left:540px;top:1060px;transform:translateX(-50%);background:#fff;border-radius:30px;padding:12px 26px;font-size:28px;font-weight:800;color:#0F172A;box-shadow:0 6px 20px rgba(0,0,0,.2);white-space:nowrap}
+#scar{position:absolute;width:130px;height:130px;margin:-65px 0 0 -65px}#scar img{width:130px;height:130px}
+.sring{position:absolute;border-radius:50%;border:5px solid rgba(26,115,232,.7);background:rgba(26,115,232,.08)}
+#schip{position:absolute;transform:translateX(-50%);background:#fff;border-radius:30px;padding:12px 26px;font-size:28px;font-weight:800;color:#0F172A;box-shadow:0 6px 20px rgba(0,0,0,.2);white-space:nowrap}
 #schip span{color:#16A34A}
 .stop{position:absolute;left:0;right:0;top:0;height:640px;background:linear-gradient(180deg,rgba(2,6,23,.85),rgba(2,6,23,0))}
 #satcap{position:absolute;left:70px;right:70px;top:90px;height:330px;color:#fff}
@@ -354,7 +355,7 @@ const CAPS=[
  {a:52.9,b:57.9,c:'#0E7C86',ic:I.hist,p:'TRIP PLAYBACK',h:'Pura safar dobara dekhein',s:'Raasta, stops aur parking ka waqt'},
  {a:57.9,b:63.9,c:'#25D366',ic:I.sms,p:'WHATSAPP ALERTS',h:'WhatsApp par alert',s:'Verified XMart Track number se — Google Maps location ke saath'},
  {a:63.9,b:69.9,c:'#0E7C86',ic:I.sms,p:'SMS ALERTS',h:'Engine ON / OFF ka SMS',s:'Bina internet bhi — location link ke saath'},
- {a:69.9,b:75.9,c:'#7C3AED',ic:I.phone,p:'VOICE MONITORING',h:'Gaari ke andar ki awaaz suniye',s:'Live listen-in — tracker call kar ke andar ki awaaz sunata hai (mic wale tracker)'},
+ {a:69.9,b:75.9,c:'#7C3AED',ic:I.phone,p:'VOICE MONITORING',h:'Gaari mein hone wali baatein suniye',s:'Tracker ke hidden mic se — andar bethe logon ki awaaz live'},
 ];
 $('cap').innerHTML=CAPS.map((c,i)=>`<div class="capset" id="cap${i}"><div class="pill" style="background:${c.c}">${svg(c.ic)}${c.p}</div><div class="h">${c.h}</div><div class="s">${c.s}</div></div>`).join('');
 
@@ -468,9 +469,9 @@ const MIC='M12 14c1.66 0 2.99-1.34 2.99-3L15 5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 
 const SPK='M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z';
 const END='M12 9c-1.6 0-3.15.25-4.6.72v3.1c0 .39-.23.74-.56.9-.98.49-1.87 1.12-2.66 1.85-.18.18-.43.28-.7.28-.28 0-.53-.11-.71-.29L.29 13.08a.956.956 0 0 1 0-1.36C3.34 8.78 7.46 7 12 7s8.66 1.78 11.71 4.72c.18.18.29.43.29.71 0 .28-.11.53-.29.71l-2.48 2.48c-.18.18-.43.29-.71.29-.27 0-.52-.11-.7-.28a11.27 11.27 0 0 0-2.67-1.85.996.996 0 0 1-.56-.9v-3.1C15.15 9.25 13.6 9 12 9z';
 $('vm').innerHTML=`<div class="vmp">${svg(MIC)}VOICE MONITORING</div><div class="vring" id="vr1"></div><div class="vring" id="vr2"></div><div class="vring" id="vr3"></div>
- <div class="vmav"><img src="v/sedan-green.png"></div><div class="vmn">LEA 17 9704</div><div class="vms" id="vms">Tracker aap ko call kar raha hai…</div>
+ <div class="vmav"><img src="v/sedan-green.png"></div><div class="spk" id="spk1" style="left:26px">🗣️ Passenger<div class="dots"><i></i><i></i><i></i></div></div><div class="spk" id="spk2" style="right:26px">🗣️ Driver<div class="dots"><i></i><i></i><i></i></div></div><div class="vmn">LEA 17 9704</div><div class="vms" id="vms">Tracker aap ko call kar raha hai…</div>
  <div class="wave" id="wave">${Array.from({length:44},()=>'<i></i>').join('')}</div>
- <div class="vmi">${svg(MIC)}<div><b>Gaari ke andar ki live awaaz</b><br>More → Voice Monitoring · tracker ka mic on ho jata hai</div></div>
+ <div class="vmi">${svg(MIC)}<div><b>Hidden mic · Live audio</b><br>Andar bethe passengers ki baat-cheet saaf sunayi degi</div></div>
  <div class="vmb"><div><span>${svg(MIC)}</span>Mute</div><div><span style="background:#fff">${svg(SPK,'#0F172A')}</span>Speaker</div><div><span style="background:#DC2626">${svg(END)}</span>End</div></div>`;
 const WIN={vm:[[T.vm,99]],wa:[[T.wa,99]],sms:[[T.sms,99]],more:[[T.moreTap1+0.1,T.moreOut1],[T.moreTap2+0.1,T.moreOut2],[T.moreTap3+0.1,99]],geo:[[T.geoTap+0.1,T.geoOut]],pb:[[T.pbTap+0.1,99]]};
 function slideX(name,t){for(const [a,b] of WIN[name]){if(t>=a&&t<b+0.3){const i=out(prog(t,a,a+0.3)),o=ease(prog(t,b,b+0.3));return (1-i)*720+o*720}}return 720}
@@ -490,11 +491,11 @@ const oldRender=function(t){
  const h1=$('intro').querySelector('h1'),pp=$('intro').querySelector('p');
  h1.style.opacity=prog(t,0.7,1.1);h1.style.transform=`translateY(${40*(1-out(prog(t,0.7,1.2)))}px)`;pp.style.opacity=prog(t,1.2,1.6);pp.style.transform=`translateY(${30*(1-out(prog(t,1.2,1.7)))}px)`;
  let wy=2200;
- if(t>2.5&&t<3.4){const w=prog(t,2.55,3.05);wy=w<1?1920-2200*ease(w):-280-1920*ease(prog(t,3.05,3.4))}
+ if(t>2.5&&t<3.05){wy=1920-2200*ease(prog(t,2.55,3.05))}
  else if(t>T.wipe2-0.1&&t<T.outro+0.5){const w=prog(t,T.wipe2,T.outro);wy=w<1?1920-2200*ease(w):-280-1920*ease(prog(t,T.outro,T.outro+0.4))}
  $('wipe').style.top=wy+'px';
  // phone
- const pe=out(prog(t,3.0,3.8)),px=ease(prog(t,T.phoneOut,T.phoneOut+0.7));
+ const pe=t>=3.0?1:0,px=ease(prog(t,T.phoneOut,T.phoneOut+0.7));
  $('phone').style.transform=`translateY(${(1-pe)*900+px*1600}px)`;
  CAPS.forEach((c,i)=>{const e=$('cap'+i);const a=prog(t,c.a,c.a+0.45),b=prog(t,c.b-0.35,c.b);e.style.opacity=Math.min(a,1-b);e.style.transform=`translateX(${(1-out(a))*-80+b*80}px)`});
  // tabs + list
@@ -573,6 +574,7 @@ function vmRender(t){
  const conn=t>T.vmConn; const sec=Math.max(0,Math.floor(t-T.vmConn));
  $('vms').textContent=conn?`🔴 Live listening · 00:${String(sec).padStart(2,'0')}`:'Tracker aap ko call kar raha hai…';
  ['vr1','vr2','vr3'].forEach((id,i)=>{const k=((t*0.9+i/3)%1);$(id).style.transform=`scale(${1+k*0.9})`;$(id).style.opacity=(1-k)*(conn?0.9:0.6)});
+ const who=conn?(Math.floor((t-T.vmConn)/1.1)%2):-1;['spk1','spk2'].forEach((id,i)=>{const e=$(id);e.style.opacity=prog(t,T.vmConn,T.vmConn+0.3);e.className='spk'+(who===i?' on':'');e.querySelectorAll('i').forEach((d,j)=>d.style.transform=`translateY(${who===i?-8*Math.abs(Math.sin(t*9+j*0.9)):0}px)`)});
  document.querySelectorAll('#wave i').forEach((e,i)=>{const a=conn?(0.25+0.75*Math.abs(Math.sin(t*7.3+i*0.7)*Math.sin(t*3.1+i*0.31)+0.15*Math.sin(t*19+i*2.1))):0.06;e.style.height=(10+150*Math.min(1,a))+'px';e.style.opacity=conn?1:0.4});
 }
 // ---------- satellite intro ----------
@@ -601,7 +603,7 @@ const satArt=(x,y,r,sc,op)=>`<g transform="translate(${x.toFixed(1)} ${y.toFixed
  <path d="M-36 0h-0M-36 0H36" stroke="#CBD5E1" stroke-width="5"/>
  <rect x="-26" y="-30" width="52" height="60" rx="8" fill="#E8B64A" stroke="#8B6A1E" stroke-width="3"/><path d="M-26-10h52M-26 10h52" stroke="#B58A2C" stroke-width="2"/>
  <path d="M0 30v16" stroke="#CBD5E1" stroke-width="4"/><path d="M-22 58 Q0 36 22 58 Z" fill="#E2E8F0" stroke="#94A3B8" stroke-width="2"/><circle cx="0" cy="62" r="5" fill="#F87171"/></g>`;
-$('satcap').innerHTML=[['#1A73E8',I.locate,'SATELLITE GPS','14+ satellites se live tracking','Space se seedha aap ki gaari tak — har second asal location'],['#16A34A',I.pin,'LIVE · LAHORE','Gaari ki har movement live','Satellite lock: 14 · Accuracy ±3 m']].map((c,i)=>`<div class="capset" id="sc${i}"><div class="pill" style="background:${c[0]}">${svg(c[1])}${c[2]}</div><div class="h">${c[3]}</div><div class="s">${c[4]}</div></div>`).join('');
+$('satcap').innerHTML=[['#1A73E8',I.locate,'GPS SATELLITES','Live tracking via GPS satellites','Space se seedha aap ki gaari tak — har second asal location'],['#16A34A',I.pin,'LIVE · LAHORE','Gaari ki har movement live','GPS lock · Accuracy ±3 m']].map((c,i)=>`<div class="capset" id="sc${i}"><div class="pill" style="background:${c[0]}">${svg(c[1])}${c[2]}</div><div class="h">${c[3]}</div><div class="s">${c[4]}</div></div>`).join('');
 $('hbars').innerHTML=Array.from({length:14},()=>'<i></i>').join('');
 $('scw').innerHTML=buildWorld('s');
 $('scw').querySelector('svg').insertAdjacentHTML('beforeend','<polyline id="strail" fill="none" stroke="#16A34A" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>');
@@ -653,24 +655,32 @@ function satRender(u){
  const lock=n>=14; $('hlock').textContent=lock?'● GPS LOCK ✓':'● Searching satellites…';$('hlock').style.color=lock?'#22C55E':'#FBBF24';
  $('hacc').textContent=u<1.2?'—':`±${Math.max(3,Math.round(40-37*prog(u,1.2,3.3)))} m`;
  $('hpos').textContent=u<2.2?'—':'31.5161° N, 74.3429° E';
- $('hud').style.opacity=prog(u,0.6,1.1);
+ $('hud').style.opacity=Math.min(prog(u,0.6,1.1),1-prog(u,6.5,6.9));
  // captions
- const c0=Math.min(prog(u,0.4,0.9),1-prog(u,5.2,5.6)),c1=prog(u,5.9,6.4);
+ const c0=Math.min(prog(u,0.4,0.9),1-prog(u,5.2,5.6)),c1=Math.min(prog(u,5.9,6.4),1-prog(u,7.2,7.6));
  $('sc0').style.opacity=c0;$('sc0').style.transform=`translateX(${(1-out(prog(u,0.4,1.0)))*-80}px)`;$('sc1').style.opacity=c1;$('sc1').style.transform=`translateX(${(1-out(c1))*-80}px)`;
- // city
- const co=prog(u,5.2,6.1); $('satcity').style.opacity=co; $('satcity').style.display=co>0?'block':'none';
- if(co>0){const uu=u-5.2; const d=250+uu*150; const p=at(d); const z=0.45+0.55*out(prog(u,5.2,7.2));
-  $('scw').style.transform=`translate(${540-p.x*z}px,${1180-p.y*z}px) scale(${z})`;
-  $('scar').style.transform=`rotate(${heading(d)}deg) scale(${0.6+0.4*z})`;
+ // city -> shrinks into the phone screen
+ const k=ease(prog(u,6.7,7.6)); const co=prog(u,5.2,6.1)*(1-prog(u,7.65,8.0));
+ const sc=$('satcity'); sc.style.opacity=co; sc.style.display=co>0?'block':'none';
+ $('satsvg').style.opacity=u>6.15?0:1; $('sat').style.background=u>6.15?'transparent':'#020617';
+ const bx=180*k,by=450*k,bw=1080-360*k,bh=1920-500*k;
+ sc.style.inset='auto';sc.style.left=bx+'px';sc.style.top=by+'px';sc.style.width=bw+'px';sc.style.height=bh+'px';sc.style.borderRadius=(66*k)+'px';
+ sc.style.boxShadow=k>0?`0 30px 90px rgba(0,0,0,${0.4*k})`:'none';
+ sc.querySelector('.stop').style.opacity=1-k;
+ if(co>0){const uu=u-5.2; const d=250+uu*150; const p=at(d); const sh=1-0.33*k; const z=(0.45+0.55*out(prog(u,5.2,7.2)))*sh;
+  const cx=bw/2, cy=bh*0.615;
+  $('scw').style.transform=`translate(${cx-p.x*z}px,${cy-p.y*z}px) scale(${z})`;
+  $('scar').style.left=cx+'px';$('scar').style.top=cy+'px';$('scar').style.transform=`rotate(${heading(d)}deg) scale(${(0.6+0.4*Math.min(1,z/sh))*sh})`;
+  $('schip').style.left=cx+'px';$('schip').style.top=(cy-120*sh)+'px';$('schip').style.transform=`translateX(-50%) scale(${sh})`;
   const pts=[];for(const g of segs){if(g.s<d)pts.push(g.a.join(','))}pts.push(p.x.toFixed(1)+','+p.y.toFixed(1));$('strail').setAttribute('points',pts.join(' '));
-  ['sr1','sr2'].forEach((id,i)=>{const k=(u*0.8+i/2)%1;const r=70+k*170;const e=$(id);e.style.width=e.style.height=2*r+'px';e.style.marginLeft=e.style.marginTop=-r+'px';e.style.opacity=1-k});
+  ['sr1','sr2'].forEach((id,i)=>{const q=(u*0.8+i/2)%1;const r=(70+q*170)*sh;const e=$(id);e.style.left=cx+'px';e.style.top=cy+'px';e.style.width=e.style.height=2*r+'px';e.style.marginLeft=e.style.marginTop=-r+'px';e.style.opacity=1-q});
   $('schs').textContent=Math.round(46+Math.sin(u*2)*2)+' km/h'}
 }
 window.render=function(t){
  if(t<A0||t>=A0+SAT){$('sat').style.display='none';const tt=t<A0?t:t-SAT;oldRender(tt);vmRender(tt);return}
  oldRender(A0);$('intro').style.display='none';
  const u=t-A0;$('sat').style.display='block';satRender(u);
- let wy=2200; if(u<0.4)wy=-280-1920*ease(u/0.4); else if(u>SAT-0.5)wy=1920-2200*ease((u-(SAT-0.5))/0.5);
+ let wy=2200; if(u<0.4)wy=-280-1920*ease(u/0.4);
  $('wipe').style.top=wy+'px';
 };
 window.TL=T; window.TEXIT=()=>tExit;

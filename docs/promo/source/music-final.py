@@ -46,8 +46,24 @@ for r0 in (0.25,1.0):
 d=0.25; put(Vv,np.sin(2*np.pi*988*tt(d))*env(d,0.005,0.15),1.55,0.15); put(Vv,np.sin(2*np.pi*1318*tt(d))*env(d,0.005,0.15),1.68,0.15)
 d=4.2; amb=lp(np.cumsum(rng.standard_normal(int(d*SR)))/300,400)+0.25*np.sin(2*np.pi*32*tt(d))*(1+0.2*np.sin(2*np.pi*0.7*tt(d)))
 amb=amb/np.max(np.abs(amb)); put(Vv,amb*env(d,0.3,0.6),1.6,0.18)
-babble=bp(rng.standard_normal(int(d*SR)),300,1800)*(0.5+0.5*np.abs(np.sin(2*np.pi*3.3*tt(d))*np.sin(2*np.pi*1.1*tt(d))))
-put(Vv,babble*env(d,0.4,0.6),1.6,0.05)
+def speech(d,f0,seed):
+    r=np.random.default_rng(seed); n=int(d*SR); t=np.arange(n)/SR
+    pitch=f0*(1+0.12*np.sin(2*np.pi*1.7*t+seed)+0.06*np.sin(2*np.pi*4.3*t))
+    ph=np.cumsum(pitch)/SR; src=(ph%1.0)*2-1; src=src-np.convolve(src,np.ones(30)/30,'same')
+    V=[(730,1090),(270,2290),(530,1840),(570,840),(440,1020),(300,870),(660,1720)]
+    out=np.zeros(n); i=0
+    while i<n:
+        L=int(r.uniform(0.09,0.2)*SR); f1,f2=V[r.integers(len(V))]
+        seg=src[i:i+L]; y=bp(seg,f1*0.8,f1*1.25)+0.6*bp(seg,f2*0.85,f2*1.15)
+        w=np.hanning(len(y)); out[i:i+len(y)]+=y*w*(0 if r.random()<0.12 else 1); i+=L
+    syl=0.55+0.45*np.abs(np.sin(2*np.pi*2.6*t+seed))
+    return lp(out*syl,2600)
+talk=np.zeros(int(d*SR))
+for k in range(4):   # passenger / driver take turns every 1.1 s (matches the screen)
+    a0=int(k*1.1*SR); L=int(1.05*SR); f0=205 if k%2==0 else 115
+    talk[a0:a0+L]+=speech(1.05,f0,k+3)[:len(talk[a0:a0+L])]
+talk/=np.max(np.abs(talk))+1e-9
+put(Vv,talk*env(d,0.1,0.4),1.55,0.32)
 # ---------- assemble ----------
 def cut(a,b): return m3[int(a*SR):int(b*SR)]
 parts=[cut(0,3.0),S*0.6,cut(3.0,69.9),Vv,cut(69.9,86.0)]
