@@ -1,6 +1,6 @@
 # XMart Track promo reel
 
-`XMart-Track-Reel.mp4`: 86 s, 1080×1920 (Facebook / Instagram Reel), 30 fps, H.264 + AAC.
+`XMart-Track-Reel.mp4`: 100 s, 1080×1920 (Facebook / Instagram Reel), 30 fps, H.264 + AAC.
 Scenes: logo → live tracking on the map → alerts (over-speed, geofence, SMS) → engine cut-off → engine
 resume → more features → "Coming soon" on Google Play.
 
@@ -16,3 +16,7 @@ cd docs/promo/source && mkdir -p frames && node frames.js full frames 0 1020 30 
 ```bash
 cd docs/promo/source && ffmpeg -y -framerate 30 -i frames/%05d.jpg -i music.wav -c:v libx264 -crf 19 -pix_fmt yuv420p -c:a aac -b:a 192k -shortest -movflags +faststart ../XMart-Track-Reel.mp4
 ```
+
+Build steps for the 100 s version: `python3 music.py` (writes music3.wav, the base track), then
+`python3 music-final.py` (adds the satellite and voice-monitoring parts, writes music4.wav). The page
+`promo.html` loads `lib/` (d3, topojson-client, world-atlas countries-50m, public map shapes).

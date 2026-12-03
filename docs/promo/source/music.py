@@ -116,5 +116,5 @@ mix=np.stack([L,Rr],1)
 fade=np.ones(N); fi=int(0.4*SR); fade[:fi]=np.linspace(0,1,fi); fo=int(1.6*SR); fade[-fo:]=np.linspace(1,0,fo)
 mix*=fade[:,None]
 mix/= np.max(np.abs(mix))/0.89
-wavfile.write('music.wav',SR,(mix*32767).astype(np.int16))
+wavfile.write('music3.wav',SR,(mix*32767).astype(np.int16))
 print('ok',mix.shape)

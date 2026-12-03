@@ -135,6 +135,39 @@ html,body{width:1080px;height:1920px;overflow:hidden;font-family:Inter,"Inter Di
 #outro .by small{display:block;font-size:28px;letter-spacing:6px;color:#64748B;font-weight:700}
 #outro .by b{display:block;font-size:52px;color:#0F172A;font-weight:900;margin-top:10px}#outro .by b span{color:#0E7C86}
 #outro .by i{display:block;width:120px;height:5px;border-radius:3px;background:#F28C28;margin:0 auto 22px}
+/* voice monitoring */
+#vm{background:radial-gradient(700px 600px at 50% 25%,#0F6F7A 0%,#073A42 55%,#041F24 100%);color:#fff;text-align:center}
+.vmp{position:absolute;top:70px;left:50%;transform:translateX(-50%);display:inline-flex;align-items:center;gap:10px;padding:12px 26px;border-radius:30px;background:rgba(255,255,255,.12);font-size:24px;font-weight:800;letter-spacing:2px;white-space:nowrap}
+.vmp svg{width:30px;height:30px;fill:#fff}
+.vmav{position:absolute;left:50%;top:330px;width:230px;height:230px;margin-left:-115px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 10px rgba(255,255,255,.15)}
+.vmav img{width:150px;height:150px}
+.vring{position:absolute;left:50%;top:445px;width:230px;height:230px;margin:-115px 0 0 -115px;border-radius:50%;border:4px solid rgba(110,225,235,.8)}
+.vmn{position:absolute;top:620px;left:0;right:0;font-size:52px;font-weight:800}
+.vms{position:absolute;top:695px;left:0;right:0;font-size:28px;color:#BFE6EA}
+.wave{position:absolute;top:790px;left:60px;right:60px;height:170px;display:flex;align-items:center;justify-content:center;gap:7px}
+.wave i{display:block;width:9px;border-radius:5px;background:linear-gradient(180deg,#6EE1EB,#22C55E)}
+.vmi{position:absolute;top:1000px;left:70px;right:70px;background:rgba(255,255,255,.1);border:2px solid rgba(255,255,255,.18);border-radius:24px;padding:20px 24px;font-size:24px;line-height:1.4;color:#E2F4F6;display:flex;gap:16px;align-items:center;text-align:left}
+.vmi svg{width:46px;height:46px;fill:#6EE1EB;flex:none}
+.vmb{position:absolute;bottom:70px;left:0;right:0;display:flex;justify-content:center;gap:70px}
+.vmb div{display:flex;flex-direction:column;align-items:center;gap:12px;font-size:21px;color:#CFE7EA}
+.vmb span{width:110px;height:110px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.14)}
+.vmb span svg{width:52px;height:52px;fill:#fff}
+/* satellite intro */
+#sat{position:absolute;inset:0;z-index:75;overflow:hidden;background:#020617;display:none}
+#satsvg{position:absolute;inset:0}
+#satcity{position:absolute;inset:0;overflow:hidden;background:#F1F3F4}
+#scw{position:absolute;left:0;top:0;transform-origin:0 0}
+#scar{position:absolute;left:540px;top:1180px;width:130px;height:130px;margin:-65px 0 0 -65px}#scar img{width:130px;height:130px}
+.sring{position:absolute;left:540px;top:1180px;border-radius:50%;border:5px solid rgba(26,115,232,.7);background:rgba(26,115,232,.08)}
+#schip{position:absolute;left:540px;top:1060px;transform:translateX(-50%);background:#fff;border-radius:30px;padding:12px 26px;font-size:28px;font-weight:800;color:#0F172A;box-shadow:0 6px 20px rgba(0,0,0,.2);white-space:nowrap}
+#schip span{color:#16A34A}
+.stop{position:absolute;left:0;right:0;top:0;height:640px;background:linear-gradient(180deg,rgba(2,6,23,.85),rgba(2,6,23,0))}
+#satcap{position:absolute;left:70px;right:70px;top:90px;height:330px;color:#fff}
+#hud{position:absolute;left:70px;right:70px;bottom:120px;background:rgba(8,20,40,.72);border:2px solid rgba(110,225,235,.35);border-radius:30px;padding:26px 32px;color:#fff;font-family:"JetBrains Mono",Menlo,monospace}
+#hud .r{display:flex;justify-content:space-between;align-items:center;font-size:28px;padding:7px 0}
+#hud .r span{color:#9FC3CB}
+#hud .bars{display:flex;gap:6px}#hud .bars i{display:block;width:14px;height:30px;border-radius:3px;background:rgba(255,255,255,.15)}
+#hud .bars i.on{background:#22C55E}
 /* overlays */
 #notifs{position:absolute;inset:0;z-index:30;pointer-events:none}
 .notif{position:absolute;left:22px;right:22px;height:126px;background:rgba(255,255,255,.97);border-radius:26px;box-shadow:0 10px 30px rgba(0,0,0,.25);display:flex;align-items:center;gap:20px;padding:0 24px}
@@ -185,6 +218,7 @@ html,body{width:1080px;height:1920px;overflow:hidden;font-family:Inter,"Inter Di
   <div class="ov" id="pb"></div>
   <div class="ov" id="wa"></div>
   <div class="ov" id="sms"></div>
+  <div class="ov" id="vm"></div>
   <div id="notifs"></div>
   <div id="dim"></div><div id="dialog"></div><div id="toast"></div>
  </div></div>
@@ -193,7 +227,15 @@ html,body{width:1080px;height:1920px;overflow:hidden;font-family:Inter,"Inter Di
  <div id="features"></div>
  <div id="outro"></div>
  <div id="intro"><img src="logo.png"><h1>XMart <span>Track</span></h1><p>Apni gaari — har waqt aap ki nazar mein</p></div>
+ <div id="sat"><svg id="satsvg" width="1080" height="1920"></svg>
+  <div id="satcity"><div id="scw"></div><div class="sring" id="sr1"></div><div class="sring" id="sr2"></div><div id="scar"><img id="scari" src="car-green.png"></div><div id="schip">LEA 17 9704 · <span id="schs">46 km/h</span></div><div class="stop"></div></div>
+  <div id="satcap"></div>
+  <div id="hud"><div class="r"><b id="hlock" style="color:#FBBF24">● Searching satellites…</b><span>GPS + GLONASS</span></div>
+   <div class="r"><span>Satellites</span><div style="display:flex;gap:16px;align-items:center"><div class="bars" id="hbars"></div><b id="hn" style="width:44px;text-align:right">0</b></div></div>
+   <div class="r"><span>Accuracy</span><b id="hacc">—</b></div><div class="r"><span>Position</span><b id="hpos">—</b></div></div>
+ </div>
  <div id="wipe"></div>
+<script src="lib/d3.min.js"></script><script src="lib/topojson-client.min.js"></script><script src="lib/world50.js"></script>
 </div>
 <script>
 const I={
@@ -241,7 +283,7 @@ const T={listIn:3.0,chip:6.6,rowTap:9.9,mapIn:10.4,
  moreTap2:34.6,resTap:35.6,moreOut2:36.2,goA:36.8,parkA:38.4,parkB:39.4,
  geoTap:39.7,slideA:41.0,slideB:42.4,daily:43.2,saveTap:44.9,geoOut:45.3,go2:45.8,
  moreTap3:48.6,scrA:49.4,scrB:51.0,scrC:51.4,scrD:52.1,pbTap:52.7,pbA:53.4,pbB:57.6,
- wa:58.0,waM1:59.0,waM2:61.3,sms:64.0,smsM1:65.0,smsM2:67.2,phoneOut:69.9,proto:70.4,feat:76.2,wipe2:79.3,outro:79.85,END:86.0};
+ wa:58.0,waM1:59.0,waM2:61.3,sms:64.0,smsM1:65.0,smsM2:67.2,vm:69.9,vmConn:71.5,phoneOut:75.9,proto:76.4,feat:82.2,wipe2:85.3,outro:85.85,END:92.0};
 
 // ---------- world map ----------
 const W=2600,H=2800;
@@ -312,6 +354,7 @@ const CAPS=[
  {a:52.9,b:57.9,c:'#0E7C86',ic:I.hist,p:'TRIP PLAYBACK',h:'Pura safar dobara dekhein',s:'Raasta, stops aur parking ka waqt'},
  {a:57.9,b:63.9,c:'#25D366',ic:I.sms,p:'WHATSAPP ALERTS',h:'WhatsApp par alert',s:'Verified XMart Track number se — Google Maps location ke saath'},
  {a:63.9,b:69.9,c:'#0E7C86',ic:I.sms,p:'SMS ALERTS',h:'Engine ON / OFF ka SMS',s:'Bina internet bhi — location link ke saath'},
+ {a:69.9,b:75.9,c:'#7C3AED',ic:I.phone,p:'VOICE MONITORING',h:'Gaari ke andar ki awaaz suniye',s:'Live listen-in — tracker call kar ke andar ki awaaz sunata hai (mic wale tracker)'},
 ];
 $('cap').innerHTML=CAPS.map((c,i)=>`<div class="capset" id="cap${i}"><div class="pill" style="background:${c.c}">${svg(c.ic)}${c.p}</div><div class="h">${c.h}</div><div class="s">${c.s}</div></div>`).join('');
 
@@ -421,11 +464,19 @@ $('proto').innerHTML=`<div class="pill" style="background:#F28C28" id="pp">${svg
  <div class="pcl" id="pcl">${['GT06','Concox','H02','JT808','Teltonika','Queclink','Coban','Meitrack','Ruptela','Sinotrack','WanWay','Jimi IoT','Suntech','Topin','OsmAnd','+ hazaron aur'].map(x=>`<span>${x}</span>`).join('')}</div>
  <div class="pcard" id="pc1"><div class="fi" style="background:#1A73E8">${svg(I.restart)}</div><div><b>Pehle kisi aur company ka tracker?</b><span>Wahi tracker rakhein — bas XMart Track par switch karein</span></div></div>
  <div class="pcard" id="pc2"><div class="fi" style="background:#16A34A">${svg(I.car)}</div><div><b>Nayi installation?</b><span>Apni gaari mein naya tracker lagwayein — hum laga dein ge</span></div></div>`;
-const WIN={wa:[[T.wa,99]],sms:[[T.sms,99]],more:[[T.moreTap1+0.1,T.moreOut1],[T.moreTap2+0.1,T.moreOut2],[T.moreTap3+0.1,99]],geo:[[T.geoTap+0.1,T.geoOut]],pb:[[T.pbTap+0.1,99]]};
+const MIC='M12 14c1.66 0 2.99-1.34 2.99-3L15 5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z';
+const SPK='M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z';
+const END='M12 9c-1.6 0-3.15.25-4.6.72v3.1c0 .39-.23.74-.56.9-.98.49-1.87 1.12-2.66 1.85-.18.18-.43.28-.7.28-.28 0-.53-.11-.71-.29L.29 13.08a.956.956 0 0 1 0-1.36C3.34 8.78 7.46 7 12 7s8.66 1.78 11.71 4.72c.18.18.29.43.29.71 0 .28-.11.53-.29.71l-2.48 2.48c-.18.18-.43.29-.71.29-.27 0-.52-.11-.7-.28a11.27 11.27 0 0 0-2.67-1.85.996.996 0 0 1-.56-.9v-3.1C15.15 9.25 13.6 9 12 9z';
+$('vm').innerHTML=`<div class="vmp">${svg(MIC)}VOICE MONITORING</div><div class="vring" id="vr1"></div><div class="vring" id="vr2"></div><div class="vring" id="vr3"></div>
+ <div class="vmav"><img src="v/sedan-green.png"></div><div class="vmn">LEA 17 9704</div><div class="vms" id="vms">Tracker aap ko call kar raha hai…</div>
+ <div class="wave" id="wave">${Array.from({length:44},()=>'<i></i>').join('')}</div>
+ <div class="vmi">${svg(MIC)}<div><b>Gaari ke andar ki live awaaz</b><br>More → Voice Monitoring · tracker ka mic on ho jata hai</div></div>
+ <div class="vmb"><div><span>${svg(MIC)}</span>Mute</div><div><span style="background:#fff">${svg(SPK,'#0F172A')}</span>Speaker</div><div><span style="background:#DC2626">${svg(END)}</span>End</div></div>`;
+const WIN={vm:[[T.vm,99]],wa:[[T.wa,99]],sms:[[T.sms,99]],more:[[T.moreTap1+0.1,T.moreOut1],[T.moreTap2+0.1,T.moreOut2],[T.moreTap3+0.1,99]],geo:[[T.geoTap+0.1,T.geoOut]],pb:[[T.pbTap+0.1,99]]};
 function slideX(name,t){for(const [a,b] of WIN[name]){if(t>=a&&t<b+0.3){const i=out(prog(t,a,a+0.3)),o=ease(prog(t,b,b+0.3));return (1-i)*720+o*720}}return 720}
 
 function popIn(id,a,t){const e=$(id);const k=prog(t,a,a+0.4);e.style.opacity=k;e.style.transform=`scale(${0.6+0.4*back(k)})`}
-window.render=function(t){
+const oldRender=function(t){
  popIn('wb1',T.waM1,t);popIn('wb2',T.waM2,t);popIn('sb1',T.smsM1,t);popIn('sb2',T.smsM2,t);
  $('sa1').style.opacity=prog(t,T.smsM1,T.smsM1+0.3);$('sa2').style.opacity=prog(t,T.smsM2,T.smsM2+0.3);$('st2').style.opacity=prog(t,T.smsM2-0.2,T.smsM2+0.1);
  {const a=T.proto,pv=t>a&&t<T.feat+0.1;$('proto').style.display=pv?'flex':'none';
@@ -439,8 +490,8 @@ window.render=function(t){
  const h1=$('intro').querySelector('h1'),pp=$('intro').querySelector('p');
  h1.style.opacity=prog(t,0.7,1.1);h1.style.transform=`translateY(${40*(1-out(prog(t,0.7,1.2)))}px)`;pp.style.opacity=prog(t,1.2,1.6);pp.style.transform=`translateY(${30*(1-out(prog(t,1.2,1.7)))}px)`;
  let wy=2200;
- if(t>2.5&&t<3.4){const w=prog(t,2.55,3.05);wy=w<1?1920-2200*ease(w):-2200-2200*ease(prog(t,3.05,3.4))}
- else if(t>T.wipe2-0.1&&t<T.outro+0.5){const w=prog(t,T.wipe2,T.outro);wy=w<1?1920-2200*ease(w):-2200-2200*ease(prog(t,T.outro,T.outro+0.4))}
+ if(t>2.5&&t<3.4){const w=prog(t,2.55,3.05);wy=w<1?1920-2200*ease(w):-280-1920*ease(prog(t,3.05,3.4))}
+ else if(t>T.wipe2-0.1&&t<T.outro+0.5){const w=prog(t,T.wipe2,T.outro);wy=w<1?1920-2200*ease(w):-280-1920*ease(prog(t,T.outro,T.outro+0.4))}
  $('wipe').style.top=wy+'px';
  // phone
  const pe=out(prog(t,3.0,3.8)),px=ease(prog(t,T.phoneOut,T.phoneOut+0.7));
@@ -464,7 +515,7 @@ window.render=function(t){
  const state=t<T.stopA?'moving':t<T.stopB?'stopping':t<T.resTap+0.4?'off':t<T.parkB?'ready':t<T.go2?'parked':'moving';
  $('sheet').innerHTML=sheet(state,kmh,12.4+d/1000*2.1);
  // overlays
- for(const n of ['more','geo','pb','wa','sms']){const x=slideX(n,t);$(n).style.display=x<720?'block':'none';$(n).style.transform=`translateX(${x}px)`}
+ for(const n of ['more','geo','pb','wa','sms','vm']){const x=slideX(n,t);$(n).style.display=x<720?'block':'none';$(n).style.transform=`translateX(${x}px)`}
  // more scroll + highlights
  let scr=0; if(t>T.scrA)scr=-760*ease(prog(t,T.scrA,T.scrB)); if(t>T.scrC)scr=-760*(1-ease(prog(t,T.scrC,T.scrD)));
  $('morebody').style.transform=`translateY(${scr}px)`;
@@ -516,6 +567,112 @@ window.render=function(t){
   const s=prog(t,o0+1.25,o0+1.75);$('soon').style.opacity=s;$('soon').style.transform=`scale(${s<1?0.4+0.6*back(s):1+0.03*Math.sin((t-o0-1.75)*5)})`}
 };
 ['1','2'].forEach(k=>{const b=$('sb'+k);$('sa'+k).style.top=(b.offsetTop+b.offsetHeight-58)+'px'});$('st2').style.top=($('sb1').offsetTop+$('sb1').offsetHeight+30)+'px';$('sb2').style.top=($('sb1').offsetTop+$('sb1').offsetHeight+76)+'px';['2'].forEach(k=>{const b=$('sb'+k);$('sa'+k).style.top=(b.offsetTop+b.offsetHeight-58)+'px'});
+
+// ---------- voice render (inside old timeline) ----------
+function vmRender(t){
+ const conn=t>T.vmConn; const sec=Math.max(0,Math.floor(t-T.vmConn));
+ $('vms').textContent=conn?`🔴 Live listening · 00:${String(sec).padStart(2,'0')}`:'Tracker aap ko call kar raha hai…';
+ ['vr1','vr2','vr3'].forEach((id,i)=>{const k=((t*0.9+i/3)%1);$(id).style.transform=`scale(${1+k*0.9})`;$(id).style.opacity=(1-k)*(conn?0.9:0.6)});
+ document.querySelectorAll('#wave i').forEach((e,i)=>{const a=conn?(0.25+0.75*Math.abs(Math.sin(t*7.3+i*0.7)*Math.sin(t*3.1+i*0.31)+0.15*Math.sin(t*19+i*2.1))):0.06;e.style.height=(10+150*Math.min(1,a))+'px';e.style.opacity=conn?1:0.4});
+}
+// ---------- satellite intro ----------
+const SAT=8.0, A0=3.05, LHR=[74.3429,31.5161];
+const countries=topojson.feature(WORLD,WORLD.objects.countries);
+const pak=countries.features.filter(f=>+f.id===586);
+const others={type:'FeatureCollection',features:countries.features.filter(f=>+f.id!==586)};
+const grat=d3.geoGraticule10();
+const proj=d3.geoOrthographic().translate([540,1120]).clipAngle(90).precision(0.6);
+const gp=d3.geoPath(proj);
+const ss=$('satsvg');
+ss.innerHTML=`<defs><radialGradient id="oc" cx="38%" cy="32%" r="75%"><stop offset="0" stop-color="#2F86C9"/><stop offset=".7" stop-color="#0F3F78"/><stop offset="1" stop-color="#071F45"/></radialGradient>
+ <radialGradient id="atm" r="50%"><stop offset=".86" stop-color="rgba(90,200,255,0)"/><stop offset=".92" stop-color="rgba(110,210,255,.55)"/><stop offset="1" stop-color="rgba(90,200,255,0)"/></radialGradient>
+ <radialGradient id="shd" cx="34%" cy="28%" r="80%"><stop offset=".45" stop-color="rgba(0,0,0,0)"/><stop offset="1" stop-color="rgba(0,8,25,.6)"/></radialGradient>
+ <linearGradient id="spc" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#01030C"/><stop offset=".6" stop-color="#03142A"/><stop offset="1" stop-color="#062B3D"/></linearGradient>
+ <linearGradient id="beam" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="rgba(110,225,235,.9)"/><stop offset="1" stop-color="rgba(110,225,235,.15)"/></linearGradient></defs>
+ <rect width="1080" height="1920" fill="url(#spc)"/><g id="stars"></g><g id="satB"></g>
+ <circle id="atmo" fill="url(#atm)"/><path id="sph" fill="url(#oc)"/><path id="grat" fill="none" stroke="rgba(255,255,255,.13)" stroke-width="1.2"/>
+ <path id="land" fill="#3E9F6A" stroke="#2A7A50" stroke-width="1"/><path id="pak" stroke="#FFFFFF" stroke-width="2"/>
+ <circle id="shd" fill="url(#shd)"/><g id="lbl"></g><g id="beams"></g><g id="lhr"></g><g id="satF"></g>`;
+{let st='';seed=11;for(let i=0;i<260;i++){st+=`<circle cx="${(rnd()*1080).toFixed(0)}" cy="${(rnd()*1920).toFixed(0)}" r="${(0.6+rnd()*2.2).toFixed(1)}" fill="#fff" data-p="${(rnd()*6.28).toFixed(2)}"/>`}$('stars').innerHTML=st}
+const starEls=[...document.querySelectorAll('#stars circle')];
+const satArt=(x,y,r,sc,op)=>`<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${r.toFixed(1)}) scale(${sc.toFixed(3)})" opacity="${op.toFixed(2)}">
+ <rect x="-118" y="-20" width="82" height="40" fill="#1D3F8F" stroke="#9CC7FF" stroke-width="3"/><path d="M-98-20v40M-77-20v40M-56-20v40M-118 0h82" stroke="#9CC7FF" stroke-width="2"/>
+ <rect x="36" y="-20" width="82" height="40" fill="#1D3F8F" stroke="#9CC7FF" stroke-width="3"/><path d="M56-20v40M77-20v40M98-20v40M36 0h82" stroke="#9CC7FF" stroke-width="2"/>
+ <path d="M-36 0h-0M-36 0H36" stroke="#CBD5E1" stroke-width="5"/>
+ <rect x="-26" y="-30" width="52" height="60" rx="8" fill="#E8B64A" stroke="#8B6A1E" stroke-width="3"/><path d="M-26-10h52M-26 10h52" stroke="#B58A2C" stroke-width="2"/>
+ <path d="M0 30v16" stroke="#CBD5E1" stroke-width="4"/><path d="M-22 58 Q0 36 22 58 Z" fill="#E2E8F0" stroke="#94A3B8" stroke-width="2"/><circle cx="0" cy="62" r="5" fill="#F87171"/></g>`;
+$('satcap').innerHTML=[['#1A73E8',I.locate,'SATELLITE GPS','14+ satellites se live tracking','Space se seedha aap ki gaari tak — har second asal location'],['#16A34A',I.pin,'LIVE · LAHORE','Gaari ki har movement live','Satellite lock: 14 · Accuracy ±3 m']].map((c,i)=>`<div class="capset" id="sc${i}"><div class="pill" style="background:${c[0]}">${svg(c[1])}${c[2]}</div><div class="h">${c[3]}</div><div class="s">${c[4]}</div></div>`).join('');
+$('hbars').innerHTML=Array.from({length:14},()=>'<i></i>').join('');
+$('scw').innerHTML=buildWorld('s');
+$('scw').querySelector('svg').insertAdjacentHTML('beforeend','<polyline id="strail" fill="none" stroke="#16A34A" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>');
+function satRender(u){
+ // stars
+ starEls.forEach((e,i)=>{e.setAttribute('opacity',(0.35+0.65*Math.abs(Math.sin(u*1.3+ +e.dataset.p))).toFixed(2))});
+ // globe rotation + zoom
+ const rk=ease(prog(u,0,4.2));
+ const lon=-25+(LHR[0]+25)*rk, lat=8+(LHR[1]-8)*rk;
+ const zk=prog(u,3.7,6.2); const Rr=400*Math.pow(9000/400,ease(zk))*(1+0.05*prog(u,0,3.7));
+ const cy=1120+60*ease(zk);
+ proj.rotate([-lon,-lat]).scale(Rr).translate([540,cy]);
+ proj.clipExtent(Rr>700?[[-50,-50],[1130,1970]]:null);
+ $('sph').setAttribute('d',gp({type:'Sphere'}));$('grat').setAttribute('d',gp(grat));$('grat').setAttribute('opacity',1-prog(u,4.4,5.2));
+ $('land').setAttribute('d',gp(others));$('pak').setAttribute('d',gp({type:'FeatureCollection',features:pak}));
+ const pf=prog(u,1.5,2.6)*(1-prog(u,5.0,5.8));$('pak').setAttribute('fill',`rgba(242,184,75,${(0.25+0.75*pf).toFixed(2)})`);$('pak').setAttribute('fill-opacity',1);
+ if(pf<0.02)$('pak').setAttribute('fill','#3E9F6A');
+ const at2=Rr<2000; $('atmo').setAttribute('cx',540);$('atmo').setAttribute('cy',cy);$('atmo').setAttribute('r',Rr*1.16);$('atmo').style.display=at2?'':'none';
+ $('shd').setAttribute('cx',540);$('shd').setAttribute('cy',cy);$('shd').setAttribute('r',Rr);$('shd').setAttribute('opacity',1-prog(u,3.9,4.8));
+ // labels
+ const lp=proj(LHR); const vis=d3.geoDistance(LHR,[lon,lat])<1.45;
+ const po=proj([69.5,29.8]); const lo=prog(u,1.8,2.4)*(1-prog(u,4.6,5.2));
+ $('lbl').innerHTML=lo>0.01&&po?`<text x="${po[0]}" y="${po[1]}" font-size="${(26+12*ease(zk)).toFixed(0)}" font-weight="800" fill="#fff" text-anchor="middle" opacity="${lo}" stroke="rgba(0,0,0,.45)" stroke-width="5" paint-order="stroke" letter-spacing="3">PAKISTAN</text>`:'';
+ let lh='';
+ if(vis&&lp){const o=prog(u,2.0,2.5)*(1-prog(u,5.4,5.9));
+  for(let i=0;i<3;i++){const k=(u*0.8+i/3)%1;lh+=`<circle cx="${lp[0]}" cy="${lp[1]}" r="${10+k*70}" fill="none" stroke="#FF8A3D" stroke-width="4" opacity="${(1-k)*o}"/>`}
+  lh+=`<circle cx="${lp[0]}" cy="${lp[1]}" r="11" fill="#FF6A1A" stroke="#fff" stroke-width="4" opacity="${o}"/>
+  <g opacity="${o}" transform="translate(${lp[0]+26} ${lp[1]-30})"><rect width="250" height="56" rx="28" fill="#fff"/><text x="125" y="37" font-size="27" font-weight="800" fill="#0F172A" text-anchor="middle">📍 Lahore</text></g>`}
+ $('lhr').innerHTML=lh;
+ // satellites
+ const fly=ease(prog(u,3.8,5.0)); let sb='',sf='',bm='';
+ const main=[540+30*Math.sin(u*0.7),480+14*Math.sin(u*1.1)-fly*700];
+ const orbit=[0,1.26,2.51,3.77,5.03].map((a0,i)=>{const a=a0+u*0.32; const ex=560+fly*500, ey=210+fly*200; const tilt=-0.35;
+  const x=Math.cos(a)*ex, y=Math.sin(a)*ey; return {x:540+x*Math.cos(tilt)-y*Math.sin(tilt), y:1120+x*Math.sin(tilt)+y*Math.cos(tilt), front:Math.sin(a)>-0.15, a}});
+ const so=prog(u,0.3,1.0);
+ orbit.forEach((o,i)=>{const art=satArt(o.x,o.y,o.a*30,o.front?0.62:0.4,so*(o.front?1:0.55)*(1-fly));if(o.front)sf+=art;else sb+=art});
+ sf+=satArt(main[0],main[1],-8+4*Math.sin(u),1.05,so);
+ // beams + pulses to Lahore
+ const bo=prog(u,1.0,1.6)*(1-prog(u,4.0,4.6));
+ if(vis&&lp&&bo>0.01){
+  [main,...orbit.filter(o=>o.front).map(o=>[o.x,o.y])].forEach((p,i)=>{
+   bm+=`<line x1="${p[0]}" y1="${p[1]}" x2="${lp[0]}" y2="${lp[1]}" stroke="rgba(110,225,235,${(0.55*bo).toFixed(2)})" stroke-width="${i?3:5}" stroke-dasharray="14 12" stroke-dashoffset="${(-u*90).toFixed(0)}"/>`;
+   for(let k=0;k<2;k++){const f=(u*0.9+i*0.17+k*0.5)%1;bm+=`<circle cx="${p[0]+(lp[0]-p[0])*f}" cy="${p[1]+(lp[1]-p[1])*f}" r="${i?7:10}" fill="#B9F6FF" opacity="${bo}"/>`}});
+  for(let k=0;k<3;k++){const f=(u*0.7+k/3)%1;const r=50+f*260;bm+=`<path d="M${main[0]-r*0.5} ${main[1]+40+r*0.866} A${r} ${r} 0 0 0 ${main[0]+r*0.5} ${main[1]+40+r*0.866}" fill="none" stroke="#6EE1EB" stroke-width="5" opacity="${(1-f)*bo}"/>`}}
+ $('satB').innerHTML=sb;$('satF').innerHTML=sf;$('beams').innerHTML=bm;
+ // HUD
+ const n=Math.round(14*prog(u,1.0,3.3)); $('hn').textContent=n;
+ document.querySelectorAll('#hbars i').forEach((e,i)=>e.className=i<n?'on':'');
+ const lock=n>=14; $('hlock').textContent=lock?'● GPS LOCK ✓':'● Searching satellites…';$('hlock').style.color=lock?'#22C55E':'#FBBF24';
+ $('hacc').textContent=u<1.2?'—':`±${Math.max(3,Math.round(40-37*prog(u,1.2,3.3)))} m`;
+ $('hpos').textContent=u<2.2?'—':'31.5161° N, 74.3429° E';
+ $('hud').style.opacity=prog(u,0.6,1.1);
+ // captions
+ const c0=Math.min(prog(u,0.4,0.9),1-prog(u,5.2,5.6)),c1=prog(u,5.9,6.4);
+ $('sc0').style.opacity=c0;$('sc0').style.transform=`translateX(${(1-out(prog(u,0.4,1.0)))*-80}px)`;$('sc1').style.opacity=c1;$('sc1').style.transform=`translateX(${(1-out(c1))*-80}px)`;
+ // city
+ const co=prog(u,5.2,6.1); $('satcity').style.opacity=co; $('satcity').style.display=co>0?'block':'none';
+ if(co>0){const uu=u-5.2; const d=250+uu*150; const p=at(d); const z=0.45+0.55*out(prog(u,5.2,7.2));
+  $('scw').style.transform=`translate(${540-p.x*z}px,${1180-p.y*z}px) scale(${z})`;
+  $('scar').style.transform=`rotate(${heading(d)}deg) scale(${0.6+0.4*z})`;
+  const pts=[];for(const g of segs){if(g.s<d)pts.push(g.a.join(','))}pts.push(p.x.toFixed(1)+','+p.y.toFixed(1));$('strail').setAttribute('points',pts.join(' '));
+  ['sr1','sr2'].forEach((id,i)=>{const k=(u*0.8+i/2)%1;const r=70+k*170;const e=$(id);e.style.width=e.style.height=2*r+'px';e.style.marginLeft=e.style.marginTop=-r+'px';e.style.opacity=1-k});
+  $('schs').textContent=Math.round(46+Math.sin(u*2)*2)+' km/h'}
+}
+window.render=function(t){
+ if(t<A0||t>=A0+SAT){$('sat').style.display='none';const tt=t<A0?t:t-SAT;oldRender(tt);vmRender(tt);return}
+ oldRender(A0);$('intro').style.display='none';
+ const u=t-A0;$('sat').style.display='block';satRender(u);
+ let wy=2200; if(u<0.4)wy=-280-1920*ease(u/0.4); else if(u>SAT-0.5)wy=1920-2200*ease((u-(SAT-0.5))/0.5);
+ $('wipe').style.top=wy+'px';
+};
 window.TL=T; window.TEXIT=()=>tExit;
 window.render(0);
 </script></body></html>
