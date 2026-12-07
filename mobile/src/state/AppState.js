@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { AppState as RNAppState } from 'react-native';
-import { api, loginAs, resumeOwnAccount, socketUrl } from '../api/server';
+import { api, socketUrl, switchTo } from '../api/server';
 import { logInfo, logWarn } from './log';
 import { handleNotificationTaps, promptSetupOnce, registerPush } from './push';
 
@@ -249,31 +249,29 @@ export function AppProvider({ children }) {
     setFleetMode(null);
   }, [user?.id]);
 
-  // enter a customer's account; from inside one, a customer of the home account is entered from home
+  // enter a customer's account, or go back (the home account's own id)
   const switchAccount = useCallback(
     async (account) => {
       const home = homeUser || user;
-      if (account.id === home.id) {
-        const own = await resumeOwnAccount();
-        setHomeUser(null);
-        setUserState(own);
-        return own;
-      }
-      let entered;
-      try {
-        entered = await loginAs(account.id);
-      } catch (error) {
-        if (!homeUser) throw error;
-        await resumeOwnAccount();
-        entered = await loginAs(account.id);
-      }
+      const entered = await switchTo(account.id);
       logInfo('account', `switched to account ${account.id}`);
-      setHomeUser(home);
+      setHomeUser(entered.id === home.id ? null : home);
       setUserState(entered);
       return entered;
     },
     [homeUser, user],
   );
+
+  // the app reopened inside a customer's account: the server says who signed in
+  useEffect(() => {
+    if (!user || homeUser) return;
+    api('api/xmart/account')
+      .then((result) => {
+        if (result?.home && result.home.id !== user.id) setHomeUser(result.home);
+      })
+      .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id]);
 
   const viewDevice = useCallback((device, position) => {
     setExtraDevices((previous) => ({ ...previous, [device.id]: device }));

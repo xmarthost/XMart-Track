@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, BackHandler, FlatList, Image, Modal, Platform, Pressable, StyleSheet, Text, TextInput, ToastAndroid, View } from 'react-native';
+import { ActivityIndicator, BackHandler, FlatList, Image, Modal, Platform, Pressable, StyleSheet, Text, TextInput, ToastAndroid, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router, useFocusEffect, useNavigation } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -43,7 +43,7 @@ const BAR_SPACE = 84; // the Full Map option bar and its margin
 const homeLabel = { classic: 'List', list: 'List', fullmap: 'Vehicles', pro: 'Vehicles', dashboard: 'Dashboard', split: 'Split', simple: 'Vehicles' };
 
 export default function Monitor() {
-  const { user, homeUser, switchAccount, devices: ownDevices, positions: ownPositions, trails, selectedId, setSelectedId, refresh, loaded, fleet, fleetMode, setFleetMode } = useApp();
+  const { user, homeUser, devices: ownDevices, positions: ownPositions, trails, selectedId, setSelectedId, refresh, loaded, fleet, fleetMode, setFleetMode } = useApp();
   const [pickerOpen, setPickerOpen] = useState(false);
   // dealer / admin, or inside a customer's account: the header name opens the account switcher
   const canSwitch = isManager(user) || Boolean(homeUser);
@@ -515,20 +515,6 @@ export default function Monitor() {
                 </Pressable>
               )}
             </View>
-            {homeUser && (
-              <Pressable style={[styles.modeBar, styles.switchBar]} onPress={() => setPickerOpen(true)}>
-                <MaterialIcons name="switch-account" size={18} color={colors.amber} />
-                <Text style={[styles.modeText, { color: colors.amber }]} numberOfLines={1}>
-                  {`Customer account: ${user?.name}`}
-                </Text>
-                <Pressable
-                  onPress={() => switchAccount(homeUser).catch((error) => Alert.alert('Could not go back', String(error?.message || error)))}
-                  hitSlop={10}
-                >
-                  <Text style={styles.switchBack}>Back to mine</Text>
-                </Pressable>
-              </Pressable>
-            )}
             {modeTitle && (
               <Pressable style={styles.modeBar} onPress={() => setPickerOpen(true)}>
                 <MaterialIcons name="groups" size={18} color="#7C3AED" />
@@ -637,8 +623,6 @@ const styles = StyleSheet.create({
   headerIcon: { position: 'absolute', left: 16, width: 28, height: 28 },
   headerTitle: { fontSize: 18, fontWeight: '700', color: colors.headerText },
   headerSwitch: { flexDirection: 'row', alignItems: 'center', maxWidth: '62%' },
-  switchBar: { backgroundColor: `${colors.amber}1F` },
-  switchBack: { color: colors.amber, fontWeight: '800', fontSize: 13 },
   segment: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: colors.border },
   segmentItem: { flex: 1, alignItems: 'center', paddingVertical: 10 },
   segmentText: { fontSize: 16, color: colors.muted, fontWeight: '600' },

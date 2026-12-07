@@ -100,17 +100,9 @@ export async function restoreSession() {
   }
 }
 
-// Dealer / admin: enter a customer's account (like WanWay). The server switches this session to the
-// customer; everything after it (vehicles, commands, settings) is done as that customer.
-export const loginAs = (userId) => api(`api/session/${userId}`);
-
-// Back to the account that signed in on this phone (its saved token), after loginAs.
-export async function resumeOwnAccount() {
-  const raw = await SecureStore.getItemAsync(SESSION_KEY);
-  const { token } = raw ? JSON.parse(raw) : {};
-  if (!token) throw new Error('Please sign in again to go back to your account.');
-  return api(`api/session?token=${encodeURIComponent(token)}`);
-}
+// Dealer / admin: enter a customer's account (like WanWay), or go back with the own account's id. The
+// server remembers in the session who signed in, so going back always works.
+export const switchTo = (userId) => api(`api/xmart/account/switch/${userId}`, { method: 'POST' });
 
 export async function logout() {
   try {

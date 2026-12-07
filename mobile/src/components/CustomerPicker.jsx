@@ -145,7 +145,9 @@ export default function CustomerPicker({ visible, onClose }) {
             <Text style={styles.section}>Customers</Text>
           </>
         )}
-        {accounts == null ? (
+        {accounts == null && homeUser ? (
+          <Text style={styles.empty}>{`Tap ${home.name} above to go back; your customers are listed there.`}</Text>
+        ) : accounts == null ? (
           <ActivityIndicator style={{ marginTop: 20 }} color={colors.teal} />
         ) : (
           <FlatList
