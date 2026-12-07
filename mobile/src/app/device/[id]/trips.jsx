@@ -5,13 +5,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialIcons } from '@expo/vector-icons';
 import { api } from '../../../api/server';
 import { useApp } from '../../../state/AppState';
-import { colors, duration, kmh } from '../../../state/status';
+import { colors, duration, kmh, pkDate } from '../../../state/status';
 import { Chips } from '../../../components/ui';
 
 const pad = (n) => String(n).padStart(2, '0');
 const dayKey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const clock = (t) => {
-  const d = new Date(t);
+  const d = pkDate(t);
   return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
 const km = (meters) => `${((meters || 0) / 1000).toFixed(1)} km`;

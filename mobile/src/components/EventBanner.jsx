@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useApp } from '../state/AppState';
-import { colors, eventLabels } from '../state/status';
+import { colors, eventLabels, pkDate } from '../state/status';
 import { logInfo } from '../state/log';
 
 const styleFor = (event) => {
@@ -58,7 +58,7 @@ export default function EventBanner() {
 
   if (!current) return null;
   const look = styleFor(current);
-  const time = new Date(current.eventTime);
+  const time = pkDate(current.eventTime);
   const hhmm = `${String(time.getHours()).padStart(2, '0')}:${String(time.getMinutes()).padStart(2, '0')}`;
 
   return (

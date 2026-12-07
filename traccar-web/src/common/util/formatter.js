@@ -35,11 +35,14 @@ export const formatEnergy = (value, t) =>
 export const formatConsumption = (value, t) =>
   `${value.toFixed(2)} ${t('sharedLiterPerHourAbbreviation')}`;
 
+export const XM_TIMEZONE = 'Asia/Karachi';
+
 export const formatTime = (value, format) => {
   if (value) {
     const d = dayjs(value).toDate();
-    const dateConfig = { year: 'numeric', month: '2-digit', day: '2-digit' };
-    const minuteConfig = { hour: '2-digit', minute: '2-digit' };
+    // XMart: every time on the site is Pakistan time, the same as in the app, SMS and WhatsApp
+    const dateConfig = { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: XM_TIMEZONE };
+    const minuteConfig = { hour: '2-digit', minute: '2-digit', timeZone: XM_TIMEZONE };
     const secondConfig = { ...minuteConfig, second: '2-digit' };
     switch (format) {
       case 'date':

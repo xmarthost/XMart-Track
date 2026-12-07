@@ -1,14 +1,17 @@
 import { useRef, useState } from 'react';
 import { ActivityIndicator, Animated, PanResponder, StyleSheet, Text, View } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
-import { colors } from '../state/status';
+import { colors, pkDate } from '../state/status';
 
 const TRIGGER = 70;
 const HOLD = 56;
 
 const pad = (n) => String(n).padStart(2, '0');
-const stamp = (date) =>
-  date ? `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}` : '--';
+const stamp = (time) => {
+  if (!time) return '--';
+  const date = pkDate(time);
+  return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+};
 
 // Pull-down refresh header like common tracking apps:
 // "Pull down to refresh" (arrow down) → "Release to refresh" (arrow up) → "Refreshing" (spinner)

@@ -67,10 +67,19 @@ export const shortDuration = (ms) => {
 
 const pad2 = (n) => String(n).padStart(2, '0');
 // today: 09:11:12, other days: 2026-11-29
+// All times in the app are Pakistan time (UTC+5, no daylight saving), the same as in the SMS and
+// WhatsApp alerts, whatever time zone the phone is set to. pkDate() returns a Date whose local
+// getters (getHours, getDate, ...) read Pakistan time; use it only for showing times.
+export const PK_OFFSET_MINUTES = 300;
+export const pkDate = (time) => {
+  const d = new Date(time);
+  return new Date(d.getTime() + (PK_OFFSET_MINUTES + d.getTimezoneOffset()) * 60000);
+};
+
 export const clockOrDate = (time) => {
   if (!time) return '';
-  const d = new Date(time);
-  const now = new Date();
+  const d = pkDate(time);
+  const now = pkDate(Date.now());
   if (d.toDateString() === now.toDateString()) return `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
   return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 };
@@ -132,7 +141,7 @@ export const since = (time) => (time ? duration(Date.now() - new Date(time).getT
 const pad = (n) => String(n).padStart(2, '0');
 export const formatDateTime = (time, seconds = true) => {
   if (!time) return '--';
-  const d = new Date(time);
+  const d = pkDate(time);
   const base = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
   return seconds ? `${base}:${pad(d.getSeconds())}` : base;
 };

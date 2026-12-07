@@ -50,9 +50,12 @@ public final class UserUtil {
         return lookupStringAttribute(server, user, "volumeUnit", "ltr");
     }
 
+    public static final String DEFAULT_TIMEZONE = "Asia/Karachi";
+
     public static TimeZone getTimezone(Server server, User user) {
+        // XMart: Pakistan time unless the admin or the user chose another zone
         String timezone = lookupStringAttribute(server, user, "timezone", null);
-        return timezone != null ? TimeZone.getTimeZone(timezone) : TimeZone.getDefault();
+        return TimeZone.getTimeZone(timezone != null && !timezone.isBlank() ? timezone : DEFAULT_TIMEZONE);
     }
 
     public static String getLanguage(Server server, User user) {
