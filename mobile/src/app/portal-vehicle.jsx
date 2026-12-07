@@ -8,7 +8,7 @@ import { colors, getState } from '../state/status';
 import { vehicleIcon } from '../state/vehicleLook';
 import TrackMap from '../map/TrackMap';
 import VehicleSheet from '../components/VehicleSheet';
-import { moveDuration } from '../map/smoothMotion';
+import { moveInfo } from '../map/smoothMotion';
 
 // A dealer's or customer's vehicle opened from the dealer / admin portal. It is not on this account,
 // so it never shows in Monitor; this screen loads it and refreshes its position every 10 seconds.
@@ -40,7 +40,7 @@ export default function PortalVehicle() {
           cameraRef.current?.easeTo({
             center: [p.longitude, p.latitude],
             zoom: centered.current ? undefined : 16,
-            duration: centered.current ? moveDuration(deviceId, p.latitude, p.longitude) : 600,
+            duration: !centered.current ? 600 : moveInfo(deviceId, p.latitude, p.longitude).jump ? 0 : moveInfo(deviceId, p.latitude, p.longitude).duration,
             easing: 'linear',
           });
           centered.current = true;

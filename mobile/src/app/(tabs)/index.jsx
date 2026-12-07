@@ -11,7 +11,7 @@ import MapButtons from '../../components/MapButtons';
 import PullToRefresh from '../../components/PullToRefresh';
 import CustomerPicker from '../../components/CustomerPicker';
 import TrackMap from '../../map/TrackMap';
-import { moveDuration } from '../../map/smoothMotion';
+import { moveInfo } from '../../map/smoothMotion';
 import { findStyle, mapStyles } from '../../map/mapStyles';
 import { chooseMapStyle, setTraffic, useMapState } from '../../map/mapState';
 import { vehicleIcon } from '../../state/vehicleLook';
@@ -152,20 +152,30 @@ export default function Monitor() {
     if (lastCenteredRef.current === key) return;
     const first = !lastCenteredRef.current?.startsWith(`${selectedId}:`);
     lastCenteredRef.current = key;
+    const move = moveInfo(selectedId, selectedPosition.latitude, selectedPosition.longitude);
     if (first) {
       centerOn(selectedPosition);
+    } else if (move.jump) {
+      // back after the screen was off, or a long way at once: go straight there (a long glide made the
+      // map load tiles all along the way and stay empty)
+      cameraRef.current.easeTo({ center: [selectedPosition.longitude, selectedPosition.latitude], bearing: 0, padding, duration: 0 });
     } else {
       // glide with the car: same duration and linear speed as the car's own smooth movement
       cameraRef.current.easeTo({
         center: [selectedPosition.longitude, selectedPosition.latitude],
         bearing: 0,
         padding,
-        duration: moveDuration(selectedId, selectedPosition.latitude, selectedPosition.longitude),
+        duration: move.duration,
         easing: 'linear',
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedId, selectedPosition, view]);
+
+  // another account (switching customers): the first fix of its vehicle centres the map again
+  useEffect(() => {
+    lastCenteredRef.current = null;
+  }, [user?.id]);
 
   // a vehicle without any location yet (new tracker, no GPS yet): show it at 0,0 in the open sea, like
   // other tracking apps, instead of leaving the map on another vehicle's place

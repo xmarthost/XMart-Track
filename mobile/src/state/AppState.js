@@ -158,6 +158,12 @@ export function AppProvider({ children }) {
     };
     refresh().catch(() => {});
     connect();
+    // back from the background: latest positions at once (the socket may still be reconnecting)
+    const resume = RNAppState.addEventListener('change', (state) => {
+      if (state !== 'active') return;
+      api('api/positions').then(applyPositions).catch(() => {});
+      if (socketRef.current?.readyState !== 1) socketRef.current?.close();
+    });
     const timer = setInterval(() => {
       api('api/positions').then(applyPositions).catch(() => {});
     }, 10000);
@@ -165,6 +171,7 @@ export function AppProvider({ children }) {
       closed = true;
       clearTimeout(retry);
       clearInterval(timer);
+      resume.remove();
       socketRef.current?.close();
     };
     // reconnect only when a different user signs in, not when the user's attributes change

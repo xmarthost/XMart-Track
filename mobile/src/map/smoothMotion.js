@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 import { distanceM } from './roadMatch';
 
 // Smooth car movement like ride-hailing and delivery apps. The tracker sends a fix every few
@@ -10,31 +11,48 @@ import { distanceM } from './roadMatch';
 const MIN_MS = 1000;
 const MAX_MS = 30000;
 const FIRST_MS = 1500;
-const JUMP_M = 2000; // farther than this: no animation (new trip, GPS jump)
+const JUMP_M = 500; // at least this far, and farther than the car can drive in the time: no animation
+const MAX_MPS = 45; // 160 km/h
+const STALE_MS = 120000; // no fix seen for this long (no network): no animation
 const FRAME_MS = 50; // about 20 frames per second
 const LOOK_AHEAD_M = 8; // heading = direction to the point a few metres ahead on the path
 const TURN_MS = 600; // how long the car takes to turn to a new heading when it starts moving
 
-const timing = new Map(); // id -> { key, at, gap, duration }
+const timing = new Map(); // id -> { key, at, gap, duration, jump, lon, lat }
+
+// while the screen is off the app gets no fixes; the first fix after it comes back is put straight on
+// the map (the car must not drive across houses from where it was to where it is now)
+let resumedAt = 0;
+AppState.addEventListener('change', (state) => {
+  if (state === 'active') resumedAt = Date.now();
+});
 
 // How long the move to this fix should take; the same answer for the map and the camera.
 // It follows the usual time between fixes (smoothed), so one late or early fix does not make the car
 // race or crawl.
-export function moveDuration(id, latitude, longitude) {
+export const moveDuration = (id, latitude, longitude) => moveInfo(id, latitude, longitude).duration;
+
+// { duration, jump }: jump = put the car (and the camera) straight on the new fix, without a glide
+export function moveInfo(id, latitude, longitude) {
   const key = `${latitude}:${longitude}`;
   const known = timing.get(id);
-  if (known?.key === key) return known.duration;
+  if (known?.key === key) return known;
   const now = Date.now();
   if (!known) {
-    timing.set(id, { key, at: now, gap: null, duration: FIRST_MS });
-    return FIRST_MS;
+    const first = { key, at: now, gap: null, duration: FIRST_MS, jump: true, lon: longitude, lat: latitude };
+    timing.set(id, first);
+    return first;
   }
+  const moved = distanceM([known.lon, known.lat], [longitude, latitude]);
+  const jump =
+    now - known.at > STALE_MS || known.at < resumedAt || moved > Math.max(JUMP_M, (MAX_MPS * (now - known.at)) / 1000);
   const raw = Math.min(MAX_MS, Math.max(MIN_MS, now - known.at));
   const gap = known.gap ? known.gap * 0.6 + raw * 0.4 : raw;
   // a little longer than the usual gap, so the car is still rolling when the next fix arrives
   const duration = Math.min(MAX_MS, Math.max(MIN_MS, Math.max(raw, gap) * 1.05));
-  timing.set(id, { key, at: now, gap, duration });
-  return duration;
+  const info = { key, at: now, gap: jump ? known.gap : gap, duration, jump, lon: longitude, lat: latitude };
+  timing.set(id, info);
+  return info;
 }
 
 const turn = (from, to) => ((((to - from) % 360) + 540) % 360) - 180; // shortest way round
@@ -135,9 +153,9 @@ export function useSmoothCars(cars, enabled = true, paths = null) {
       const target = [car.longitude, car.latitude];
       const a = anim.current[car.id];
       if (a && a.to[0] === target[0] && a.to[1] === target[1]) return;
-      const duration = moveDuration(car.id, car.latitude, car.longitude);
+      const { duration, jump } = moveInfo(car.id, car.latitude, car.longitude);
       const current = a ? position(a, now) : null;
-      if (!current || distanceM(current.coords, target) > JUMP_M) {
+      if (!current || jump) {
         anim.current[car.id] = makeAnim([target, target], car.course || 0, car.course || 0, now, 1);
         return;
       }
