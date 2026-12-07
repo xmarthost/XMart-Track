@@ -136,7 +136,8 @@ grep -a "353701092411038" /opt/xmart-track/logs/tracker-server.log | tail -50
   customer's account with `POST /api/xmart/account/switch/{id}` (`XmartAccountResource`; the session keeps
   `xmHomeUserId`) and goes back the same way with their own id; `GET /api/xmart/account` gives the home
   account after the app reopens. Push is not registered while inside a customer's account. Command waiting / reply dialog and `device/[id]/command-logs`.
-  Playback (`device/[id]/playback`, `components/PlaybackCalendar` using `/api/reports/summary?daily=true`).
+  Playback (`device/[id]/playback`, `components/PlaybackCalendar` using `/api/reports/summary?daily=true`;
+  the route from `/api/xmart/track` = `XmartTrackResource`, compact gzip points).
   Geofence map place search: `components/PlaceSearch` (built-in Pakistani cities + OpenStreetMap search).
 - Rules: keep buttons above the navigation bar (`useContentStyle()` / `useSafeAreaInsets()`), and run
   `mobile/scripts/check.sh` before every app release.
