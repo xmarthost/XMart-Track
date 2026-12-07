@@ -47,6 +47,7 @@ All releases: https://github.com/xmarthost/XMart-Track/releases
 | v2.17.1 | 2026-12-02 | New XMart Track app icon (the new X logo with the orange pin), on a dark blue background on the phone and on the start screen; new Google Play pictures (icon, feature graphic and 5 phone screenshots in `docs/play/`). |
 | v2.17.2 | 2026-12-02 | App icon in the app colours: the X logo with the orange pin is now on teal instead of dark blue; the start screen is teal again like before; Google Play pictures updated to match. |
 | v2.17.3 | 2026-12-02 | Final XMart Track logo (white and green X with the orange pin and ring) on a white background: app icon, start screen (now white), login and header logo; Google Play pictures updated. |
+| v2.18.0 | 2026-12-07 | Pakistan time (Asia/Karachi) everywhere by default: SMS, WhatsApp, push, app and website show the same time. Commands: the app waits on screen until the tracker replies and shows the reply with Copy / Share; new Command Logs page (button at the top right) with name, IMEI, content, send time, account, status, reply and reply time; the replies list under the commands is removed. Geofence option "Cut engine when the vehicle leaves" (cut only at 20 km/h or slower, nothing is cut if the vehicle comes back first) and a city / place search on the geofence map. Dealers switch into a customer's account like WanWay: tap the name at the top, search customers (name, username, phone or car number) with online / total vehicles, and go back the same way. |
 
 ## Earlier versions (before 2.0.0, by commit)
 

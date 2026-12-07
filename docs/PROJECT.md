@@ -100,6 +100,12 @@ grep -a "353701092411038" /opt/xmart-track/logs/tracker-server.log | tail -50
   customer texts, editable by the admin as server attributes `xm.msg.sms.<type>` / `xm.msg.wa.<type>`),
   `NotificatorXmartWhatsapp`.
 - `sms/XmartPhone`: phone number clean-up (+92 default, 03xx → +923xx; SMS only to Pakistani numbers).
+- Command Logs: `model/XmartCommandLog` (table `tc_xm_commandlog`, `schema/changelog-xm-2.18.0.xml`), written by
+  `CommandResource.send` (`?label=` gives the name) and filled with the reply by `CommandResultEventHandler`;
+  read with `/api/xmart/commandlog?deviceId=&limit=` (`XmartCommandLogResource`).
+- `handler/XmartGeofenceCut`: geofence attribute `xmCutOnExit` – after a geofence exit the engine is cut when
+  the speed is 20 km/h or less (gives up after 2 h or when the vehicle is back inside); logged in Command Logs.
+- `helper/model/UserUtil.getTimezone`: Asia/Karachi unless the server or user sets `timezone`.
 - `api/security/LoginService.findByPhone`: login with email, phone or username.
 - `api/resource/ServerResource`: secret server attributes are hidden from non-admins.
 - Main attributes: `xm.whatsappNumbers` (WhatsApp & SMS numbers), `xm.rights.noSms`, `xm.dealer.smsOff`,
@@ -125,6 +131,10 @@ grep -a "353701092411038" /opt/xmart-track/logs/tracker-server.log | tail -50
 - State: `src/state/` (`status.js` vehicle state, `vehicleLook.js` colours, `AppState`, `theme.js`).
 - Map: MapLibre (`src/map/TrackMap`, `roadMatch`, `smoothMotion`).
 - Opens on the List; Android back twice to exit.
+- Account switching (`components/CustomerPicker`, `AppState.switchAccount`): a dealer / admin enters a
+  customer's account with `GET /api/session/{id}` and goes back with the saved login token; push is not
+  registered while inside a customer's account. Command waiting / reply dialog and `device/[id]/command-logs`.
+  Geofence map place search: `components/PlaceSearch` (built-in Pakistani cities + OpenStreetMap search).
 - Rules: keep buttons above the navigation bar (`useContentStyle()` / `useSafeAreaInsets()`), and run
   `mobile/scripts/check.sh` before every app release.
 - Icon / splash: `mobile/assets/icon.png`, `adaptive-icon.png` (white background), `splash-icon.png`
