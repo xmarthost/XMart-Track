@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialIcons } from '@expo/vector-icons';
 import { api } from '../api/server';
@@ -8,62 +8,88 @@ import { colors, getState } from '../state/status';
 import { isAdmin } from '../state/role';
 
 const digits = (s) => String(s || '').replace(/\D/g, '');
+const plain = (s) => String(s || '').toLowerCase().replace(/[\s-]/g, '');
 
-// Dealer / admin: which vehicles Monitor shows — own, every customer's, or one customer's. Search by
-// name, username, email or phone; each customer shows online / total vehicles (like WanWay / WhatsGPS).
+// Account switching like WanWay: "Search My Customers" lists the dealer's customers as Name (online/total);
+// tapping one enters that customer's account (the header then shows their name and everything is done as
+// them). The dealer's own name at the top goes back. Search by name, username / email, phone or car number.
 export default function CustomerPicker({ visible, onClose }) {
   const insets = useSafeAreaInsets();
-  const { user, devices, positions, fleet, fleetMode, setFleetMode, loadFleet } = useApp();
-  const [customers, setCustomers] = useState(null);
+  const { user, homeUser, switchAccount, accounts, setAccounts, devices, fleet, fleetMode, setFleetMode, loadFleet } = useApp();
   const [query, setQuery] = useState('');
+  const [busy, setBusy] = useState(null);
+  const home = homeUser || user;
 
+  // the list belongs to the account that signed in: loaded while in it, kept while inside a customer
   useEffect(() => {
-    if (!visible) return;
-    api('api/xmart/dealer')
-      .then((data) => setCustomers(data.customers || []))
-      .catch(() => setCustomers([]));
-    loadFleet().catch(() => {});
-  }, [visible, loadFleet]);
+    if (!visible || homeUser) return;
+    Promise.all([api('api/xmart/dealer'), loadFleet().catch(() => {})])
+      .then(([data]) => setAccounts({ customers: data.customers || [], ownIds: Object.keys(devices).map(Number) }))
+      .catch(() => setAccounts((previous) => previous || { customers: [], ownIds: [] }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, homeUser]);
 
   const online = (ids) =>
     ids.filter((id) => {
-      const device = fleet.devices[id] || devices[id];
-      const state = device ? getState(device, fleet.positions[id] || positions[id]) : 'inactive';
+      const device = fleet.devices[id];
+      const state = device ? getState(device, fleet.positions[id]) : 'inactive';
       return state !== 'offline' && state !== 'inactive';
     }).length;
 
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const qd = digits(q);
-    const list = (customers || [])
+    const qd = digits(q).replace(/^92/, '').replace(/^0/, '');
+    const qp = plain(q);
+    return (accounts?.customers || [])
       .filter((c) => {
         if (!q) return true;
         const text = `${c.name} ${c.email} ${c.phone || ''}`.toLowerCase();
-        return text.includes(q) || (qd.length >= 3 && digits(c.phone).includes(qd.replace(/^92/, '').replace(/^0/, '')));
+        if (text.includes(q) || (qd.length >= 3 && digits(c.phone).includes(qd))) return true;
+        // car number / vehicle name / IMEI of any of the customer's vehicles
+        return c.deviceIds.some((id) => {
+          const d = fleet.devices[id];
+          return d && (plain(d.name).includes(qp) || String(d.uniqueId || '').includes(q));
+        });
       })
       .sort((a, b) => (b.deviceIds.length > 0) - (a.deviceIds.length > 0) || a.name.localeCompare(b.name));
-    return list;
-  }, [customers, query]);
+  }, [accounts, query, fleet]);
 
-  const ownIds = Object.keys(devices).map(Number);
-  const allIds = Object.keys(fleet.devices).map(Number);
-  const choose = (mode) => {
-    setFleetMode(mode);
-    onClose();
+  const enter = async (account) => {
+    if (account.id === user.id && fleetMode == null) {
+      onClose();
+      return;
+    }
+    setBusy(account.id);
+    try {
+      if (account.id !== user.id) await switchAccount(account);
+      setFleetMode(null);
+      setQuery('');
+      onClose();
+    } catch (error) {
+      Alert.alert('Could not open this account', String(error?.message || error).slice(0, 200));
+    } finally {
+      setBusy(null);
+    }
   };
 
-  const Row = ({ icon, color, title, sub, ids, mode }) => (
-    <Pressable style={[styles.row, fleetMode === mode && styles.rowActive]} onPress={() => choose(mode)}>
+  const Row = ({ icon, color, title, sub, ids, active, onPress, id }) => (
+    <Pressable style={[styles.row, active && styles.rowActive]} onPress={onPress} disabled={busy != null}>
       <View style={[styles.icon, { backgroundColor: `${color}1A` }]}>
         <MaterialIcons name={icon} size={22} color={color} />
       </View>
       <View style={{ flex: 1 }}>
         <Text style={styles.title} numberOfLines={1}>
-          {title} <Text style={styles.count}>{`(${online(ids)}/${ids.length})`}</Text>
+          {title} {ids ? <Text style={styles.count}>{`(${online(ids)}/${ids.length})`}</Text> : null}
         </Text>
         {sub ? <Text style={styles.sub} numberOfLines={1}>{sub}</Text> : null}
       </View>
-      {fleetMode === mode ? <MaterialIcons name="check" size={22} color={colors.teal} /> : <MaterialIcons name="chevron-right" size={22} color="#94A3B8" />}
+      {busy === id ? (
+        <ActivityIndicator color={colors.teal} />
+      ) : active ? (
+        <MaterialIcons name="check" size={22} color={colors.teal} />
+      ) : (
+        <MaterialIcons name="chevron-right" size={22} color="#94A3B8" />
+      )}
     </Pressable>
   );
 
@@ -72,12 +98,12 @@ export default function CustomerPicker({ visible, onClose }) {
       <Pressable style={styles.backdrop} onPress={onClose} />
       <View style={[styles.sheet, { paddingBottom: insets.bottom + 12 }]}>
         <View style={styles.handle} />
-        <Text style={styles.heading}>{isAdmin(user) ? 'Accounts' : 'My customers'}</Text>
+        <Text style={styles.heading}>{isAdmin(home) ? 'Search Accounts' : 'Search My Customers'}</Text>
         <View style={styles.search}>
           <MaterialIcons name="search" size={20} color={colors.muted} />
           <TextInput
             style={styles.searchInput}
-            placeholder="Name, username, email or phone"
+            placeholder="Name, username, phone or car number"
             placeholderTextColor="#94A3B8"
             value={query}
             onChangeText={setQuery}
@@ -91,12 +117,35 @@ export default function CustomerPicker({ visible, onClose }) {
         </View>
         {!query && (
           <>
-            <Row icon="person" color={colors.teal} title="My vehicles" sub={user?.name} ids={ownIds} mode={null} />
-            <Row icon="groups" color="#7C3AED" title="All, with customers' vehicles" sub="Every vehicle of you and your customers" ids={allIds} mode="all" />
+            <Row
+              id={home.id}
+              icon="person"
+              color={colors.teal}
+              title={home.name}
+              sub={homeUser ? 'Back to my account' : 'My account'}
+              ids={accounts?.ownIds}
+              active={!homeUser && fleetMode == null}
+              onPress={() => enter(home)}
+            />
+            {!homeUser && (
+              <Row
+                id="all"
+                icon="groups"
+                color="#7C3AED"
+                title="All vehicles"
+                sub="Mine and every customer's on one map"
+                ids={Object.keys(fleet.devices).map(Number)}
+                active={fleetMode === 'all'}
+                onPress={() => {
+                  setFleetMode('all');
+                  onClose();
+                }}
+              />
+            )}
             <Text style={styles.section}>Customers</Text>
           </>
         )}
-        {customers == null ? (
+        {accounts == null ? (
           <ActivityIndicator style={{ marginTop: 20 }} color={colors.teal} />
         ) : (
           <FlatList
@@ -106,12 +155,14 @@ export default function CustomerPicker({ visible, onClose }) {
             ListEmptyComponent={<Text style={styles.empty}>No customer found.</Text>}
             renderItem={({ item }) => (
               <Row
+                id={item.id}
                 icon={item.dealer ? 'storefront' : 'person-outline'}
                 color={item.dealer ? '#F59E0B' : '#2563EB'}
                 title={item.name}
                 sub={[item.email, item.phone].filter(Boolean).join(' • ')}
                 ids={item.deviceIds}
-                mode={item.id}
+                active={item.id === user.id}
+                onPress={() => enter(item)}
               />
             )}
           />

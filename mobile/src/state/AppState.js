@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { AppState as RNAppState } from 'react-native';
-import { api, socketUrl } from '../api/server';
+import { api, loginAs, resumeOwnAccount, socketUrl } from '../api/server';
 import { logInfo, logWarn } from './log';
 import { handleNotificationTaps, promptSetupOnce, registerPush } from './push';
 
@@ -20,7 +20,18 @@ const isTrailPoint = (p) =>
 const TRAIL_CLEAR_AFTER_OFF_MS = 30000;
 
 export function AppProvider({ children }) {
-  const [user, setUser] = useState(null);
+  const [user, setUserState] = useState(null);
+  // account switching (like WanWay): the dealer / admin who signed in on this phone while they are
+  // inside a customer's account, else null; their customer list is kept for the switch list
+  const [homeUser, setHomeUser] = useState(null);
+  const [accounts, setAccounts] = useState(null);
+  // signing in or out on this phone ends any switched account (saving the same account's settings does not)
+  const userRef = useRef(null);
+  userRef.current = user;
+  const setUser = useCallback((next) => {
+    if (!next || next.id !== userRef.current?.id) setHomeUser(null);
+    setUserState(next);
+  }, []);
   const [devices, setDevices] = useState({});
   const [loaded, setLoaded] = useState(false); // the vehicle list has been fetched once
   // vehicles opened from the dealer / admin portal that are not on this account: kept apart, so they
@@ -160,15 +171,16 @@ export function AppProvider({ children }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id, refresh, applyPositions]);
 
-  // push notifications: register this phone once per sign-in, open the vehicle on tap
+  // push notifications: register this phone once per sign-in, open the vehicle on tap. Not while inside a
+  // customer's account: this phone must keep the alerts of the person who signed in, not the customer's.
   useEffect(() => {
-    if (!user) return undefined;
+    if (!user || homeUser) return undefined;
     // push only when the server has Firebase switched on
     api('api/notifications/notificators')
       .then((list) => {
         if (!list.some((n) => n.type === 'firebase')) return;
         registerPush(user).then((updated) => {
-          if (updated) setUser(updated);
+          if (updated) setUserState(updated);
           promptSetupOnce();
         });
       })
@@ -237,6 +249,32 @@ export function AppProvider({ children }) {
     setFleetMode(null);
   }, [user?.id]);
 
+  // enter a customer's account; from inside one, a customer of the home account is entered from home
+  const switchAccount = useCallback(
+    async (account) => {
+      const home = homeUser || user;
+      if (account.id === home.id) {
+        const own = await resumeOwnAccount();
+        setHomeUser(null);
+        setUserState(own);
+        return own;
+      }
+      let entered;
+      try {
+        entered = await loginAs(account.id);
+      } catch (error) {
+        if (!homeUser) throw error;
+        await resumeOwnAccount();
+        entered = await loginAs(account.id);
+      }
+      logInfo('account', `switched to account ${account.id}`);
+      setHomeUser(home);
+      setUserState(entered);
+      return entered;
+    },
+    [homeUser, user],
+  );
+
   const viewDevice = useCallback((device, position) => {
     setExtraDevices((previous) => ({ ...previous, [device.id]: device }));
     if (position) setExtraPositions((previous) => ({ ...previous, [device.id]: position }));
@@ -255,6 +293,10 @@ export function AppProvider({ children }) {
     positionOf,
     user,
     setUser,
+    homeUser,
+    switchAccount,
+    accounts,
+    setAccounts,
     devices,
     positions,
     events,

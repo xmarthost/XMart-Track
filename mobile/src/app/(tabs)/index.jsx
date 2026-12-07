@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, BackHandler, FlatList, Image, Modal, Platform, Pressable, StyleSheet, Text, TextInput, ToastAndroid, View } from 'react-native';
+import { ActivityIndicator, Alert, BackHandler, FlatList, Image, Modal, Platform, Pressable, StyleSheet, Text, TextInput, ToastAndroid, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router, useFocusEffect, useNavigation } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -43,8 +43,10 @@ const BAR_SPACE = 84; // the Full Map option bar and its margin
 const homeLabel = { classic: 'List', list: 'List', fullmap: 'Vehicles', pro: 'Vehicles', dashboard: 'Dashboard', split: 'Split', simple: 'Vehicles' };
 
 export default function Monitor() {
-  const { user, devices: ownDevices, positions: ownPositions, trails, selectedId, setSelectedId, refresh, loaded, fleet, fleetMode, setFleetMode } = useApp();
+  const { user, homeUser, switchAccount, devices: ownDevices, positions: ownPositions, trails, selectedId, setSelectedId, refresh, loaded, fleet, fleetMode, setFleetMode } = useApp();
   const [pickerOpen, setPickerOpen] = useState(false);
+  // dealer / admin, or inside a customer's account: the header name opens the account switcher
+  const canSwitch = isManager(user) || Boolean(homeUser);
   // dealer / admin: own vehicles, or with every customer's, or one customer's (CustomerPicker)
   const devices = useMemo(() => {
     if (fleetMode == null) return ownDevices;
@@ -374,11 +376,13 @@ export default function Monitor() {
       <>
       <View style={styles.header}>
         <Image source={require('../../../assets/icon.png')} style={styles.headerIcon} />
-        <Text style={styles.headerTitle}>{user?.name}</Text>
-        {isManager(user) && (
-          <Pressable style={[styles.headerAction, { right: 52 }]} onPress={() => setPickerOpen(true)} hitSlop={10}>
-            <MaterialIcons name="account-tree" size={24} color={fleetMode != null ? colors.amber : colors.headerText} />
+        {canSwitch ? (
+          <Pressable style={styles.headerSwitch} onPress={() => setPickerOpen(true)} hitSlop={8}>
+            <Text style={[styles.headerTitle, homeUser && { color: colors.amber }]} numberOfLines={1}>{user?.name}</Text>
+            <MaterialIcons name="arrow-drop-down" size={26} color={homeUser ? colors.amber : colors.headerText} />
           </Pressable>
+        ) : (
+          <Text style={styles.headerTitle}>{user?.name}</Text>
         )}
         <Pressable style={styles.headerAction} onPress={() => router.push('/appearance')} hitSlop={10}>
           <MaterialIcons name="dashboard-customize" size={24} color={colors.headerText} />
@@ -505,12 +509,26 @@ export default function Monitor() {
                 value={keyword}
                 onChangeText={setKeyword}
               />
-              {isManager(user) && (
+              {canSwitch && (
                 <Pressable onPress={() => setPickerOpen(true)} hitSlop={8}>
                   <MaterialIcons name="account-tree" size={22} color={fleetMode != null ? '#7C3AED' : colors.muted} />
                 </Pressable>
               )}
             </View>
+            {homeUser && (
+              <Pressable style={[styles.modeBar, styles.switchBar]} onPress={() => setPickerOpen(true)}>
+                <MaterialIcons name="switch-account" size={18} color={colors.amber} />
+                <Text style={[styles.modeText, { color: colors.amber }]} numberOfLines={1}>
+                  {`Customer account: ${user?.name}`}
+                </Text>
+                <Pressable
+                  onPress={() => switchAccount(homeUser).catch((error) => Alert.alert('Could not go back', String(error?.message || error)))}
+                  hitSlop={10}
+                >
+                  <Text style={styles.switchBack}>Back to mine</Text>
+                </Pressable>
+              </Pressable>
+            )}
             {modeTitle && (
               <Pressable style={styles.modeBar} onPress={() => setPickerOpen(true)}>
                 <MaterialIcons name="groups" size={18} color="#7C3AED" />
@@ -618,6 +636,9 @@ const styles = StyleSheet.create({
   headerAction: { position: 'absolute', right: 16 },
   headerIcon: { position: 'absolute', left: 16, width: 28, height: 28 },
   headerTitle: { fontSize: 18, fontWeight: '700', color: colors.headerText },
+  headerSwitch: { flexDirection: 'row', alignItems: 'center', maxWidth: '62%' },
+  switchBar: { backgroundColor: `${colors.amber}1F` },
+  switchBack: { color: colors.amber, fontWeight: '800', fontSize: 13 },
   segment: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: colors.border },
   segmentItem: { flex: 1, alignItems: 'center', paddingVertical: 10 },
   segmentText: { fontSize: 16, color: colors.muted, fontWeight: '600' },
