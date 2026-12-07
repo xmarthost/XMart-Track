@@ -153,8 +153,18 @@ export function useSmoothCars(cars, enabled = true, paths = null) {
       const target = [car.longitude, car.latitude];
       const a = anim.current[car.id];
       if (a && a.to[0] === target[0] && a.to[1] === target[1]) return;
+      const key = `${car.latitude}:${car.longitude}`;
+      if (a && a.ignored === key) return;
       const { duration, jump } = moveInfo(car.id, car.latitude, car.longitude);
       const current = a ? position(a, now) : null;
+      // a driving car never goes backwards: a fix a few metres behind it (GPS wobble) is not driven to
+      if (current && !jump && a.length >= 3 && (car.speed ?? 1) > 1.5) {
+        const back = distanceM(current.coords, target);
+        if (back < 40 && Math.abs(turn(current.course, bearing(current.coords, target))) > 120) {
+          a.ignored = key;
+          return;
+        }
+      }
       if (!current || jump) {
         anim.current[car.id] = makeAnim([target, target], car.course || 0, car.course || 0, now, 1);
         return;

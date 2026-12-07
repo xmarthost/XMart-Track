@@ -314,6 +314,7 @@ export default function Monitor() {
       latitude: position.latitude,
       longitude: position.longitude,
       course: position.course,
+      speed: position.speed,
       state: getState(device, position),
       icon: vehicleIcon(device, getState(device, position)).key,
       opacity: vehicleIcon(device, getState(device, position)).opacity,

@@ -73,7 +73,7 @@ export default function PortalVehicle() {
         ref={cameraRef}
         style={{ flex: 1 }}
         initialViewState={position ? { center: [position.longitude, position.latitude], zoom: 16 } : { center: [69.3451, 30.3753], zoom: 4.5 }}
-        cars={position ? [{ id: device.id, latitude: position.latitude, longitude: position.longitude, course: position.course, state, icon: look.key, opacity: look.opacity }] : []}
+        cars={position ? [{ id: device.id, latitude: position.latitude, longitude: position.longitude, course: position.course, speed: position.speed, state, icon: look.key, opacity: look.opacity }] : []}
       />
       <VehicleSheet device={device} position={position} variant="compact" bottomOffset={insets.bottom} onClose={() => router.back()} />
     </View>

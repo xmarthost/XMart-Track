@@ -50,7 +50,19 @@ export function AppProvider({ children }) {
   const ignitionRef = useRef({});
   const clearTimersRef = useRef({});
 
-  const applyPositions = useCallback((items) => {
+  // newest fix time per vehicle: a position older than the one shown is never applied. The 10 s
+  // refresh can answer after a newer live update, and trackers send stored points late; applying
+  // those made the car run back and then race forward again.
+  const latestRef = useRef({});
+  const applyPositions = useCallback((all) => {
+    const items = (all || []).filter((p) => {
+      const t = new Date(p.fixTime).getTime();
+      const known = latestRef.current[p.deviceId];
+      if (known && t < known) return false;
+      latestRef.current[p.deviceId] = t;
+      return true;
+    });
+    if (!items.length) return;
     // ACC changes: OFF -> clear the line after a few seconds, ON -> start a new line (new journey)
     const newJourney = new Set();
     items.forEach((p) => {
