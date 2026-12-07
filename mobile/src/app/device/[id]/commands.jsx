@@ -21,7 +21,7 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { api, apiJson } from '../../../api/server';
 import { useApp } from '../../../state/AppState';
 import { colors, formatDateTime } from '../../../state/status';
-import { logsUrl, replyFor } from '../../../state/commandLog';
+import { lastLogId, logsUrl, replyFor } from '../../../state/commandLog';
 import { Button } from '../../../components/ui';
 import { commandGroups, commandKey, isMicodus, trackerName } from '../../../state/trackerCommands';
 import { rightsOf } from '../../../state/role';
@@ -58,14 +58,14 @@ export default function Commands() {
   const isSupported = (item) => !item.type || !supported || supported.has(item.type);
 
   // after a command is sent: wait on this screen until the tracker answers (like other tracking
-  // apps), then show the answer with Copy / Share. No answer in 60 s: it will be in Command Logs.
+  // apps), then show the answer with Copy / Share. No answer in 90 s: it will be in Command Logs.
   useEffect(() => {
     if (!waiting) return undefined;
     let stopped = false;
     const check = async () => {
       if (stopped) return;
       try {
-        const found = replyFor(await api(logsUrl(deviceId, 5)), waiting.since);
+        const found = replyFor(await api(logsUrl(deviceId, 10)), waiting.afterId);
         if (found && !stopped) {
           setWaiting(null);
           setCopied(false);
@@ -75,7 +75,7 @@ export default function Commands() {
       } catch {
         // keep waiting
       }
-      if (Date.now() - waiting.since > 60000) {
+      if (Date.now() - waiting.since > 90000) {
         setWaiting(null);
         setReply({ label: waiting.label, none: true });
         return;
@@ -136,10 +136,11 @@ export default function Commands() {
       const body = selected.type
         ? { deviceId, type: selected.type, attributes: {} }
         : { deviceId, type: 'custom', attributes: { data: text } };
-      const since = Date.now() - 5000;
+      const since = Date.now();
+      const afterId = lastLogId(await api(logsUrl(deviceId, 1)).catch(() => []));
       await apiJson(`api/commands/send?label=${encodeURIComponent(selected.label)}`, 'POST', body);
       setSelected(null);
-      setWaiting({ label: selected.label, since, offline: device?.status !== 'online' });
+      setWaiting({ label: selected.label, since, afterId, offline: device?.status !== 'online' });
     } catch (error) {
       setMessage({ ok: false, text: String(error.message || error) });
     } finally {
