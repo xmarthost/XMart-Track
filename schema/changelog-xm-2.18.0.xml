@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+  xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                      http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.4.xsd"
+  logicalFilePath="changelog-xm-2.18.0">
+
+  <!-- XMart: Command Logs (commands sent to trackers and their replies) -->
+  <changeSet author="xmart" id="changelog-xm-2.18.0">
+
+    <createTable tableName="tc_xm_commandlog">
+      <column name="id" type="INT" autoIncrement="true">
+        <constraints primaryKey="true" />
+      </column>
+      <column name="deviceid" type="INT">
+        <constraints nullable="false" />
+      </column>
+      <!-- empty for replies the tracker sent by itself and for automatic (geofence) commands -->
+      <column name="userid" type="INT" />
+      <column name="name" type="VARCHAR(128)" />
+      <column name="content" type="VARCHAR(512)" />
+      <column name="account" type="VARCHAR(128)" />
+      <column name="sendtime" type="TIMESTAMP">
+        <constraints nullable="false" />
+      </column>
+      <column name="status" type="VARCHAR(32)" />
+      <column name="response" type="VARCHAR(4000)" />
+      <column name="responsetime" type="TIMESTAMP" />
+    </createTable>
+
+    <createIndex tableName="tc_xm_commandlog" indexName="idx_xm_commandlog_device">
+      <column name="deviceid" />
+      <column name="sendtime" />
+    </createIndex>
+
+    <addForeignKeyConstraint baseTableName="tc_xm_commandlog" baseColumnNames="deviceid"
+      constraintName="fk_xm_commandlog_deviceid" onDelete="CASCADE"
+      referencedTableName="tc_devices" referencedColumnNames="id" />
+
+  </changeSet>
+
+</databaseChangeLog>

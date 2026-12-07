@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
   Linking,
@@ -7,17 +8,20 @@ import {
   Platform,
   Pressable,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
+import * as Clipboard from 'expo-clipboard';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialIcons } from '@expo/vector-icons';
 import { api, apiJson } from '../../../api/server';
 import { useApp } from '../../../state/AppState';
 import { colors, formatDateTime } from '../../../state/status';
+import { logsUrl, replyFor } from '../../../state/commandLog';
 import { Button } from '../../../components/ui';
 import { commandGroups, commandKey, isMicodus, trackerName } from '../../../state/trackerCommands';
 import { rightsOf } from '../../../state/role';
@@ -26,7 +30,7 @@ import { rightsOf } from '../../../state/role';
 export default function Commands() {
   const { id, cmd } = useLocalSearchParams();
   const deviceId = Number(id);
-  const { deviceById, positionOf, events, user } = useApp();
+  const { deviceById, positionOf, user } = useApp();
   const rights = rightsOf(user);
   const insets = useSafeAreaInsets();
   const device = deviceById(deviceId);
@@ -34,8 +38,10 @@ export default function Commands() {
   const [values, setValues] = useState({});
   const [sending, setSending] = useState(false);
   const [message, setMessage] = useState(null);
-  const [history, setHistory] = useState([]);
-  const [showAll, setShowAll] = useState(false);
+  const [waiting, setWaiting] = useState(null); // { label, since } while the tracker has not answered
+  const [reply, setReply] = useState(null); // { label, text, time } or { label, none: true }
+  const [copied, setCopied] = useState(false);
+  const poll = useRef(null);
   const [supported, setSupported] = useState(null); // command types the server can send to this tracker
   const position = positionOf(deviceId);
   // only the command groups the dealer allows this customer (Rights)
@@ -51,13 +57,37 @@ export default function Commands() {
   }, [deviceId]);
   const isSupported = (item) => !item.type || !supported || supported.has(item.type);
 
-  const loadReplies = () => {
-    const from = new Date(Date.now() - 3 * 864e5).toISOString();
-    api(`api/reports/events?deviceId=${deviceId}&type=commandResult&from=${from}&to=${new Date(Date.now() + 60000).toISOString()}`)
-      .then((result) => setHistory(result.sort((a, b) => new Date(b.eventTime) - new Date(a.eventTime))))
-      .catch(() => {});
-  };
-  useEffect(loadReplies, [deviceId, events.length]);
+  // after a command is sent: wait on this screen until the tracker answers (like other tracking
+  // apps), then show the answer with Copy / Share. No answer in 60 s: it will be in Command Logs.
+  useEffect(() => {
+    if (!waiting) return undefined;
+    let stopped = false;
+    const check = async () => {
+      if (stopped) return;
+      try {
+        const found = replyFor(await api(logsUrl(deviceId, 5)), waiting.since);
+        if (found && !stopped) {
+          setWaiting(null);
+          setCopied(false);
+          setReply({ label: waiting.label, text: found.response, time: found.responseTime });
+          return;
+        }
+      } catch {
+        // keep waiting
+      }
+      if (Date.now() - waiting.since > 60000) {
+        setWaiting(null);
+        setReply({ label: waiting.label, none: true });
+        return;
+      }
+      poll.current = setTimeout(check, 2000);
+    };
+    poll.current = setTimeout(check, 1500);
+    return () => {
+      stopped = true;
+      clearTimeout(poll.current);
+    };
+  }, [waiting, deviceId]);
 
   const open = (item) => {
     if (!isSupported(item)) {
@@ -106,15 +136,10 @@ export default function Commands() {
       const body = selected.type
         ? { deviceId, type: selected.type, attributes: {} }
         : { deviceId, type: 'custom', attributes: { data: text } };
-      await apiJson('api/commands/send', 'POST', body);
-      setMessage({
-        ok: true,
-        text:
-          device?.status !== 'online'
-            ? 'Tracker offline: command queued, it is sent when the tracker connects.'
-            : 'Sent to the tracker. The reply appears under Tracker replies.',
-      });
-      setTimeout(loadReplies, 4000);
+      const since = Date.now() - 5000;
+      await apiJson(`api/commands/send?label=${encodeURIComponent(selected.label)}`, 'POST', body);
+      setSelected(null);
+      setWaiting({ label: selected.label, since, offline: device?.status !== 'online' });
     } catch (error) {
       setMessage({ ok: false, text: String(error.message || error) });
     } finally {
@@ -124,6 +149,15 @@ export default function Commands() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <Stack.Screen
+        options={{
+          headerRight: () => (
+            <Pressable hitSlop={12} onPress={() => router.push(`/device/${deviceId}/command-logs`)} style={{ paddingHorizontal: 6 }}>
+              <MaterialIcons name="receipt-long" size={26} color={colors.text} />
+            </Pressable>
+          ),
+        }}
+      />
       <ScrollView contentContainerStyle={{ padding: 12, gap: 12, paddingBottom: 32 + insets.bottom }}>
         <View style={styles.deviceRow}>
           <View style={[styles.dot, { backgroundColor: device?.status === 'online' ? colors.moving : colors.inactive }]} />
@@ -161,22 +195,6 @@ export default function Commands() {
             ))}
           </View>
         ))}
-        <View style={styles.group}>
-          <Text style={styles.groupTitle}>Tracker replies</Text>
-          {history.length === 0 && <Text style={styles.empty}>No replies yet.</Text>}
-          {history.slice(0, showAll ? 50 : 5).map((reply) => (
-            <View key={reply.id} style={styles.reply}>
-              <Text style={styles.replyTime}>{formatDateTime(reply.eventTime)}</Text>
-              <Text style={styles.replyText}>{reply.attributes?.result}</Text>
-            </View>
-          ))}
-          {history.length > 5 && (
-            <Pressable style={styles.more} onPress={() => setShowAll(!showAll)}>
-              <Text style={styles.moreText}>{showAll ? 'Show less' : `More (${history.length - 5})`}</Text>
-              <MaterialIcons name={showAll ? 'expand-less' : 'expand-more'} size={20} color={colors.teal} />
-            </Pressable>
-          )}
-        </View>
       </ScrollView>
 
       <Modal visible={Boolean(selected)} transparent animationType="slide" onRequestClose={() => setSelected(null)}>
@@ -241,6 +259,76 @@ export default function Commands() {
           )}
         </KeyboardAvoidingView>
       </Modal>
+
+      <Modal visible={Boolean(waiting)} transparent animationType="fade" onRequestClose={() => setWaiting(null)}>
+        <View style={styles.center}>
+          <View style={styles.wait}>
+            <ActivityIndicator size="large" color="#FFF" />
+            <Text style={styles.waitTitle}>{waiting?.label}</Text>
+            <Text style={styles.waitText}>
+              {waiting?.offline
+                ? 'Tracker is offline. The command is sent when it connects, please wait…'
+                : 'The command has been sent, please wait for the tracker to reply…'}
+            </Text>
+            <Pressable hitSlop={10} onPress={() => setWaiting(null)}>
+              <Text style={styles.waitHide}>Hide (the reply goes to Command Logs)</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal visible={Boolean(reply)} transparent animationType="fade" onRequestClose={() => setReply(null)}>
+        <View style={[styles.center, { backgroundColor: 'rgba(15,23,42,0.45)' }]}>
+          <View style={styles.answer}>
+            <Text style={styles.answerTitle}>{reply?.label}</Text>
+            {reply?.none ? (
+              <Text style={styles.answerNote}>
+                No reply from the tracker yet. When it answers, the reply is saved in Command Logs.
+              </Text>
+            ) : (
+              <>
+                <ScrollView style={{ maxHeight: 260 }}>
+                  <Text selectable style={styles.answerText}>{reply?.text}</Text>
+                </ScrollView>
+                <Text style={styles.answerTime}>{formatDateTime(reply?.time)}</Text>
+                <View style={styles.answerTools}>
+                  <Pressable
+                    style={styles.tool}
+                    onPress={async () => {
+                      await Clipboard.setStringAsync(reply?.text || '');
+                      setCopied(true);
+                    }}
+                  >
+                    <MaterialIcons name={copied ? 'check' : 'content-copy'} size={16} color={colors.teal} />
+                    <Text style={styles.toolText}>{copied ? 'Copied' : 'Copy'}</Text>
+                  </Pressable>
+                  <Pressable
+                    style={styles.tool}
+                    onPress={() => Share.share({ message: `${device?.name || ''} • ${reply?.label}\n${reply?.text}` }).catch(() => {})}
+                  >
+                    <MaterialIcons name="share" size={16} color={colors.teal} />
+                    <Text style={styles.toolText}>Share</Text>
+                  </Pressable>
+                </View>
+              </>
+            )}
+            <View style={styles.answerButtons}>
+              <Pressable
+                style={styles.answerLink}
+                onPress={() => {
+                  setReply(null);
+                  router.push(`/device/${deviceId}/command-logs`);
+                }}
+              >
+                <Text style={styles.answerLinkText}>Command Logs</Text>
+              </Pressable>
+              <Pressable style={styles.answerOk} onPress={() => setReply(null)}>
+                <Text style={styles.answerOkText}>Confirm</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -256,11 +344,24 @@ const styles = StyleSheet.create({
   itemText: { fontSize: 15, fontWeight: '600', color: colors.text },
   itemCode: { fontSize: 12, color: '#94A3B8', fontFamily: 'monospace', marginTop: 2 },
   empty: { color: colors.muted, paddingHorizontal: 16, paddingBottom: 14 },
-  reply: { paddingHorizontal: 16, paddingVertical: 10, borderTopWidth: 1, borderTopColor: colors.background },
-  replyTime: { fontSize: 12, color: colors.muted },
-  replyText: { fontSize: 14, color: colors.text, fontFamily: 'monospace', marginTop: 2 },
-  more: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingVertical: 12, borderTopWidth: 1, borderTopColor: colors.background },
-  moreText: { color: colors.teal, fontWeight: '700' },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28 },
+  wait: { backgroundColor: 'rgba(30,41,59,0.94)', borderRadius: 18, paddingVertical: 22, paddingHorizontal: 20, alignItems: 'center', gap: 10, maxWidth: 340 },
+  waitTitle: { color: '#FFF', fontWeight: '800', fontSize: 16 },
+  waitText: { color: '#E2E8F0', textAlign: 'center', fontSize: 14, lineHeight: 20 },
+  waitHide: { color: '#94A3B8', fontSize: 12, marginTop: 4, textDecorationLine: 'underline' },
+  answer: { backgroundColor: colors.card, borderRadius: 18, padding: 20, width: '100%', maxWidth: 380 },
+  answerTitle: { fontSize: 17, fontWeight: '800', color: colors.text, textAlign: 'center', marginBottom: 12 },
+  answerText: { fontSize: 14, lineHeight: 21, color: colors.text, fontFamily: 'monospace' },
+  answerNote: { fontSize: 14, lineHeight: 21, color: colors.muted, textAlign: 'center' },
+  answerTime: { fontSize: 12, color: colors.muted, marginTop: 8 },
+  answerTools: { flexDirection: 'row', gap: 8, marginTop: 10 },
+  tool: { flexDirection: 'row', alignItems: 'center', gap: 4, borderWidth: 1, borderColor: colors.border, borderRadius: 14, paddingHorizontal: 10, paddingVertical: 5 },
+  toolText: { fontSize: 12, fontWeight: '700', color: colors.teal },
+  answerButtons: { flexDirection: 'row', gap: 10, marginTop: 16 },
+  answerLink: { flex: 1, alignItems: 'center', paddingVertical: 11, borderRadius: 12, borderWidth: 1, borderColor: colors.border },
+  answerLinkText: { color: colors.text, fontWeight: '700' },
+  answerOk: { flex: 1, alignItems: 'center', paddingVertical: 11, borderRadius: 12, backgroundColor: colors.teal },
+  answerOkText: { color: '#FFF', fontWeight: '800' },
   backdrop: { flex: 1, backgroundColor: 'rgba(15,23,42,0.45)' },
   sheet: { backgroundColor: colors.card, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 18, paddingBottom: 26 },
   grabber: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: colors.border, marginBottom: 12 },

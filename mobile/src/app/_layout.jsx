@@ -119,6 +119,7 @@ function Gate() {
         <Stack.Screen name="login" />
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="device/[id]/commands" options={headerOptions('Commands')} />
+        <Stack.Screen name="device/[id]/command-logs" options={headerOptions('Command Logs')} />
         <Stack.Screen name="device/[id]/playback" options={headerOptions('Playback')} />
         <Stack.Screen name="diagnostics" options={headerOptions('Diagnostics & logs')} />
         <Stack.Screen name="notification-setup" options={headerOptions('Notification setup')} />

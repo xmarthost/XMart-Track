@@ -35,6 +35,7 @@ import org.traccar.model.QueuedCommand;
 import org.traccar.model.Typed;
 import org.traccar.model.User;
 import org.traccar.model.UserRestrictions;
+import org.traccar.model.XmartCommandLog;
 import org.traccar.storage.StorageException;
 import org.traccar.storage.query.Columns;
 import org.traccar.storage.query.Condition;
@@ -56,6 +57,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Date;
 import java.util.List;
 
 @Path("commands")
@@ -142,9 +144,33 @@ public class CommandResource extends ExtendedObjectResource<Command> {
         }
     }
 
+    // XMart: Command Logs in the app (name, content, account, time; the reply is added when it arrives)
+    private void logCommand(Command command, String label, boolean queued) {
+        try {
+            User user = permissionsService.getUser(getUserId());
+            XmartCommandLog log = new XmartCommandLog();
+            log.setDeviceId(command.getDeviceId());
+            log.setUserId(getUserId());
+            String content = Command.TYPE_CUSTOM.equals(command.getType())
+                    ? command.getString(Command.KEY_DATA) : command.getType();
+            log.setName(XmartCommandLog.trim(label != null && !label.isBlank() ? label : command.getType(), 128));
+            log.setContent(XmartCommandLog.trim(content, 512));
+            log.setAccount(XmartCommandLog.trim(user != null
+                    ? (user.getName() != null && !user.getName().isBlank() ? user.getName() : user.getEmail())
+                    : null, 128));
+            log.setSendTime(new Date());
+            log.setStatus(queued ? XmartCommandLog.STATUS_QUEUED : XmartCommandLog.STATUS_SENT);
+            log.setId(storage.addObject(log, new Request(new Columns.Exclude("id"))));
+        } catch (StorageException | RuntimeException e) {
+            LOGGER.warn("Command log failed", e);
+        }
+    }
+
     @POST
     @Path("send")
-    public Response send(Command entity, @QueryParam("groupId") long groupId) throws Exception {
+    public Response send(
+            Command entity, @QueryParam("groupId") long groupId,
+            @QueryParam("label") String label) throws Exception {
         if (entity.getId() > 0) {
             permissionsService.checkPermission(baseClass, getUserId(), entity.getId());
             long deviceId = entity.getDeviceId();
@@ -174,6 +200,7 @@ public class CommandResource extends ExtendedObjectResource<Command> {
         } else {
             permissionsService.checkPermission(Device.class, getUserId(), entity.getDeviceId());
             QueuedCommand queuedCommand = commandsManager.sendCommand(entity);
+            logCommand(entity, label, queuedCommand != null);
             if (queuedCommand != null) {
                 return Response.accepted(queuedCommand).build();
             }

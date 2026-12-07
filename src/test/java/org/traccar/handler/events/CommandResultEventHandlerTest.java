@@ -16,7 +16,7 @@ public class CommandResultEventHandlerTest extends BaseTest {
     @Test
     public void testCommandResultEventHandler() throws Exception {
 
-        CommandResultEventHandler commandResultEventHandler = new CommandResultEventHandler();
+        CommandResultEventHandler commandResultEventHandler = new CommandResultEventHandler(null);
 
         Position position = new Position();
         position.set(Position.KEY_RESULT, "Test Result");
