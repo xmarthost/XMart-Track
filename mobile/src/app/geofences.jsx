@@ -18,6 +18,8 @@ import {
 import TrackMap from '../map/TrackMap';
 import { Button, Card, Chips, Empty, Field, SwitchRow, ui, useContentStyle } from '../components/ui';
 import { vehicleIcon } from '../state/vehicleLook';
+import { rightsOf } from '../state/role';
+import PlaceSearch from '../components/PlaceSearch';
 
 const RED = '#DC2626';
 const radii = [100, 200, 500, 1000, 3000].map((r) => ({ value: r, label: r < 1000 ? `${r} m` : `${r / 1000} km` }));
@@ -96,7 +98,9 @@ const scheduleOf = (g) => {
 export default function Geofences() {
   const contentStyle = useContentStyle();
   const insets = useSafeAreaInsets();
-  const { devices, positions, selectedId } = useApp();
+  const { devices, positions, selectedId, user } = useApp();
+  const rights = rightsOf(user);
+  const canCut = rights.commands && rights.fuelCut;
   const params = useLocalSearchParams();
   const cameraRef = useRef(null);
   const [geofences, setGeofences] = useState([]);
@@ -224,6 +228,7 @@ export default function Geofences() {
       deviceIds: preferredDevice ? [preferredDevice] : [],
       schedule: defaultSchedule(),
       calendarId: 0,
+      cutOnExit: false,
     });
     if (center && type === 'circle') showCircle(center, 200);
     else if (center) cameraRef.current?.easeTo({ center, zoom: 15, duration: 400 });
@@ -239,6 +244,7 @@ export default function Geofences() {
       deviceIds: g.attributes?.xmPaused ? JSON.parse(g.attributes.xmDevices || '[]') : links[g.id] || [],
       schedule: { ...defaultSchedule(), ...(scheduleOf(g) || {}) },
       calendarId: g.calendarId || 0,
+      cutOnExit: Boolean(g.attributes?.xmCutOnExit),
       original: g,
     });
     if (shape.type === 'circle') showCircle(shape.center, shape.radius);
@@ -335,6 +341,9 @@ export default function Geofences() {
       const paused = Boolean(original.attributes?.xmPaused);
       const attributes = { ...(original.attributes || {}), xmSchedule: JSON.stringify(schedule) };
       if (paused) attributes.xmDevices = JSON.stringify(draft.deviceIds);
+      // the server stops the engine after the vehicle leaves (at 20 km/h or slower)
+      if (draft.cutOnExit) attributes.xmCutOnExit = true;
+      else delete attributes.xmCutOnExit;
       const body = { ...original, name, area: toWkt(shape), calendarId, attributes };
       const geofence = draft.id
         ? await apiJson(`api/geofences/${draft.id}`, 'PUT', { ...body, id: draft.id })
@@ -450,6 +459,20 @@ export default function Geofences() {
         </View>
       )}
       {draft && (
+        <PlaceSearch
+          onPick={(place) => {
+            if (draft.shape.type === 'circle') {
+              showCircle([place.lon, place.lat], draft.shape.radius);
+            } else if (place.bbox) {
+              const [south, north, west, east] = place.bbox;
+              fit([[west, south], [east, north]]);
+            } else {
+              cameraRef.current?.easeTo({ center: [place.lon, place.lat], zoom: place.city ? 12 : 15, duration: 500 });
+            }
+          }}
+        />
+      )}
+      {draft && (
         <View style={styles.hint} pointerEvents="none">
           <Text style={styles.hintText}>
             {draft.shape.type === 'circle'
@@ -559,6 +582,26 @@ export default function Geofences() {
               )}
             </Card>
 
+            {canCut && (
+              <Card title="Engine cut-off" subtitle="Stop the engine when the vehicle leaves this geofence (while the schedule is active).">
+                <Chips
+                  options={[
+                    { value: false, label: 'No' },
+                    { value: true, label: 'Yes, cut the engine' },
+                  ]}
+                  value={Boolean(draft.cutOnExit)}
+                  onChange={(cutOnExit) => setDraft({ ...draft, cutOnExit })}
+                />
+                {draft.cutOnExit && (
+                  <Text style={[ui.help, { color: colors.offline }]}>
+                    For safety the engine is cut only when the vehicle is at 20 km/h or slower (the international safe
+                    cut-off rule; many trackers also check this themselves). If the vehicle comes back inside first,
+                    nothing is cut. Use Engine Resume to start it again.
+                  </Text>
+                )}
+              </Card>
+            )}
+
             <Card title="Alerts" subtitle="On the app and WhatsApp. These settings apply to all geofences.">
               <SwitchRow label="Vehicle enters a geofence" value={alerts.enter} onValueChange={(enter) => setAlerts({ ...alerts, enter })} />
               <SwitchRow label="Vehicle leaves a geofence" value={alerts.exit} onValueChange={(exit) => setAlerts({ ...alerts, exit })} />
@@ -594,6 +637,7 @@ export default function Geofences() {
                       <Text style={ui.rowSub}>
                         {shape?.type === 'circle' ? `Circle ${Math.round(shape.radius)} m` : `Polygon, ${shape?.points.length || 0} corners`}
                         {` • ${describeSchedule(scheduleOf(g))}`}
+                        {g.attributes?.xmCutOnExit ? ' • ⛔ Engine cut on exit' : ''}
                       </Text>
                       <Text style={ui.rowSub} numberOfLines={2}>{names ? `🚗 ${names}` : 'No vehicle selected'}</Text>
                     </View>

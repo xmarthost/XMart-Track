@@ -44,6 +44,7 @@ import org.traccar.handler.PositionForwardingHandler;
 import org.traccar.handler.PostProcessHandler;
 import org.traccar.handler.SpeedLimitHandler;
 import org.traccar.handler.TimeHandler;
+import org.traccar.handler.XmartGeofenceCut;
 import org.traccar.handler.XmartStateHandler;
 import org.traccar.handler.events.AlarmEventHandler;
 import org.traccar.handler.events.BaseEventHandler;
@@ -83,6 +84,7 @@ public class ProcessingHandler extends ChannelInboundHandlerAdapter implements B
     private final CacheManager cacheManager;
     private final NotificationManager notificationManager;
     private final PositionLogger positionLogger;
+    private final XmartGeofenceCut geofenceCut;
     private final BufferingManager bufferingManager;
     private final List<BasePositionHandler> positionHandlers;
     private final List<BaseEventHandler> eventHandlers;
@@ -103,6 +105,7 @@ public class ProcessingHandler extends ChannelInboundHandlerAdapter implements B
         this.cacheManager = cacheManager;
         this.notificationManager = notificationManager;
         this.positionLogger = positionLogger;
+        this.geofenceCut = injector.getInstance(XmartGeofenceCut.class);
         bufferingManager = new BufferingManager(config, this);
 
         positionHandlers = Stream.of(
@@ -206,6 +209,11 @@ public class ProcessingHandler extends ChannelInboundHandlerAdapter implements B
             try {
                 handler.analyzePosition(position, (event) -> {
                     try {
+                        geofenceCut.onEvent(event, position);
+                    } catch (Throwable error) {
+                        LOGGER.warn("Geofence cut-off check failed", error);
+                    }
+                    try {
                         notificationManager.updateEvents(Map.of(event, position));
                     } catch (Throwable error) {
                         LOGGER.warn("Event {} processing failed", event.getType(), error);
@@ -214,6 +222,11 @@ public class ProcessingHandler extends ChannelInboundHandlerAdapter implements B
             } catch (Throwable error) {
                 LOGGER.warn("Event handler {} failed", handler.getClass().getSimpleName(), error);
             }
+        }
+        try {
+            geofenceCut.onPosition(position);
+        } catch (Throwable error) {
+            LOGGER.warn("Geofence cut-off failed", error);
         }
         finishedProcessing(ctx, position, false);
     }
