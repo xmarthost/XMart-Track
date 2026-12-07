@@ -16,6 +16,16 @@ const WEEKDAY = ['Sun.', 'Mon.', 'Tue.', 'Wed.', 'Thu.', 'Fri.', 'Sat.'];
 const pad = (n) => String(n).padStart(2, '0');
 const shiftDay = (key, n) => pkDayKey(pkDayStart(key).getTime() + n * 864e5 + 3600000);
 const time = (t) => new Date(t).getTime();
+// [fixTime ms, lat, lon, speed, course, flags] from /api/xmart/track
+const fromRow = ([fixTime, latitude, longitude, speed, course, flags]) => ({
+  fixTime,
+  latitude,
+  longitude,
+  speed,
+  course,
+  valid: Boolean(flags & 1),
+  attributes: { motion: Boolean(flags & 2), ...(flags & 4 ? { ignition: Boolean(flags & 8) } : {}) },
+});
 const clock = (t) => {
   const d = pkDate(t);
   return `${pad(d.getMonth() + 1)}/${pad(d.getDate())}\n${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -40,6 +50,9 @@ export default function Playback() {
   const [speed, setSpeed] = useState('Medium');
   const [trackWidth, setTrackWidth] = useState(0);
   const [loadError, setLoadError] = useState(null);
+  const [segmentsLoaded, setSegmentsLoaded] = useState(false);
+  const playWhenReady = useRef(false);
+  const focusRef = useRef(null);
   const cameraRef = useRef(null);
   const { positionOf, deviceById } = useApp();
   const device = deviceById(deviceId);
@@ -73,16 +86,22 @@ export default function Playback() {
     setLoading(true);
     setRoute([]);
     setSegments([]);
+    setSegmentsLoaded(false);
+    playWhenReady.current = false;
     const long = { timeout: 60000 };
-    // the reports load on their own: a slow or failed trips/stops report never hides the route
-    api(`api/reports/route?${query}`, long)
+    // the reports load on their own: a slow or failed trips/stops report never hides the route.
+    // The route comes from the small playback track (a few dozen KB); an older server: full report.
+    api(`api/xmart/track?${query}`, long)
+      .then((rows) => rows.map(fromRow))
+      .catch(() => api(`api/reports/route?${query}`, long))
       .then((all) => {
         if (!alive) return;
         // only real GPS fixes, in time order (trackers send stored points late after a signal loss)
         const gps = all.filter((p) => p.valid !== false && (p.latitude || p.longitude));
         const positions = (gps.length > 1 ? gps : all).sort((a, b) => time(a.fixTime) - time(b.fixTime));
         setRoute(positions);
-        fit(positions);
+        // a drive or parking tapped while the route was loading keeps the map where it is
+        if (!focusRef.current) fit(positions);
       })
       .catch((e) => {
         if (!alive) return;
@@ -94,6 +113,7 @@ export default function Playback() {
       api(`api/reports/stops?${query}`, long).catch(() => []),
     ]).then(([trips, stops]) => {
       if (!alive) return;
+      setSegmentsLoaded(true);
       setSegments(
         [...trips.map((t) => ({ ...t, kind: 'trip' })), ...stops.map((s) => ({ ...s, kind: 'stop' }))].sort(
           (a, b) => time(a.startTime) - time(b.startTime),
@@ -106,6 +126,8 @@ export default function Playback() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deviceId, day]);
 
+  focusRef.current = focus;
+
   // the points shown and played: the whole day, or only the tapped drive
   const shown = useMemo(() => {
     if (focus?.kind !== 'trip') return route;
@@ -113,6 +135,16 @@ export default function Playback() {
     const end = time(focus.endTime) + 60000;
     return route.filter((p) => time(p.fixTime) >= start && time(p.fixTime) <= end);
   }, [route, focus]);
+
+  // the tapped drive's points are known (now or when the route arrives): show them all, then play
+  useEffect(() => {
+    if (focus?.kind !== 'trip' || shown.length < 2 || !playWhenReady.current) return undefined;
+    playWhenReady.current = false;
+    fit(shown);
+    const timer = setTimeout(() => setPlaying(true), 900);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus, shown]);
 
   // playback steps through the vehicle's movements only: points where it stood still are skipped
   const frames = useMemo(() => {
@@ -155,15 +187,27 @@ export default function Playback() {
     setFocus(segment);
     setIndex(0);
     if (segment.kind === 'trip') {
-      const start = time(segment.startTime) - 60000;
-      const end = time(segment.endTime) + 60000;
-      const points = route.filter((p) => time(p.fixTime) >= start && time(p.fixTime) <= end);
-      fit(points);
-      if (points.length > 1) setTimeout(() => setPlaying(true), 900);
+      // straight to the drive (its start and end are known before the route has loaded); it plays
+      // as soon as its points are there
+      fit([
+        { latitude: segment.startLat, longitude: segment.startLon },
+        { latitude: segment.endLat, longitude: segment.endLon },
+      ].filter((p) => p.latitude || p.longitude));
+      playWhenReady.current = true;
     } else if (segment.latitude || segment.longitude) {
       cameraRef.current?.easeTo({ center: [segment.longitude, segment.latitude], zoom: 17, duration: 600 });
     }
   };
+
+  // the map keeps the car in view: it moves with the car while playing (like WanWay)
+  const follow = useRef(false);
+  useEffect(() => {
+    const p = frames[index];
+    if (!p || !cameraRef.current || (!playing && !follow.current)) return;
+    follow.current = false;
+    cameraRef.current.easeTo({ center: [p.longitude, p.latitude], duration: playing ? speeds[speed] : 400, easing: 'linear' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [index, playing]);
 
   const parked = focus?.kind === 'stop' ? focus : null;
   const current = parked ? { latitude: parked.latitude, longitude: parked.longitude, course: 0, fixTime: parked.startTime, speed: 0 } : frames[index];
@@ -207,7 +251,10 @@ export default function Playback() {
             onLayout={(e) => setTrackWidth(e.nativeEvent.layout.width)}
             onPress={(e) => {
               const ratio = Math.min(Math.max(e.nativeEvent.locationX / (trackWidth || 1), 0), 1);
-              if (frames.length > 1) setIndex(Math.round(ratio * (frames.length - 1)));
+              if (frames.length > 1) {
+                follow.current = true;
+                setIndex(Math.round(ratio * (frames.length - 1)));
+              }
             }}
           >
             <View style={styles.trackBar}>
@@ -261,7 +308,7 @@ export default function Playback() {
       {loading && (
         <View style={styles.loading}>
           <ActivityIndicator color={colors.teal} />
-          <Text style={styles.muted}>Loading the track…</Text>
+          <Text style={styles.muted}>Loading the route…</Text>
         </View>
       )}
     </>
@@ -292,12 +339,12 @@ export default function Playback() {
         }
       />
       <FlatList
-        data={loading ? [] : segments}
+        data={segments}
         keyExtractor={(s) => `${s.kind}-${s.startTime}`}
         ListHeaderComponent={header}
         contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
         ListEmptyComponent={
-          loading || !day ? null : (
+          loading || !day || !segmentsLoaded ? null : (
             <Text style={[styles.muted, { textAlign: 'center', padding: 24 }, loadError && { color: colors.offline }]}>
               {loadError || (route.length > 1 ? `No drives this day (${route.length} GPS points, the vehicle did not drive)` : 'No track this day')}
             </Text>
