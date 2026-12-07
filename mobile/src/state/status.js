@@ -89,12 +89,15 @@ export const clockOrDate = (time) => {
  * and a details line: since when (time), for how long and, while driving, km of this drive.
  * The server keeps the state times on each position (xmState / xmSince / xmStopSince / xmTripStart).
  */
+// a tracker that has never had a GPS fix reports the GPS start date (1980-01-06): not a real time
+export const realTime = (time) => (time && new Date(time).getTime() >= 946684800000 ? time : null);
+
 export const stateInfo = (device, position) => {
   const state = getState(device, position);
   const a = position?.attributes || {};
   const label = { moving: 'Moving', idle: 'Idle', static: 'Static', offline: isExpired(device) ? 'Expired' : 'Offline', inactive: 'Inactive' }[state];
   if (state === 'moving') {
-    const start = a.xmState === 'moving' && a.xmSince ? a.xmSince : null;
+    const start = a.xmState === 'moving' && realTime(a.xmSince) ? a.xmSince : null;
     const km = a.xmTripStart != null && a.totalDistance != null ? (a.totalDistance - a.xmTripStart) / 1000 : null;
     return {
       state,
@@ -108,7 +111,10 @@ export const stateInfo = (device, position) => {
     };
   }
   if (state === 'idle' || state === 'static') {
-    const start = (state === 'idle' ? a.xmState === 'idle' && a.xmSince : a.xmStopSince) || a.xmStopSince || position?.fixTime;
+    const start =
+      (state === 'idle' ? a.xmState === 'idle' && realTime(a.xmSince) : realTime(a.xmStopSince)) ||
+      realTime(a.xmStopSince) ||
+      realTime(position?.fixTime);
     const ms = start ? Date.now() - new Date(start).getTime() : null;
     return {
       state,
@@ -141,6 +147,7 @@ export const since = (time) => (time ? duration(Date.now() - new Date(time).getT
 const pad = (n) => String(n).padStart(2, '0');
 export const formatDateTime = (time, seconds = true) => {
   if (!time) return '--';
+  if (!realTime(time)) return 'No GPS fix yet';
   const d = pkDate(time);
   const base = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
   return seconds ? `${base}:${pad(d.getSeconds())}` : base;

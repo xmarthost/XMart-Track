@@ -52,11 +52,32 @@ public class XmartStateHandler extends BasePositionHandler {
         callback.processed(false);
     }
 
+    // a new tracker without a GPS fix yet gets the GPS start date (1980-01-06) as its time: never use
+    // such a time, or a state carried over from it ("parked for 17137 days")
+    static final long MIN_TIME = 946_684_800_000L; // 2000-01-01
+
+    static boolean real(long time) {
+        return time >= MIN_TIME;
+    }
+
+    static long timeOf(Position position) {
+        if (position.getFixTime() != null && real(position.getFixTime().getTime())) {
+            return position.getFixTime().getTime();
+        }
+        if (position.getDeviceTime() != null && real(position.getDeviceTime().getTime())) {
+            return position.getDeviceTime().getTime();
+        }
+        if (position.getServerTime() != null) {
+            return position.getServerTime().getTime();
+        }
+        return System.currentTimeMillis();
+    }
+
     static void apply(Position last, Position position) {
         String state = stateOf(position);
-        long time = position.getFixTime() != null ? position.getFixTime().getTime() : System.currentTimeMillis();
+        long time = timeOf(position);
         String lastState = last != null ? last.getString(KEY_STATE) : null;
-        boolean same = state.equals(lastState) && last.hasAttribute(KEY_SINCE);
+        boolean same = state.equals(lastState) && last.hasAttribute(KEY_SINCE) && real(last.getLong(KEY_SINCE));
         position.set(KEY_STATE, state);
         position.set(KEY_SINCE, same ? last.getLong(KEY_SINCE) : time);
         if ("moving".equals(state)) {
@@ -65,7 +86,7 @@ public class XmartStateHandler extends BasePositionHandler {
                     ? last.getDouble(KEY_TRIP_START) : position.getDouble(Position.KEY_TOTAL_DISTANCE));
         } else {
             boolean stopped = last != null && lastState != null && !"moving".equals(lastState)
-                    && last.hasAttribute(KEY_STOP_SINCE);
+                    && last.hasAttribute(KEY_STOP_SINCE) && real(last.getLong(KEY_STOP_SINCE));
             position.set(KEY_STOP_SINCE, stopped ? last.getLong(KEY_STOP_SINCE) : time);
         }
     }

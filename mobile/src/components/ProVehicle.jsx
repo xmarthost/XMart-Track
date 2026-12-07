@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
-import { colors, formatDateTime, getState, isExpired, kmh, since } from '../state/status';
+import { colors, formatDateTime, getState, isExpired, kmh, realTime, since } from '../state/status';
 import { useAccSince, useAddress, useVoltage } from './VehicleSheet';
 import ShareLinkModal from './ShareLinkModal';
 import ExpiredNote from './ExpiredNote';
@@ -89,7 +89,7 @@ export function ProCallout({ device, position, onClose }) {
             </Text>
           ))}
         </View>
-        <Text style={styles.time}>{formatDateTime(position?.fixTime || device.lastUpdate)}</Text>
+        <Text style={styles.time}>{formatDateTime(realTime(position?.fixTime) || device.lastUpdate)}</Text>
       </Pressable>
       <View style={styles.pointer} />
     </View>
