@@ -206,7 +206,11 @@ Then, to publish:
 5. Later releases: GitHub Actions → **Google Play (AAB)** → Run workflow (branch `xmart-web-ui`; track and
    status). With `PLAY_SERVICE_ACCOUNT_JSON` the workflow uploads to Play itself.
 
-### Automatic upload: `PLAY_SERVICE_ACCOUNT_JSON` (not set yet)
+Update 2026-12-07: automatic upload works. Build **1004** (`play-v1004`, version 2.19.1, commit `e438917`)
+was uploaded by the workflow to the **production** track with status completed (Play edit committed);
+Google reviews it, then it rolls out to users.
+
+### Automatic upload: `PLAY_SERVICE_ACCOUNT_JSON` (set and working since build 1004)
 Build 1001's log says "No PLAY_SERVICE_ACCOUNT_JSON secret", so uploads are still by hand. To set it up
 (the very first release must be uploaded by hand anyway, which is done):
 1. https://console.cloud.google.com → create or choose a project (e.g. "xmart-track-play").
