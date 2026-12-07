@@ -105,6 +105,7 @@ grep -a "353701092411038" /opt/xmart-track/logs/tracker-server.log | tail -50
   read with `/api/xmart/commandlog?deviceId=&limit=` (`XmartCommandLogResource`).
 - `handler/XmartGeofenceCut`: geofence attribute `xmCutOnExit` – after a geofence exit the engine is cut when
   the speed is 20 km/h or less (gives up after 2 h or when the vehicle is back inside); logged in Command Logs.
+- `XmartStateHandler`: times before 2000 (1980-01-06 = tracker without a GPS fix) are not used.
 - `helper/model/UserUtil.getTimezone`: Asia/Karachi unless the server or user sets `timezone`.
 - `api/security/LoginService.findByPhone`: login with email, phone or username.
 - `api/resource/ServerResource`: secret server attributes are hidden from non-admins.
@@ -132,8 +133,9 @@ grep -a "353701092411038" /opt/xmart-track/logs/tracker-server.log | tail -50
 - Map: MapLibre (`src/map/TrackMap`, `roadMatch`, `smoothMotion`).
 - Opens on the List; Android back twice to exit.
 - Account switching (`components/CustomerPicker`, `AppState.switchAccount`): a dealer / admin enters a
-  customer's account with `GET /api/session/{id}` and goes back with the saved login token; push is not
-  registered while inside a customer's account. Command waiting / reply dialog and `device/[id]/command-logs`.
+  customer's account with `POST /api/xmart/account/switch/{id}` (`XmartAccountResource`; the session keeps
+  `xmHomeUserId`) and goes back the same way with their own id; `GET /api/xmart/account` gives the home
+  account after the app reopens. Push is not registered while inside a customer's account. Command waiting / reply dialog and `device/[id]/command-logs`.
   Geofence map place search: `components/PlaceSearch` (built-in Pakistani cities + OpenStreetMap search).
 - Rules: keep buttons above the navigation bar (`useContentStyle()` / `useSafeAreaInsets()`), and run
   `mobile/scripts/check.sh` before every app release.
