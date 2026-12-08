@@ -30,7 +30,7 @@ const tabs = [
 const tabOf = (state) => (state === 'moving' || state === 'idle' || state === 'static' ? 'online' : state);
 const STREET_ZOOM = 16;
 // Classic shows a little more of the area around the car
-const CLASSIC_ZOOM_OUT = 0.3;
+const CLASSIC_ZOOM_OUT = 0.15;
 // how the map screen looks in each layout: header + tabs, map buttons, vehicle card
 const looks = {
   classic: { header: true, buttons: 'sides', sheet: 'full' },
