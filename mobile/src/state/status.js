@@ -47,9 +47,17 @@ export const getState = (device, position) => {
     if (age > SILENT_MINUTES * 60 * 1000) return 'offline';
   }
   // "moving" only from a recent GPS fix: an old fix (tracker not reporting) is not shown as driving
-  const fresh = position?.fixTime && Date.now() - new Date(position.fixTime).getTime() < 3 * 60 * 1000;
+  const age = position?.fixTime ? Date.now() - new Date(position.fixTime).getTime() : Infinity;
+  const fresh = age < 3 * 60 * 1000;
   const motion = position?.attributes?.motion;
   if (fresh && (motion === true || (motion === undefined && position?.speed > 1.5))) return 'moving';
+  // a short stop in traffic or at a signal (engine on) is still driving: the server keeps such a
+  // vehicle "moving" for 3 minutes (xmState); a tracker reporting every few minutes is checked by time
+  const a = position?.attributes || {};
+  if (a.xmState === 'moving' && a.ignition !== false && age < 4 * 60 * 1000) {
+    const stoppedAt = a.xmPause ? new Date(a.xmPause).getTime() : null;
+    if (!stoppedAt || Date.now() - stoppedAt < 3 * 60 * 1000) return 'moving';
+  }
   return position?.attributes?.ignition ? 'idle' : 'static';
 };
 

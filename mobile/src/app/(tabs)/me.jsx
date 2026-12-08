@@ -5,6 +5,7 @@ import Constants from 'expo-constants';
 import { MaterialIcons } from '@expo/vector-icons';
 import { getBase, logout } from '../../api/server';
 import { unregisterPush } from '../../state/push';
+import { clearSnapshot } from '../../state/snapshot';
 import { useApp } from '../../state/AppState';
 import { colors } from '../../state/status';
 import { isAdmin, isManager, rightsOf, roleName } from '../../state/role';
@@ -15,28 +16,30 @@ export default function Me() {
 
   const manager = isManager(user);
   const rights = rightsOf(user);
+  const admin = isAdmin(user);
+  // professional titles: customers use this app too
   const items = [
     ...(manager
       ? [
-          ['storefront', isAdmin(user) ? 'Admin portal: customers & dealers' : 'Dealer portal: dashboard & customers', () => router.push('/customers')],
-          ['add-circle-outline', 'Add a tracker', () => router.push('/devices?add=1')],
-          ['toggle-on', 'SMS gateway: alert SMS on / off', () => router.push('/customers?sms=1')],
-          ...(isAdmin(user) ? [['edit-note', 'Customer messages (SMS & WhatsApp)', () => router.push('/sms-messages')]] : []),
+          ['storefront', admin ? 'Admin Portal' : 'My Dealer Portal', () => router.push('/customers')],
+          ['add-circle-outline', 'Add a Tracker', () => router.push('/devices?add=1')],
+          ['toggle-on', 'SMS Gateway', () => router.push('/customers?sms=1')],
+          ...(admin ? [['edit-note', 'Message Templates (SMS & WhatsApp)', () => router.push('/sms-messages')]] : []),
         ]
       : rights.addTrackers
-        ? [['add-circle-outline', 'Add a tracker', () => router.push('/devices?add=1')]]
+        ? [['add-circle-outline', 'Add a Tracker', () => router.push('/devices?add=1')]]
         : []),
-    ['dashboard', 'Fleet overview', () => router.push('/overview')],
+    ['dashboard', 'Fleet Overview', () => router.push('/overview')],
     ...(rights.can('playback') ? [['assessment', 'Reports', () => router.push('/reports')]] : []),
-    ...(rights.can('alerts') ? [['sms', 'WhatsApp & SMS alerts', () => router.push('/alert-settings')]] : []),
-    ['notifications-active', 'Notification setup (app closed)', () => router.push('/notification-setup')],
-    ['devices', manager ? 'Devices (add by IMEI)' : 'My vehicles', () => router.push('/devices')],
-    ...(rights.can('geofences') ? [['hexagon', 'Geofences', () => router.push('/geofences')]] : []),
-    ['dashboard-customize', 'Layout, theme & live line', () => router.push('/appearance')],
-    ['security', 'Account, password & delete account', () => router.push('/account')],
-    ['policy', 'Privacy policy', () => Linking.openURL(`${getBase()}/privacy.html`)],
-    ['bug-report', 'Diagnostics & logs', () => router.push('/diagnostics')],
-    ...(manager ? [['admin-panel-settings', isAdmin(user) ? 'Server admin (website)' : 'Dealer portal (website)', () => web(isAdmin(user) ? 'settings/integrations' : 'settings/users')]] : []),
+    // which alerts are sent is set by the administrator; alerts go to the numbers saved on each vehicle
+    ...(admin ? [['sms', 'WhatsApp & SMS Alerts', () => router.push('/alert-settings')]] : []),
+    ['notifications-active', 'Notification Settings', () => router.push('/notification-setup')],
+    ...(manager ? [] : [['devices', 'My Vehicles', () => router.push('/devices')]]),
+    ['dashboard-customize', 'Map & Display', () => router.push('/appearance')],
+    ['security', 'Account & Security', () => router.push('/account')],
+    ['policy', 'Privacy Policy', () => Linking.openURL(`${getBase()}/privacy.html`)],
+    ...(admin ? [['bug-report', 'Diagnostics & Logs', () => router.push('/diagnostics')]] : []),
+    ...(manager ? [['admin-panel-settings', admin ? 'Server Administration (Web)' : 'Dealer Portal (Web)', () => web(admin ? 'settings/integrations' : 'settings/users')]] : []),
   ];
 
   return (
@@ -67,6 +70,7 @@ export default function Me() {
             onPress={async () => {
               await unregisterPush(user);
               await logout();
+              await clearSnapshot();
               setUser(null);
               router.replace('/login');
             }}

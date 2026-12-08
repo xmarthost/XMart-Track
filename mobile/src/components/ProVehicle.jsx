@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -8,6 +8,7 @@ import ShareLinkModal from './ShareLinkModal';
 import ExpiredNote from './ExpiredNote';
 import { useApp } from '../state/AppState';
 import { rightsOf } from '../state/role';
+import { prefetchPlayback } from '../state/prefetch';
 
 // Navigator layout (id 'pro'; full-screen map while a vehicle is open):
 //  - ProTopCard: one small card on top (back, name, state, share; address on one line)
@@ -107,6 +108,13 @@ const actions = [
 export function ProActionBar({ device, onTrack, bottomInset = 0 }) {
   const { user } = useApp();
   const rights = rightsOf(user);
+  // today's playback loads in the background, so Playback opens at once
+  useEffect(() => {
+    if (!rights.can('playback')) return undefined;
+    const timer = setTimeout(() => prefetchPlayback(device.id), 1500);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [device.id]);
   const allowed = { playback: rights.can('playback'), geofence: rights.can('geofences'), commands: rights.commands };
   const press = (key) => {
     if (key === 'track') onTrack?.();
@@ -122,7 +130,7 @@ export function ProActionBar({ device, onTrack, bottomInset = 0 }) {
           <View style={[styles.tile, { backgroundColor: a.color }]}>
             <MaterialIcons name={a.icon} size={26} color="#FFF" />
           </View>
-          <Text style={styles.actionText}>{a.label}</Text>
+          <Text style={styles.actionText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{a.label}</Text>
         </Pressable>
       ))}
     </View>
@@ -170,5 +178,5 @@ const styles = StyleSheet.create({
   },
   action: { alignItems: 'center', width: '19%' },
   tile: { width: 48, height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-  actionText: { marginTop: 4, fontSize: 11.5, fontWeight: '600', color: colors.text },
+  actionText: { marginTop: 4, fontSize: 11.5, fontWeight: '600', color: colors.text, textAlign: 'center', alignSelf: 'stretch' },
 });

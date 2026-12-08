@@ -36,12 +36,10 @@ public class NotificatorXmartWhatsappTest {
         User user = new User();
         user.set(NotificatorXmartWhatsapp.KEY_NUMBERS, "923000000001");
         Device device = new Device();
-        assertEquals(List.of("923000000001"), NotificatorXmartWhatsapp.recipients(device, user));
+        assertEquals(List.of(), NotificatorXmartWhatsapp.recipients(device, user));
         device.set(NotificatorXmartWhatsapp.KEY_NUMBERS, "+923000000002");
         assertEquals(List.of("923000000002"), NotificatorXmartWhatsapp.recipients(device, user));
-        device.set(NotificatorXmartWhatsapp.KEY_ALSO_ACCOUNT, true);
-        assertEquals(List.of("923000000002", "923000000001"), NotificatorXmartWhatsapp.recipients(device, user));
-        assertEquals(List.of("923000000001"), NotificatorXmartWhatsapp.recipients(null, user));
+        assertEquals(List.of(), NotificatorXmartWhatsapp.recipients(null, user));
     }
 
 }

@@ -5,7 +5,6 @@ import * as IntentLauncher from 'expo-intent-launcher';
 import { MaterialIcons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
 import { colors } from '../state/status';
-import { apiJson } from '../api/server';
 import { notificationSetupStatus } from '../state/push';
 import { Button, Card, ui, useContentStyle } from '../components/ui';
 
@@ -25,8 +24,6 @@ const open = async (action, params) => {
 export default function NotificationSetup() {
   const contentStyle = useContentStyle();
   const [status, setStatus] = useState({ permission: false, battery: false });
-  const [testing, setTesting] = useState(false);
-  const [testResult, setTestResult] = useState(null);
 
   const refresh = useCallback(() => {
     notificationSetupStatus().then(setStatus).catch(() => {});
@@ -70,19 +67,6 @@ export default function NotificationSetup() {
     if (!ok) Linking.openSettings();
   };
 
-  const test = async () => {
-    setTesting(true);
-    setTestResult(null);
-    try {
-      await apiJson('api/notifications/test/firebase', 'POST');
-      setTestResult({ ok: true, text: 'Sent. Close the app now to see that it still rings.' });
-    } catch (error) {
-      setTestResult({ ok: false, text: String(error.message || error) });
-    } finally {
-      setTesting(false);
-    }
-  };
-
   const Step = ({ number, title, text, done, action, buttonTitle, unknown }) => (
     <Card>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
@@ -115,7 +99,7 @@ export default function NotificationSetup() {
   return (
     <ScrollView style={ui.screen} contentContainerStyle={contentStyle}>
       <Text style={{ color: colors.muted, textAlign: 'center' }}>
-        So that ACC, alarm and geofence alerts ring even when XMart Track is closed.
+        Complete these steps so that ignition, alarm and geofence alerts arrive with sound even when XMart Track is closed.
       </Text>
       <Step
         number={1}
@@ -127,28 +111,20 @@ export default function NotificationSetup() {
       />
       <Step
         number={2}
-        title="Battery: No restrictions"
-        text="Stops Android from holding back alerts while the app is closed. Choose Allow / No restrictions."
+        title="Battery usage: Unrestricted"
+        text="Stops the phone from holding back alerts while the app is closed. Choose Allow, Unrestricted or No restrictions."
         done={status.battery}
         action={noBatteryLimits}
-        buttonTitle="Open battery setting"
+        buttonTitle="Open battery settings"
       />
       <Step
         number={3}
-        title="Autostart (Xiaomi, Redmi, POCO)"
-        text="Turn on Autostart for XMart Track. Android cannot report this setting, so check it once."
+        title="Auto-start"
+        text="Some phones (for example Xiaomi, Redmi, POCO, Oppo and Vivo) stop apps from starting in the background. Turn on Auto-start for XMart Track so alerts keep arriving. Android cannot report this setting, so please check it once."
         unknown
         action={autostart}
-        buttonTitle="Open autostart"
+        buttonTitle="Open auto-start settings"
       />
-      <Card title="Test" subtitle="Sends a test alert to this phone through the server.">
-        <Button title="Send test notification" icon="notifications-active" style={{ marginTop: 10 }} loading={testing} onPress={test} />
-        {testResult && (
-          <Text style={{ marginTop: 10, fontWeight: '700', color: testResult.ok ? colors.moving : colors.offline }}>
-            {testResult.text}
-          </Text>
-        )}
-      </Card>
     </ScrollView>
   );
 }

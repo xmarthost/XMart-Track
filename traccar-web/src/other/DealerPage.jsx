@@ -487,6 +487,15 @@ const RightsDialog = ({ customer, onClose, onSaved }) => {
               onChange={(on) => setAttr('xm.rights.noSms', !on)}
             />
             <RightRow
+              label={
+                account.userLimit !== 0
+                  ? 'WhatsApp alerts for this dealer and all their customers'
+                  : 'WhatsApp alerts'
+              }
+              checked={!attrs['xm.rights.noWhatsapp']}
+              onChange={(on) => setAttr('xm.rights.noWhatsapp', !on)}
+            />
+            <RightRow
               label="Can add trackers himself"
               checked={account.deviceLimit !== 0}
               onChange={(on) => set({ deviceLimit: on ? -1 : 0 })}

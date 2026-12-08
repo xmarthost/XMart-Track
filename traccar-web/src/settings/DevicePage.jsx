@@ -197,21 +197,7 @@ const DevicePage = () => {
                   setItem({ ...item, attributes });
                   setNumbersText(null);
                 }}
-                helperText="Alerts of this vehicle go to these numbers on WhatsApp and by SMS. With or without 0: +92 is added."
-              />
-              <FormControlLabel
-                control={
-                  <Checkbox
-                    checked={Boolean(item.attributes?.['xm.whatsappAlsoAccount'])}
-                    onChange={(e) => {
-                      const attributes = { ...item.attributes };
-                      if (e.target.checked) attributes['xm.whatsappAlsoAccount'] = true;
-                      else delete attributes['xm.whatsappAlsoAccount'];
-                      setItem({ ...item, attributes });
-                    }}
-                  />
-                }
-                label="Also send to the account numbers"
+                helperText="Only these numbers receive this vehicle's alerts by WhatsApp and SMS. With or without 0: +92 is added."
               />
               <FormControlLabel
                 control={

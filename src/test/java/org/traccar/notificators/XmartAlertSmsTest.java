@@ -18,12 +18,11 @@ public class XmartAlertSmsTest {
         User user = new User();
         user.setPhone("03451234567 03001234567");
         assertEquals(List.of("+923001234567"), XmartAlertSms.recipients(device, user));
-        assertEquals(List.of("+923451234567", "+923001234567"), XmartAlertSms.recipients(new Device(), user));
-
+        // the account's own numbers (phone, account list) get no alerts: only the vehicle's numbers
+        assertEquals(List.of(), XmartAlertSms.recipients(new Device(), user));
         User account = new User();
         account.set(NotificatorXmartWhatsapp.KEY_NUMBERS, "923331112222");
-        account.setPhone("0300 7654321");
-        assertEquals(List.of("+923331112222"), XmartAlertSms.recipients(new Device(), account));
+        assertEquals(List.of(), XmartAlertSms.recipients(new Device(), account));
     }
 
     @Test

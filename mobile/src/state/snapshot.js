@@ -1,0 +1,37 @@
+import * as FileSystem from 'expo-file-system/legacy';
+
+// The last vehicle list and positions, kept in the app's private storage. When the app is opened
+// again it shows them at once (no empty screen while the server answers); live data replaces them
+// within a second or two.
+const FILE = `${FileSystem.documentDirectory || ''}snapshot.json`;
+const MAX_AGE_MS = 3 * 24 * 3600 * 1000;
+
+export async function loadSnapshot() {
+  try {
+    if (!FileSystem.documentDirectory) return null;
+    const info = await FileSystem.getInfoAsync(FILE);
+    if (!info.exists) return null;
+    const data = JSON.parse(await FileSystem.readAsStringAsync(FILE));
+    if (!data?.user?.id || Date.now() - (data.savedAt || 0) > MAX_AGE_MS) return null;
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveSnapshot(user, devices, positions) {
+  try {
+    if (!FileSystem.documentDirectory || !user?.id) return;
+    await FileSystem.writeAsStringAsync(FILE, JSON.stringify({ savedAt: Date.now(), user, devices, positions }));
+  } catch {
+    // only a speed-up: never matters if it fails
+  }
+}
+
+export async function clearSnapshot() {
+  try {
+    await FileSystem.deleteAsync(FILE, { idempotent: true });
+  } catch {
+    // nothing saved
+  }
+}

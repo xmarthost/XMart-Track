@@ -7,7 +7,8 @@ import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { useKeepAwake } from 'expo-keep-awake';
 import { AppProvider, useApp } from '../state/AppState';
-import { restoreSession } from '../api/server';
+import { checkSession, hasSavedSession, restoreSession } from '../api/server';
+import { clearSnapshot, loadSnapshot } from '../state/snapshot';
 import { colors } from '../state/status';
 import EventBanner from '../components/EventBanner';
 import UpdatePrompt from '../components/UpdatePrompt';
@@ -83,29 +84,54 @@ function Welcome() {
 function Gate() {
   // the screen stays on while the app is open (like tracking apps); it sleeps normally when closed
   useKeepAwake();
-  const { setUser } = useApp();
+  const { setUser, hydrate } = useApp();
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    // our animated start screen replaces the system splash right away and stays at least 1.5 s
+    // our animated start screen replaces the system splash right away
     const started = Date.now();
     SplashScreen.hideAsync().catch(() => {});
     (async () => {
       // whatever goes wrong here, the app must leave the start screen (never stay on it)
       let user = null;
       try {
+        // opened again: the vehicles saved last time show at once, the server check runs meanwhile
+        const [snapshot, hasSession] = await Promise.all([loadSnapshot(), hasSavedSession()]);
+        if (snapshot && hasSession) {
+          setUser(snapshot.user);
+          hydrate(snapshot);
+          const wait = 600 - (Date.now() - started);
+          if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+          router.replace('/(tabs)');
+          setReady(true);
+          // offline: the saved vehicles stay; the app keeps retrying in the background as usual
+          checkSession()
+            .then((fresh) => {
+              if (fresh) {
+                setUser(fresh);
+              } else {
+                logInfo('session', 'saved session no longer valid');
+                clearSnapshot();
+                setUser(null);
+                router.replace('/login');
+              }
+            })
+            .catch((error) => logInfo('session', `could not check the session now: ${error.message || error}`));
+          return;
+        }
         user = await restoreSession();
         logInfo('session', user ? `restored ${user.email}` : 'no saved session');
         if (user) setUser(user);
       } catch (error) {
         logError('session', 'start failed', error);
       }
-      const wait = 1500 - (Date.now() - started);
+      const wait = 1200 - (Date.now() - started);
       if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
       // the layout stays the one in use (Classic by default); it is changed in Me -> Layout & theme
       router.replace(user ? '/(tabs)' : '/login');
       setReady(true);
     })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [setUser]);
 
   return (
@@ -118,19 +144,19 @@ function Gate() {
         <Stack.Screen name="device/[id]/commands" options={headerOptions('Commands')} />
         <Stack.Screen name="device/[id]/command-logs" options={headerOptions('Command Logs')} />
         <Stack.Screen name="device/[id]/playback" options={headerOptions('Playback')} />
-        <Stack.Screen name="diagnostics" options={headerOptions('Diagnostics & logs')} />
-        <Stack.Screen name="notification-setup" options={headerOptions('Notification setup')} />
-        <Stack.Screen name="alert-settings" options={headerOptions('WhatsApp & SMS alerts')} />
-        <Stack.Screen name="sms-messages" options={headerOptions('Customer messages')} />
-        <Stack.Screen name="account" options={headerOptions('Account')} />
-        <Stack.Screen name="devices" options={headerOptions('Devices')} />
+        <Stack.Screen name="diagnostics" options={headerOptions('Diagnostics & Logs')} />
+        <Stack.Screen name="notification-setup" options={headerOptions('Notification Settings')} />
+        <Stack.Screen name="alert-settings" options={headerOptions('WhatsApp & SMS Alerts')} />
+        <Stack.Screen name="sms-messages" options={headerOptions('Message Templates')} />
+        <Stack.Screen name="account" options={headerOptions('Account & Security')} />
+        <Stack.Screen name="devices" options={headerOptions('Vehicles')} />
         <Stack.Screen name="geofences" options={headerOptions('Geofences')} />
         <Stack.Screen name="reports" options={headerOptions('Reports')} />
-        <Stack.Screen name="overview" options={headerOptions('Fleet overview')} />
-        <Stack.Screen name="appearance" options={headerOptions('Layout & theme')} />
+        <Stack.Screen name="overview" options={headerOptions('Fleet Overview')} />
+        <Stack.Screen name="appearance" options={headerOptions('Map & Display')} />
         <Stack.Screen name="device/[id]/trips" options={headerOptions('Trips')} />
         <Stack.Screen name="device/[id]/more" options={headerOptions('More')} />
-        <Stack.Screen name="customers" options={headerOptions('Dealer portal')} />
+        <Stack.Screen name="customers" options={headerOptions('My Dealer Portal')} />
         <Stack.Screen name="customer" options={headerOptions('Customer')} />
         <Stack.Screen name="portal-vehicle" options={headerOptions('Vehicle')} />
       </Stack>
@@ -168,7 +194,7 @@ const styles = StyleSheet.create({
   ring: { position: 'absolute', width: 230, height: 230, borderRadius: 115, borderWidth: 3, borderColor: '#5EEAD4' },
   // the full XMart Track logo (its own white rounded tile, 1254 px: sharp on full HD screens)
   logoTile: { width: 250, height: 250, alignItems: 'center', justifyContent: 'center' },
-  logo: { width: 250, height: 250 },
+  logo: { width: 250, height: 250, borderRadius: 56 },
   tagline: { marginTop: 8, fontSize: 12, letterSpacing: 3, color: 'rgba(255,255,255,0.75)', fontWeight: '600' },
   dots: { flexDirection: 'row', gap: 10, marginTop: 34 },
   dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#FFFFFF' },

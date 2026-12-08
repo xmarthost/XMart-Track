@@ -143,15 +143,8 @@ export default function Login() {
 
 const styles = StyleSheet.create({
   container: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
-  logoTile: {
-    width: 96,
-    height: 96,
-    borderRadius: 26,
-    backgroundColor: '#FFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  logo: { width: 76, height: 76 },
+  logoTile: { width: 110, height: 110, borderRadius: 26, overflow: 'hidden', elevation: 8 },
+  logo: { width: 110, height: 110 },
   title: { marginTop: 16, marginBottom: 24, fontSize: 28, fontWeight: '800', color: '#FFF' },
   card: { width: '100%', backgroundColor: colors.card, borderRadius: 20, padding: 20, elevation: 6 },
   cardTitle: { fontSize: 20, fontWeight: '700', color: colors.text, marginBottom: 12 },

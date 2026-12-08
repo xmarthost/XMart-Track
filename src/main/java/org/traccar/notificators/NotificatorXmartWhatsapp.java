@@ -39,11 +39,9 @@ import jakarta.ws.rs.core.Form;
 import java.io.StringReader;
 import java.text.SimpleDateFormat;
 import java.util.Arrays;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -51,8 +49,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * Sends notifications to WhatsApp through the XMart Sender API (xmartsender.com).
  * Configured from the web interface (server attributes). Recipients: the numbers set on the vehicle
  * (device attribute "xm.whatsappNumbers") receive that vehicle's alerts; a vehicle without its own
- * numbers uses the account numbers (user attribute "xm.whatsappNumbers"). With the device attribute
- * "xm.whatsappAlsoAccount" the account numbers receive that vehicle's alerts as well.
+ * numbers gets no WhatsApp alerts. The administrator can switch WhatsApp alerts off for an account
+ * (user attribute "xm.rights.noWhatsapp"); on a dealer this covers all of their customers.
  */
 @Singleton
 public class NotificatorXmartWhatsapp extends Notificator {
@@ -108,17 +106,9 @@ public class NotificatorXmartWhatsapp extends Notificator {
                 .toList();
     }
 
+    /** the numbers saved on the vehicle; account-wide numbers are not used any more */
     static List<String> recipients(Device device, User user) {
-        List<String> deviceNumbers = device != null ? parseNumbers(device.getString(KEY_NUMBERS)) : List.of();
-        List<String> accountNumbers = parseNumbers(user.getString(KEY_NUMBERS));
-        if (deviceNumbers.isEmpty()) {
-            return accountNumbers;
-        }
-        Set<String> all = new LinkedHashSet<>(deviceNumbers);
-        if (device.getBoolean(KEY_ALSO_ACCOUNT)) {
-            all.addAll(accountNumbers);
-        }
-        return List.copyOf(all);
+        return device != null ? parseNumbers(device.getString(KEY_NUMBERS)) : List.of();
     }
 
     private boolean firstSend(Event event, String number) {
@@ -196,6 +186,11 @@ public class NotificatorXmartWhatsapp extends Notificator {
                 });
         Device device = cacheManager.getObject(Device.class, event.getDeviceId());
         boolean test = "test".equals(event.getType());
+        if (!alertSms.whatsappAllowed(user)
+                || !alertSms.allowedForDevice(event.getDeviceId(), alertSms::whatsappAllowed)) {
+            LOGGER.info("WhatsApp alert for user {} not sent: WhatsApp is switched off for this account", user.getId());
+            return sms;
+        }
         List<String> numbers = recipients(device, user).stream()
                 .filter(number -> test || firstSend(event, number))
                 .toList();

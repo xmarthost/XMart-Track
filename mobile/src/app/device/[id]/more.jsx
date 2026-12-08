@@ -8,7 +8,7 @@ import { useContentStyle } from '../../../components/ui';
 import IconBadge from '../../../components/IconBadge';
 import ShareLinkModal from '../../../components/ShareLinkModal';
 import { commandGroups, commandKey, trackerName } from '../../../state/trackerCommands';
-import { rightsOf } from '../../../state/role';
+import { isAdmin, rightsOf } from '../../../state/role';
 
 // More: every function of one vehicle. First the engine cut / restore, then reports, then all the
 // functions of this tracker (detected from its protocol), then vehicle and app settings.
@@ -19,6 +19,7 @@ export default function More() {
   const deviceId = Number(id);
   const { deviceById, positionOf, user } = useApp();
   const rights = rightsOf(user);
+  const adminUser = isAdmin(user);
   const device = deviceById(deviceId);
   const contentStyle = useContentStyle();
   const [sharing, setSharing] = useState(false);
@@ -64,19 +65,18 @@ export default function More() {
     rights.editVehicles && {
       title: 'Vehicle settings',
       items: [
-        ['edit', 'Name & SIM', 'slate', go(`/devices?id=${deviceId}`)],
-        ['directions-car', 'Icon & colour', 'slate', go(`/devices?id=${deviceId}`)],
+        ['edit', 'Name & SIM card', 'slate', go(`/devices?id=${deviceId}`)],
+        ['directions-car', 'Vehicle icon', 'slate', go(`/devices?id=${deviceId}`)],
         ['security', 'Theft alert', 'slate', go(`/devices?id=${deviceId}`)],
-        ['chat', 'WhatsApp & SMS numbers', 'green', go(`/devices?id=${deviceId}`)],
+        ['chat', 'Alert numbers', 'green', go(`/devices?id=${deviceId}`)],
       ],
     },
     {
       title: 'App',
       items: [
-        ...(rights.can('alerts') ? [['notifications', 'Alert settings', 'slate', go('/alert-settings')]] : []),
-        ['dashboard-customize', 'Layout & theme', 'slate', go('/appearance')],
-        ['summarize', 'Fleet overview', 'slate', go('/overview')],
-        ['bug-report', 'Diagnostics', 'slate', go('/diagnostics')],
+        ['dashboard-customize', 'Map & Display', 'slate', go('/appearance')],
+        ['summarize', 'Fleet Overview', 'slate', go('/overview')],
+        ...(adminUser ? [['bug-report', 'Diagnostics', 'slate', go('/diagnostics')]] : []),
       ],
     },
   ];

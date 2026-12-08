@@ -32,15 +32,32 @@ public class XmartStateHandlerTest {
         assertEquals(BASE + 1000L, p2.getLong(XmartStateHandler.KEY_SINCE));
         assertEquals(500.0, p2.getDouble(XmartStateHandler.KEY_TRIP_START));
 
-        Position p3 = position(3000, false, true, 900); // stopped, engine on: idle
+        // stopped at a signal, engine on: still moving for a short while
+        Position p3 = position(3000, false, true, 900);
         XmartStateHandler.apply(p2, p3);
-        assertEquals("idle", p3.getString(XmartStateHandler.KEY_STATE));
-        assertEquals(BASE + 3000L, p3.getLong(XmartStateHandler.KEY_STOP_SINCE));
+        assertEquals("moving", p3.getString(XmartStateHandler.KEY_STATE));
+        assertEquals(BASE + 1000L, p3.getLong(XmartStateHandler.KEY_SINCE));
+        Position p3b = position(BASE + 3000 + 120_000, false, true, 900);
+        XmartStateHandler.apply(p3, p3b);
+        assertEquals("moving", p3b.getString(XmartStateHandler.KEY_STATE));
 
-        Position p4 = position(9000, false, false, 900); // engine off: static, stopped since 3000
-        XmartStateHandler.apply(p3, p4);
+        // stopped longer: idle since the moment it stopped
+        Position p3c = position(BASE + 3000 + 200_000, false, true, 900);
+        XmartStateHandler.apply(p3b, p3c);
+        assertEquals("idle", p3c.getString(XmartStateHandler.KEY_STATE));
+        assertEquals(BASE + 3000L, p3c.getLong(XmartStateHandler.KEY_SINCE));
+        assertEquals(BASE + 3000L, p3c.getLong(XmartStateHandler.KEY_STOP_SINCE));
+
+        // drives on after a short stop: the same drive
+        Position p3d = position(BASE + 3000 + 10_000, true, true, 950);
+        XmartStateHandler.apply(p3b, p3d);
+        assertEquals(BASE + 1000L, p3d.getLong(XmartStateHandler.KEY_SINCE));
+        assertEquals(500.0, p3d.getDouble(XmartStateHandler.KEY_TRIP_START));
+
+        Position p4 = position(BASE + 900_000, false, false, 900); // engine off: static, stopped since 3000
+        XmartStateHandler.apply(p3c, p4);
         assertEquals("static", p4.getString(XmartStateHandler.KEY_STATE));
-        assertEquals(BASE + 9000L, p4.getLong(XmartStateHandler.KEY_SINCE));
+        assertEquals(BASE + 900_000L, p4.getLong(XmartStateHandler.KEY_SINCE));
         assertEquals(BASE + 3000L, p4.getLong(XmartStateHandler.KEY_STOP_SINCE));
     }
 

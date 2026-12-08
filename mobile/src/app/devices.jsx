@@ -24,7 +24,7 @@ const baseHost = () => getBase().replace(/^\w+:\/\//, '').split(/[/:]/)[0];
 const isIp = (host) => /^\d{1,3}(\.\d{1,3}){3}$/.test(host);
 const blank = { id: null, name: '', uniqueId: '', phone: '', model: 'WanWay G19S', attributes: {} };
 const WA_NUMBERS = 'xm.whatsappNumbers';
-const WA_ALSO_ACCOUNT = 'xm.whatsappAlsoAccount';
+const WA_ALSO_ACCOUNT = 'xm.whatsappAlsoAccount'; // old setting, removed on save
 const PARK_ALARM = 'xm.parkAlarm';
 const toEditing = (device) => ({
   ...blank,
@@ -100,8 +100,7 @@ export default function Devices() {
       const numbers = phonesToSave(editing.whatsapp);
       if (numbers) attributes[WA_NUMBERS] = numbers;
       else delete attributes[WA_NUMBERS];
-      if (numbers && attributes[WA_ALSO_ACCOUNT]) attributes[WA_ALSO_ACCOUNT] = true;
-      else delete attributes[WA_ALSO_ACCOUNT];
+      delete attributes[WA_ALSO_ACCOUNT]; // account-wide numbers are not used any more
       if (attributes[PARK_ALARM]) attributes[PARK_ALARM] = true;
       else delete attributes[PARK_ALARM];
       if (!attributes[ICON_KEY] || attributes[ICON_KEY] === 'sedan') delete attributes[ICON_KEY];
@@ -168,7 +167,8 @@ export default function Devices() {
   if (editing) {
     return (
       <ScrollView style={ui.screen} contentContainerStyle={contentStyle} keyboardShouldPersistTaps="handled">
-        <Card title={editing.id ? 'Edit device' : 'Add device'}>
+        <Stack.Screen options={{ title: editing.id ? 'Vehicle Settings' : 'Add a Tracker' }} />
+        <Card title={editing.id ? 'Vehicle Details' : 'New Tracker'}>
           <Field label="Vehicle name" value={editing.name} onChangeText={(name) => setEditing({ ...editing, name })} placeholder="LEA-19-961" />
           <Field
             label="IMEI"
@@ -220,21 +220,12 @@ export default function Devices() {
           </Text>
         </Card>
         <Card
-          title="WhatsApp & SMS alerts for this vehicle"
-          subtitle="Alerts of this vehicle go to these numbers on WhatsApp and by SMS (e.g. the owner or the family member who drives it). Type the number with or without 0: +92 is added."
+          title="Alert Numbers (WhatsApp & SMS)"
+          subtitle="This vehicle's alerts are sent to these numbers by WhatsApp and SMS, for example the owner or the driver's family. Enter the number with or without 0; +92 is added automatically."
         >
           <PhoneList value={editing.whatsapp || []} onChange={(whatsapp) => setEditing({ ...editing, whatsapp })} />
-          {phonesToSave(editing.whatsapp) !== '' && (
-            <SwitchRow
-              label="Also send to the account numbers"
-              value={Boolean(editing.attributes?.[WA_ALSO_ACCOUNT])}
-              onValueChange={(on) =>
-                setEditing({ ...editing, attributes: { ...editing.attributes, [WA_ALSO_ACCOUNT]: on } })
-              }
-            />
-          )}
           <Text style={[ui.help, { marginTop: 8 }]}>
-            Which alerts are sent (ACC, overspeed, geofence, …) is chosen in Me → SMS alerts.
+            Only these numbers receive this vehicle's alerts.
           </Text>
         </Card>
         <Card title="Theft protection" subtitle="Alert when this vehicle moves while ACC is OFF (towing, theft at night).">
@@ -280,7 +271,7 @@ export default function Devices() {
 
   return (
     <ScrollView style={ui.screen} contentContainerStyle={contentStyle}>
-      <Stack.Screen options={{ title: manager ? 'Devices' : 'My vehicles' }} />
+      <Stack.Screen options={{ title: manager ? 'Vehicles' : 'My Vehicles' }} />
       {added && (
         <>
           <Card title={`${added.name} added`} subtitle="Now send the setup SMS to the tracker." />
@@ -289,7 +280,7 @@ export default function Devices() {
         </>
       )}
       {rights.addTrackers && (
-        <Button title="Add a tracker" icon="add-circle-outline" onPress={() => router.setParams({ add: String(Date.now()) })} />
+        <Button title="Add a Tracker" icon="add-circle-outline" onPress={() => router.setParams({ add: String(Date.now()) })} />
       )}
       <Card>
         {list.length === 0 && <Empty text="No devices yet" />}

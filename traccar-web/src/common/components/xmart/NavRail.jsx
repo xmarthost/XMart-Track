@@ -154,7 +154,8 @@ const NavRail = () => {
       path: '/events',
       active: pathname.startsWith('/events') || pathname.startsWith('/event/'),
     },
-    !readonly && {
+    // alerts go to the numbers saved on each vehicle; which alerts are sent is set by the administrator
+    admin && {
       key: 'sms',
       label: t('xmSmsAlerts'),
       icon: <SmsIcon />,

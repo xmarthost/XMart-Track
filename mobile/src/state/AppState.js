@@ -3,6 +3,7 @@ import { AppState as RNAppState } from 'react-native';
 import { api, socketUrl, switchTo } from '../api/server';
 import { logInfo, logWarn } from './log';
 import { handleNotificationTaps, promptSetupOnce, registerPush } from './push';
+import { saveSnapshot } from './snapshot';
 
 const AppContext = createContext(null);
 const TRAIL_LENGTH = 3000;
@@ -117,10 +118,43 @@ export function AppProvider({ children }) {
     setLoaded(true);
   }, [applyPositions]);
 
-  // another login: start empty (no vehicles of the previous account) until its list is loaded
+  // another login: start empty (no vehicles of the previous account) until its list is loaded. Not on
+  // the first sign-in of this app start: the saved list (snapshot) may already be on the screen.
+  const lastUserIdRef = useRef(null);
   useEffect(() => {
+    const previous = lastUserIdRef.current;
+    lastUserIdRef.current = user?.id ?? null;
+    if (previous == null && user) return;
     setLoaded(false);
     setDevices({});
+    setPositions({});
+    latestRef.current = {};
+  }, [user?.id]);
+
+  // the saved list from the last time the app was open: shown at once while the server answers
+  const hydrate = useCallback((snapshot) => {
+    if (!snapshot) return;
+    setDevices(snapshot.devices || {});
+    applyPositions(Object.values(snapshot.positions || {}));
+    if (Object.keys(snapshot.devices || {}).length) setLoaded(true);
+  }, [applyPositions]);
+
+  // keep the list for the next start: when the app goes to the background and once a minute (own
+  // account only, not while inside a customer's account)
+  const snapshotRef = useRef({});
+  snapshotRef.current = { user, devices, positions, loaded, homeUser };
+  useEffect(() => {
+    if (!user) return undefined;
+    const save = () => {
+      const now = snapshotRef.current;
+      if (now.loaded && !now.homeUser && now.user) saveSnapshot(now.user, now.devices, now.positions);
+    };
+    const subscription = RNAppState.addEventListener('change', (state) => state !== 'active' && save());
+    const timer = setInterval(save, 60000);
+    return () => {
+      subscription.remove();
+      clearInterval(timer);
+    };
   }, [user?.id]);
 
   // live updates over the websocket, plus a 10 second refresh as a safety net
@@ -322,6 +356,7 @@ export function AppProvider({ children }) {
     setSelectedId,
     connected,
     refresh,
+    hydrate,
   };
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

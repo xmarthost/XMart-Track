@@ -55,12 +55,14 @@ const SettingsMenu = () => {
               icon={<NotificationsIcon />}
               selected={location.pathname.startsWith('/settings/notification')}
             />
-            <MenuItem
-              title={t('xmSmsAlerts')}
-              link="/settings/sms-alerts"
-              icon={<SmsIcon />}
-              selected={location.pathname === '/settings/sms-alerts'}
-            />
+            {admin && (
+              <MenuItem
+                title={t('xmSmsAlerts')}
+                link="/settings/sms-alerts"
+                icon={<SmsIcon />}
+                selected={location.pathname === '/settings/sms-alerts'}
+              />
+            )}
             <MenuItem
               title={t('settingsUser')}
               link={`/settings/user/${userId}`}

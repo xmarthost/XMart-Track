@@ -10,6 +10,7 @@ import { logWarn } from '../state/log';
 import { colors, duration, formatDateTime, getState, isExpired, kmh, since, stateInfo } from '../state/status';
 import { rightsOf } from '../state/role';
 import { useApp } from '../state/AppState';
+import { prefetchPlayback } from '../state/prefetch';
 
 const actionColors = {
   geofence: '#DC2626',
@@ -191,6 +192,13 @@ export function useAccSince(deviceId, ignition) {
 export default function VehicleSheet({ device, position, onClose, onHeight, variant = 'full', bottomOffset = 0 }) {
   const { user } = useApp();
   const rights = rightsOf(user);
+  // today's playback loads in the background, so Playback opens at once
+  useEffect(() => {
+    if (!rights.can('playback')) return undefined;
+    const timer = setTimeout(() => prefetchPlayback(device.id), 1500);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [device.id]);
   const [expanded, setExpanded] = useState(false);
   const [sharing, setSharing] = useState(false);
   const attributes = position?.attributes || {};
@@ -365,7 +373,7 @@ export default function VehicleSheet({ device, position, onClose, onHeight, vari
                 <View style={[styles.actionIcon, { backgroundColor: actionColors[action.key] }]}>
                   <MaterialIcons name={action.icon} size={26} color="#FFF" />
                 </View>
-                <Text style={styles.actionLabel}>{action.label}</Text>
+                <Text style={styles.actionLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{action.label}</Text>
               </Pressable>
             ))}
           </View>
@@ -439,9 +447,9 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   actions: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 16 },
-  action: { alignItems: 'center', flex: 1 },
+  action: { alignItems: 'center', flex: 1, minWidth: 0 },
   actionIcon: { width: 50, height: 50, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
-  actionLabel: { marginTop: 6, fontSize: 13, fontWeight: '600', color: colors.text },
+  actionLabel: { marginTop: 6, fontSize: 13, fontWeight: '600', color: colors.text, textAlign: 'center', alignSelf: 'stretch', paddingHorizontal: 1 },
   addressRow: { flexDirection: 'row', gap: 8, paddingTop: 12 },
   address: { flex: 1, fontSize: 15, fontWeight: '500', color: colors.text },
   grid: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 8 },

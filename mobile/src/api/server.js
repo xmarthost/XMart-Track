@@ -34,7 +34,9 @@ export async function api(path, { timeout = 20000, raw = false, ...options } = {
   if (!response.ok) {
     const text = await response.text();
     logError('api', `${options.method || 'GET'} ${shortPath(path)} HTTP ${response.status}`, text.slice(0, 200));
-    throw new Error(text || `HTTP ${response.status}`);
+    const error = new Error(text || `HTTP ${response.status}`);
+    error.status = response.status;
+    throw error;
   }
   if (response.status === 204) return null;
   if (raw) return response.text();
@@ -97,6 +99,23 @@ export async function restoreSession() {
     return await api(token ? `api/session?token=${encodeURIComponent(token)}` : 'api/session');
   } catch {
     return null;
+  }
+}
+
+export const hasSavedSession = async () => Boolean(await SecureStore.getItemAsync(SESSION_KEY).catch(() => null));
+
+// Like restoreSession, but only a refused login gives null; no network (offline) throws, so the app
+// keeps the saved vehicles on the screen instead of signing out.
+export async function checkSession() {
+  const raw = await SecureStore.getItemAsync(SESSION_KEY);
+  if (!raw) return null;
+  const { server, token } = JSON.parse(raw);
+  if (server) setBase(server);
+  try {
+    return await api(token ? `api/session?token=${encodeURIComponent(token)}` : 'api/session');
+  } catch (error) {
+    if (error.status === 401 || error.status === 404) return null;
+    throw error;
   }
 }
 

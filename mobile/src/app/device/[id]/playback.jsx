@@ -11,6 +11,7 @@ import { buildTimeline, positionAt } from '../../../map/playbackTimeline';
 import { useApp } from '../../../state/AppState';
 import { vehicleIcon } from '../../../state/vehicleLook';
 import PlaybackCalendar, { pkDayKey, pkDayStart } from '../../../components/PlaybackCalendar';
+import { playbackData } from '../../../state/prefetch';
 
 // seconds of the drive played per second (WanWay Medium is about 30x)
 const speeds = { Slow: 10, Medium: 30, Fast: 90 };
@@ -97,7 +98,9 @@ export default function Playback() {
     const long = { timeout: 60000 };
     // the reports load on their own: a slow or failed trips/stops report never hides the route.
     // The route comes from the small playback track (a few dozen KB); an older server: full report.
-    api(`api/xmart/track?${query}`, long)
+    // Today's data was usually loaded already when the vehicle was opened (prefetch).
+    const data = playbackData(deviceId, day);
+    data.track
       .then((rows) => rows.map(fromRow))
       .catch(() => api(`api/reports/route?${query}`, long))
       .then((all) => {
@@ -114,10 +117,7 @@ export default function Playback() {
         setLoadError(`Route could not be loaded: ${String(e.message || e).slice(0, 120)}`);
       })
       .finally(() => alive && setLoading(false));
-    Promise.all([
-      api(`api/reports/trips?${query}`, long).catch(() => []),
-      api(`api/reports/stops?${query}`, long).catch(() => []),
-    ]).then(([trips, stops]) => {
+    Promise.all([data.trips.catch(() => []), data.stops.catch(() => [])]).then(([trips, stops]) => {
       if (!alive) return;
       setSegmentsLoaded(true);
       setSegments(

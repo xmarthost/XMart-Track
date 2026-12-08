@@ -29,19 +29,24 @@ import org.traccar.model.Device;
 import org.traccar.model.Event;
 import org.traccar.model.Geofence;
 import org.traccar.model.Maintenance;
+import org.traccar.model.Notification;
 import org.traccar.model.Position;
+import org.traccar.model.User;
 import org.traccar.notification.NotificatorManager;
 import org.traccar.session.cache.CacheManager;
 import org.traccar.storage.Storage;
 import org.traccar.storage.StorageException;
 import org.traccar.storage.query.Columns;
+import org.traccar.storage.query.Condition;
 import org.traccar.storage.query.Request;
 
 import jakarta.annotation.Nullable;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Set;
@@ -80,6 +85,58 @@ public class NotificationManager {
         }
     }
 
+    private boolean matches(Notification notification, Event event) {
+        if (!notification.getType().equals(event.getType())) {
+            return false;
+        }
+        if (event.getType().equals(Event.TYPE_ALARM)) {
+            String alarmsAttribute = notification.getString("alarms");
+            if (alarmsAttribute == null || !Arrays.asList(alarmsAttribute.split(","))
+                    .contains(event.getString(Position.KEY_ALARM))) {
+                return false;
+            }
+        }
+        String geofenceIdsString = notification.getString("geofenceIds");
+        if (geofenceIdsString != null && Arrays.stream(geofenceIdsString.split(",")).map(Long::parseLong)
+                .noneMatch(geofenceId -> geofenceId == event.getGeofenceId())) {
+            return false;
+        }
+        long calendarId = notification.getCalendarId();
+        Calendar calendar = calendarId != 0 ? cacheManager.getObject(Calendar.class, calendarId) : null;
+        return calendar == null || calendar.checkMoment(event.getEventTime());
+    }
+
+    private static final long DEFAULT_ALERTS_REFRESH = 60_000;
+    private List<Notification> defaultAlerts = List.of();
+    private long defaultAlertsTime;
+
+    /**
+     * XMart: the alerts the administrator chose on the "WhatsApp &amp; SMS Alerts" page. They are the
+     * default for every vehicle whose accounts have no alert of that type of their own (customers and
+     * dealers no longer have that page).
+     */
+    private synchronized List<Notification> defaultAlerts() {
+        long now = System.currentTimeMillis();
+        if (now - defaultAlertsTime > DEFAULT_ALERTS_REFRESH) {
+            defaultAlertsTime = now;
+            try {
+                List<Notification> result = new ArrayList<>();
+                for (User admin : storage.getObjects(User.class, new Request(
+                        new Columns.All(), new Condition.Equals("administrator", true)))) {
+                    storage.getObjects(Notification.class, new Request(
+                            new Columns.All(), new Condition.Permission(User.class, admin.getId(), Notification.class)))
+                            .stream()
+                            .filter(notification -> notification.getBoolean("xmSms") && notification.getAlways())
+                            .forEach(result::add);
+                }
+                defaultAlerts = List.copyOf(result);
+            } catch (StorageException e) {
+                LOGGER.warn("Default alerts could not be loaded", e);
+            }
+        }
+        return defaultAlerts;
+    }
+
     private void updateEvent(Event event, Position position) {
         try {
             event.setId(storage.addObject(event, new Request(new Columns.Exclude("id"))));
@@ -95,31 +152,7 @@ public class NotificationManager {
         }
 
         var notifications = cacheManager.getDeviceNotifications(event.getDeviceId()).stream()
-                .filter(notification -> notification.getType().equals(event.getType()))
-                .filter(notification -> {
-                    if (event.getType().equals(Event.TYPE_ALARM)) {
-                        String alarmsAttribute = notification.getString("alarms");
-                        if (alarmsAttribute != null) {
-                            return Arrays.asList(alarmsAttribute.split(","))
-                                    .contains(event.getString(Position.KEY_ALARM));
-                        }
-                        return false;
-                    }
-                    return true;
-                })
-                .filter(notification -> {
-                    String geofenceIdsString = notification.getString("geofenceIds");
-                    if (geofenceIdsString != null) {
-                        return Arrays.stream(geofenceIdsString.split(",")).map(Long::parseLong)
-                                .anyMatch(geofenceId -> geofenceId == event.getGeofenceId());
-                    }
-                    return true;
-                })
-                .filter(notification -> {
-                    long calendarId = notification.getCalendarId();
-                    Calendar calendar = calendarId != 0 ? cacheManager.getObject(Calendar.class, calendarId) : null;
-                    return calendar == null || calendar.checkMoment(event.getEventTime());
-                })
+                .filter(notification -> matches(notification, event))
                 .toList();
 
         Device device = cacheManager.getObject(Device.class, event.getDeviceId());
@@ -129,6 +162,12 @@ public class NotificationManager {
                 DateUtil.formatDate(event.getEventTime(), false),
                 event.getType(),
                 notifications.size());
+
+        // no alert of this type on any account of the vehicle: the administrator's choice applies to them
+        boolean useDefaults = notifications.isEmpty();
+        if (useDefaults) {
+            notifications = defaultAlerts().stream().filter(notification -> matches(notification, event)).toList();
+        }
 
         if (!notifications.isEmpty()) {
             if (position != null && position.getAddress() == null && geocodeOnRequest && geocoder != null) {
@@ -140,7 +179,10 @@ public class NotificationManager {
             }
 
             notifications.forEach(notification -> {
-                cacheManager.getNotificationUsers(notification.getId(), event.getDeviceId()).forEach(user -> {
+                Set<User> users = useDefaults
+                        ? cacheManager.getDeviceObjects(event.getDeviceId(), User.class)
+                        : cacheManager.getNotificationUsers(notification.getId(), event.getDeviceId());
+                users.forEach(user -> {
                     if (blockedUsers.contains(user.getId()) || user.getDisabled()) {
                         LOGGER.info("User {} notification blocked", user.getId());
                         return;

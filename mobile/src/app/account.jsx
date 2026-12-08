@@ -6,6 +6,7 @@ import { unregisterPush } from '../state/push';
 import { colors } from '../state/status';
 import { useApp } from '../state/AppState';
 import { Button, Card, Field, ui, useContentStyle } from '../components/ui';
+import { clearSnapshot } from '../state/snapshot';
 
 export default function Account() {
   const contentStyle = useContentStyle();
@@ -56,6 +57,7 @@ export default function Account() {
             await unregisterPush(user).catch(() => {});
             await apiJson(`api/users/${user.id}`, 'DELETE');
             await logout();
+            await clearSnapshot();
             setUser(null);
             router.replace('/login');
             Alert.alert('Account deleted', 'Your account has been deleted.');

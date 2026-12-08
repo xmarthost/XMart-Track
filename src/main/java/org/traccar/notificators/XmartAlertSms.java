@@ -38,14 +38,13 @@ import org.traccar.storage.query.Request;
 
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
-import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.stream.Stream;
+import java.util.function.Predicate;
 
 /**
  * Alert SMS through the SMS gateway (the XMart SMS app or an SMS provider). Recipients are the
@@ -64,6 +63,8 @@ public class XmartAlertSms {
     public static final String KEY_NO_SMS = "xm.rights.noSms";
     public static final String KEY_DEALER_SMS_OFF = "xm.dealer.smsOff";
     public static final String KEY_USER_SMS_OFF = "xm.smsAlertsOff"; // the customer's own choice
+    // WhatsApp alerts off for this account; on a dealer also for all of their customers
+    public static final String KEY_NO_WHATSAPP = "xm.rights.noWhatsapp";
     private static final long DUPLICATE_WINDOW_MS = 10 * 60 * 1000;
 
     private final SmsManager smsManager;
@@ -83,8 +84,8 @@ public class XmartAlertSms {
     }
 
     /**
-     * The vehicle's numbers (or the account's "WhatsApp &amp; SMS numbers"). An account that has not saved
-     * that list yet uses the numbers in its phone field (the old SMS numbers).
+     * The numbers saved on the vehicle (when the tracker is set up); only Pakistani mobile numbers.
+     * Account-wide numbers are not used any more: every vehicle has its own numbers.
      */
     static List<String> recipients(Device device, User user) {
         Set<String> all = new LinkedHashSet<>();
@@ -93,20 +94,6 @@ public class XmartAlertSms {
             if (mobile != null) {
                 all.add(mobile);
             }
-        }
-        boolean deviceOnly = device != null
-                && !NotificatorXmartWhatsapp.parseNumbers(device.getString(NotificatorXmartWhatsapp.KEY_NUMBERS))
-                        .isEmpty() && !device.getBoolean(NotificatorXmartWhatsapp.KEY_ALSO_ACCOUNT);
-        boolean accountList = !NotificatorXmartWhatsapp.parseNumbers(
-                user.getString(NotificatorXmartWhatsapp.KEY_NUMBERS)).isEmpty();
-        if (!deviceOnly && !accountList && user.getPhone() != null) {
-            Arrays.stream(user.getPhone().split("[,;\\n]+"))
-                    // "0300 1234567" is one number, "03001234567 03451234567" are two
-                    .flatMap(part -> part.replaceAll("[^0-9]", "").length() > 13
-                            ? Arrays.stream(part.trim().split("\\s+")) : Stream.of(part))
-                    .map(XmartPhone::pakistaniMobile)
-                    .filter(number -> number != null)
-                    .forEach(all::add);
         }
         return List.copyOf(all);
     }
@@ -125,18 +112,54 @@ public class XmartAlertSms {
         if (off(user) || user.getBoolean(KEY_USER_SMS_OFF)) {
             return false;
         }
+        return !dealerHas(user, XmartAlertSms::off, "SMS");
+    }
+
+    /** false when WhatsApp alerts are switched off for this account or for its dealer */
+    public boolean whatsappAllowed(User user) {
+        return user == null || !user.getBoolean(KEY_NO_WHATSAPP)
+                && !dealerHas(user, manager -> manager.getBoolean(KEY_NO_WHATSAPP), "WhatsApp");
+    }
+
+    /**
+     * false when a customer the vehicle belongs to (or that customer's dealer) has the alerts switched
+     * off: the alert may come from the dealer's or the administrator's own alert settings.
+     */
+    public boolean allowedForDevice(long deviceId, Predicate<User> allowed) {
+        if (deviceId <= 0) {
+            return true;
+        }
         try {
-            for (Permission permission : storage.getPermissions(User.class, 0, ManagedUser.class, user.getId())) {
-                User manager = storage.getObject(User.class, new Request(
-                        new Columns.All(), new Condition.Equals("id", permission.getOwnerId())));
-                if (manager != null && !manager.getAdministrator() && off(manager)) {
+            for (Permission permission : storage.getPermissions(User.class, 0, Device.class, deviceId)) {
+                User owner = cacheManager.getObject(User.class, permission.getOwnerId());
+                if (owner == null) {
+                    owner = storage.getObject(User.class, new Request(
+                            new Columns.All(), new Condition.Equals("id", permission.getOwnerId())));
+                }
+                if (owner != null && !owner.getAdministrator() && !allowed.test(owner)) {
                     return false;
                 }
             }
         } catch (StorageException e) {
-            LOGGER.warn("SMS switch of the dealer could not be read", e);
+            LOGGER.warn("Alert switches of the vehicle's accounts could not be read", e);
         }
         return true;
+    }
+
+    /** true when a dealer (not an administrator) managing this account has the switch set */
+    private boolean dealerHas(User user, Predicate<User> test, String what) {
+        try {
+            for (Permission permission : storage.getPermissions(User.class, 0, ManagedUser.class, user.getId())) {
+                User manager = storage.getObject(User.class, new Request(
+                        new Columns.All(), new Condition.Equals("id", permission.getOwnerId())));
+                if (manager != null && !manager.getAdministrator() && test.test(manager)) {
+                    return true;
+                }
+            }
+        } catch (StorageException e) {
+            LOGGER.warn("{} switch of the dealer could not be read", what, e);
+        }
+        return false;
     }
 
     private boolean firstSend(Event event, String number) {
@@ -160,7 +183,7 @@ public class XmartAlertSms {
 
     public CompletableFuture<Void> send(User user, NotificationMessage message, Event event, Position position) {
         boolean test = "test".equals(event.getType());
-        if (!allowed(user)) {
+        if (!allowed(user) || !allowedForDevice(event.getDeviceId(), this::allowed)) {
             LOGGER.info("Alert SMS for user {} not sent: SMS is switched off for this account", user.getId());
             return test ? CompletableFuture.failedFuture(new MessageException(
                     "Alert SMS are switched off for this account (by you, your dealer or the admin)"))
@@ -172,7 +195,7 @@ public class XmartAlertSms {
                 .toList();
         if (numbers.isEmpty()) {
             return test ? CompletableFuture.failedFuture(new MessageException(
-                    "No Pakistani mobile number saved: add one under WhatsApp & SMS numbers"))
+                    "No Pakistani mobile number saved on this vehicle"))
                     : CompletableFuture.completedFuture(null);
         }
         String text = text(user, message, event, position, device);

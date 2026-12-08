@@ -1,25 +1,21 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import {
   Alert,
-  Autocomplete,
   Box,
   Button,
   Card,
   CardContent,
   CardHeader,
-  Chip,
   Container,
   FormControlLabel,
   Snackbar,
   Switch,
-  TextField,
   Typography,
 } from '@mui/material';
 import { makeStyles } from 'tss-react/mui';
 import SmsIcon from '@mui/icons-material/Sms';
 import WhatsAppIcon from '@mui/icons-material/WhatsApp';
-import { intlPhone, phoneList, prettyPhone } from '../common/util/phone';
 import NotificationsActiveIcon from '@mui/icons-material/NotificationsActive';
 import dayjs from 'dayjs';
 import PageLayout from '../common/components/PageLayout';
@@ -41,12 +37,6 @@ const alertTypes = [
 
 const WHATSAPP = 'xmwhatsapp';
 
-// typed numbers -> international format (+923001234567): 0300..., 300... and +92 0300... all work
-const splitNumbers = (value) =>
-  (value || '')
-    .split(/[,;]+|\s(?=[+0])/)
-    .map((it) => intlPhone(it))
-    .filter((it) => it.length > 8);
 const SMS_OFF = 'xm.smsAlertsOff';
 
 const notificatorList = (notification) => (notification.notificators || '').split(',');
@@ -95,53 +85,6 @@ const useStyles = makeStyles()((theme) => ({
   },
 }));
 
-// Numbers are committed as chips on Enter, comma, space or when leaving the field, so a
-// typed number is never lost when pressing Save.
-const NumbersField = ({ label, helper, value, onChange, color, pendingRef }) => {
-  const [input, setInput] = useState('');
-  const commit = (text) => {
-    const added = splitNumbers(text);
-    if (added.length) {
-      onChange([...new Set([...value, ...added])]);
-    }
-    setInput('');
-    if (pendingRef) pendingRef.current = '';
-  };
-  return (
-    <Autocomplete
-      multiple
-      freeSolo
-      options={[]}
-      value={value}
-      inputValue={input}
-      onInputChange={(_, text, reason) => {
-        if (reason === 'reset') return;
-        if (/[,;\s]$/.test(text)) {
-          commit(text);
-        } else {
-          setInput(text);
-          if (pendingRef) pendingRef.current = text;
-        }
-      }}
-      onChange={(_, items) => {
-        onChange([...new Set(items.flatMap(splitNumbers))]);
-        setInput('');
-        if (pendingRef) pendingRef.current = '';
-      }}
-      onBlur={() => commit(input)}
-      renderValue={(items, getItemProps) =>
-        items.map((option, index) => {
-          const { key, ...itemProps } = getItemProps({ index });
-          return <Chip key={key} label={prettyPhone(option)} color={color} {...itemProps} />;
-        })
-      }
-      renderInput={(params) => (
-        <TextField {...params} label={label} placeholder="+92 300 1234567" helperText={helper} />
-      )}
-    />
-  );
-};
-
 const SmsAlertsPage = () => {
   const { classes } = useStyles();
   const dispatch = useDispatch();
@@ -152,11 +95,6 @@ const SmsAlertsPage = () => {
   const serverAttributes = useSelector((state) => state.session.server.attributes);
   const firstDevice = useSelector((state) => Object.values(state.devices.items)[0]);
 
-  // one list for WhatsApp and SMS; accounts that never saved it use their old SMS numbers (phone)
-  const waPendingRef = useRef('');
-  const [waNumbers, setWaNumbers] = useState(() =>
-    phoneList(user.attributes?.['xm.whatsappNumbers'] || user.phone),
-  );
   const [smsOn, setSmsOn] = useState(!user.attributes?.[SMS_OFF]);
   const smsBlocked = Boolean(user.attributes?.['xm.rights.noSms']);
   const [notifications, setNotifications] = useState([]);
@@ -198,19 +136,8 @@ const SmsAlertsPage = () => {
   const save = useCatch(async () => {
     setSaving(true);
     try {
-      const waAll = [...new Set([...waNumbers, ...splitNumbers(waPendingRef.current)])];
-      setWaNumbers(waAll);
-      const whatsapp = waAll.join(',');
-      if (
-        whatsapp !== (user.attributes?.['xm.whatsappNumbers'] || '') ||
-        smsOn === Boolean(user.attributes?.[SMS_OFF])
-      ) {
+      if (smsOn === Boolean(user.attributes?.[SMS_OFF])) {
         const attributes = { ...user.attributes };
-        if (whatsapp) {
-          attributes['xm.whatsappNumbers'] = whatsapp;
-        } else {
-          delete attributes['xm.whatsappNumbers'];
-        }
         if (smsOn) {
           delete attributes[SMS_OFF];
         } else {
@@ -267,11 +194,6 @@ const SmsAlertsPage = () => {
     }
   });
 
-  const sendTest = useCatch(async (notificator) => {
-    await fetchOrThrow(`api/notifications/test/${notificator}`, { method: 'POST' });
-    setMessage(t('xmTestSent'));
-  });
-
   const sampleName = firstDevice?.name || 'LEA-19-961';
   const now = dayjs().format('YYYY-MM-DD HH:mm:ss');
   const smsPreview = `${sampleName}: Acc On Alarm :DateTime: ${now} ,http://maps.google.com/maps?q=N31.396606,E74.176624`;
@@ -302,14 +224,10 @@ const SmsAlertsPage = () => {
             {available.whatsapp && !waGateway && (
               <Alert severity={admin ? 'warning' : 'info'}>{t('xmWhatsappGatewayMissing')}</Alert>
             )}
-            <NumbersField
-              label={t('xmWhatsappNumbers')}
-              helper={t('xmSmsNumbersHelp')}
-              value={waNumbers}
-              onChange={setWaNumbers}
-              color="success"
-              pendingRef={waPendingRef}
-            />
+            <Typography variant="body2" color="textSecondary">
+              Alerts go to the numbers saved on each vehicle. These choices apply to every vehicle
+              whose customer or dealer has no alert settings of their own.
+            </Typography>
           </CardContent>
         </Card>
 
@@ -380,22 +298,6 @@ const SmsAlertsPage = () => {
         </Card>
 
         <div className={classes.footer}>
-          <Button
-            variant="outlined"
-            color="success"
-            startIcon={<WhatsAppIcon />}
-            onClick={() => sendTest(WHATSAPP)}
-            disabled={!available.whatsapp || !waNumbers.length}
-          >
-            {t('xmSendTestWhatsapp')}
-          </Button>
-          <Button
-            variant="outlined"
-            onClick={() => sendTest('sms')}
-            disabled={!available.sms || !waNumbers.length}
-          >
-            {t('xmSendTest')}
-          </Button>
           <Button variant="contained" onClick={save} disabled={saving}>
             {t('sharedSave')}
           </Button>

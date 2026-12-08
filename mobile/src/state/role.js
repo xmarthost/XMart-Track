@@ -11,7 +11,6 @@ export const APP_FEATURES = [
   { key: 'playback', label: 'Playback, trips and reports' },
   { key: 'geofences', label: 'Geofences' },
   { key: 'share', label: 'Share live location' },
-  { key: 'alerts', label: 'SMS alerts settings' },
   { key: 'navigate', label: 'Navigate to the vehicle' },
 ];
 

@@ -29,6 +29,8 @@ const tabs = [
 ];
 const tabOf = (state) => (state === 'moving' || state === 'idle' || state === 'static' ? 'online' : state);
 const STREET_ZOOM = 16;
+// Classic shows a little more of the area around the car
+const CLASSIC_ZOOM_OUT = 0.3;
 // how the map screen looks in each layout: header + tabs, map buttons, vehicle card
 const looks = {
   classic: { header: true, buttons: 'sides', sheet: 'full' },
@@ -66,6 +68,7 @@ export default function Monitor() {
   const layout = useLayout();
   // 'list' = the layout's home screen, 'map' = the full map; Classic opens on the map
   const look = looks[layout] || looks.classic;
+  const streetZoom = STREET_ZOOM - ((layout || 'classic') === 'classic' ? CLASSIC_ZOOM_OUT : 0);
   // the app always opens on the vehicle list (like WanWay); the map is one tap away
   const [view, setView] = useState('list');
   const [focusId, setFocusId] = useState(null);
@@ -111,7 +114,7 @@ export default function Monitor() {
   const initialViewState = useMemo(() => {
     const first = selectedPosition || (withPositions[0] && positions[withPositions[0].id]);
     return first
-      ? { center: [first.longitude, first.latitude], zoom: 15.5 }
+      ? { center: [first.longitude, first.latitude], zoom: streetZoom - 0.5 }
       : { center: [69.3451, 30.3753], zoom: 4.5 };
     // only the first render matters
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -137,7 +140,7 @@ export default function Monitor() {
     zoomUntilRef.current = Date.now() + 1500;
     cameraRef.current.easeTo({
       center: [position.longitude, position.latitude],
-      zoom: STREET_ZOOM,
+      zoom: streetZoom,
       bearing: 0,
       pitch: 0,
       padding,
@@ -191,7 +194,7 @@ export default function Monitor() {
     if (view !== 'map' || !selectedPosition || !cameraRef.current || !sheetHeight) return;
     cameraRef.current.easeTo({
       center: [selectedPosition.longitude, selectedPosition.latitude],
-      ...(Date.now() < zoomUntilRef.current ? { zoom: STREET_ZOOM } : {}),
+      ...(Date.now() < zoomUntilRef.current ? { zoom: streetZoom } : {}),
       bearing: 0,
       padding,
       duration: 400,
@@ -269,7 +272,7 @@ export default function Monitor() {
     const position = positions[id];
     setFocusId(id);
     if (position) {
-      cameraRef.current?.easeTo({ center: [position.longitude, position.latitude], zoom: STREET_ZOOM, bearing: 0, padding: pad, duration: 500 });
+      cameraRef.current?.easeTo({ center: [position.longitude, position.latitude], zoom: streetZoom, bearing: 0, padding: pad, duration: 500 });
     }
   };
   const fitIn = (pad) => {
@@ -457,7 +460,7 @@ export default function Monitor() {
           {layout === 'fullmap' && view === 'map' && (
             <View style={styles.floatTop} pointerEvents="box-none">
               <View style={styles.floatPill}>
-                <Image source={require('../../../assets/icon.png')} style={{ width: 24, height: 24 }} />
+                <Image source={require('../../../assets/icon.png')} style={{ width: 24, height: 24, borderRadius: 6 }} />
                 <Text style={styles.floatTitle} numberOfLines={1}>{user?.name}</Text>
                 <Text style={styles.floatCount}>{`${counts.online}/${counts.all} online`}</Text>
                 <Pressable onPress={() => router.push('/appearance')} hitSlop={10}>
@@ -631,7 +634,7 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.card },
   header: { alignItems: 'center', justifyContent: 'center', paddingVertical: 10, backgroundColor: colors.header },
   headerAction: { position: 'absolute', right: 16 },
-  headerIcon: { position: 'absolute', left: 16, width: 28, height: 28 },
+  headerIcon: { position: 'absolute', left: 16, width: 28, height: 28, borderRadius: 7 },
   headerTitle: { fontSize: 18, fontWeight: '700', color: colors.headerText },
   headerSwitch: { flexDirection: 'row', alignItems: 'center', maxWidth: '62%' },
   segment: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: colors.border },

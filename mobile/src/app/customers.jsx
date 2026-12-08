@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { Stack, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import { api, apiJson } from '../api/server';
 import { useApp } from '../state/AppState';
@@ -126,7 +126,7 @@ export default function Customers() {
 
   const smsCard = data && (admin ? server : true) && (
         <Card
-          title="SMS gateway"
+          title="SMS Gateway"
           subtitle={admin
             ? 'Alert SMS to customers go out from the phone with the XMart SMS app. Switch off to stop all alert SMS.'
             : 'Alert SMS to your customers (ACC, alarms, geofence …) go to their WhatsApp & SMS numbers.'}
@@ -145,7 +145,7 @@ export default function Customers() {
                     : 'XMart SMS phone not connected: open the app on the phone and press Start'}
                 </Text>
               )}
-              <Button title="Customer messages (SMS & WhatsApp texts)" icon="edit-note" outline style={{ marginTop: 10 }} onPress={() => router.push('/sms-messages')} />
+              <Button title="Message Templates (SMS & WhatsApp)" icon="edit-note" outline style={{ marginTop: 10 }} onPress={() => router.push('/sms-messages')} />
             </>
           ) : (
             <>
@@ -180,6 +180,7 @@ export default function Customers() {
         />
       }
     >
+      <Stack.Screen options={{ title: admin ? 'Admin Portal' : 'My Dealer Portal' }} />
       {smsFirst && smsCard}
       <View style={styles.hero}>
         <Text style={styles.heroTitle}>{admin ? 'Admin portal' : 'Dealer portal'}</Text>

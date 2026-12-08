@@ -286,6 +286,11 @@ export default function Customer() {
           value={!rightsAttr['xm.rights.noSms']}
           onValueChange={(on) => setRight('xm.rights.noSms', on ? undefined : true)}
         />
+        <SwitchRow
+          label={dealerAccount ? 'WhatsApp alerts for this dealer and all their customers' : 'WhatsApp alerts'}
+          value={!rightsAttr['xm.rights.noWhatsapp']}
+          onValueChange={(on) => setRight('xm.rights.noWhatsapp', on ? undefined : true)}
+        />
         {!dealerAccount && (
           <>
             <SwitchRow label="Can add trackers himself" value={account.deviceLimit !== 0} onValueChange={(on) => set({ deviceLimit: on ? -1 : 0 })} />

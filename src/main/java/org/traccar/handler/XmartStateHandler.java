@@ -30,6 +30,9 @@ public class XmartStateHandler extends BasePositionHandler {
     public static final String KEY_SINCE = "xmSince";
     public static final String KEY_STOP_SINCE = "xmStopSince";
     public static final String KEY_TRIP_START = "xmTripStart";
+    // when a driving vehicle stopped for a moment (traffic, signal): it stays "moving" this long
+    public static final String KEY_PAUSE = "xmPause";
+    static final long STOP_GRACE_MS = 3 * 60 * 1000;
 
     private final CacheManager cacheManager;
 
@@ -77,9 +80,20 @@ public class XmartStateHandler extends BasePositionHandler {
         String state = stateOf(position);
         long time = timeOf(position);
         String lastState = last != null ? last.getString(KEY_STATE) : null;
+        // a short stop in traffic or at a signal with the engine on is still part of the drive
+        long pause = 0;
+        if (!"moving".equals(state) && "moving".equals(lastState)) {
+            pause = last.hasAttribute(KEY_PAUSE) && real(last.getLong(KEY_PAUSE)) ? last.getLong(KEY_PAUSE) : time;
+            if ("idle".equals(state) && time - pause < STOP_GRACE_MS) {
+                state = "moving";
+                position.set(KEY_PAUSE, pause);
+            }
+        }
         boolean same = state.equals(lastState) && last.hasAttribute(KEY_SINCE) && real(last.getLong(KEY_SINCE));
+        // idle after a long stop: idle (and stopped) since the moment the vehicle stopped
+        long start = pause > 0 && !"moving".equals(state) ? pause : time;
         position.set(KEY_STATE, state);
-        position.set(KEY_SINCE, same ? last.getLong(KEY_SINCE) : time);
+        position.set(KEY_SINCE, same ? last.getLong(KEY_SINCE) : start);
         if ("moving".equals(state)) {
             boolean driving = "moving".equals(lastState) && last.hasAttribute(KEY_TRIP_START);
             position.set(KEY_TRIP_START, driving
@@ -87,7 +101,7 @@ public class XmartStateHandler extends BasePositionHandler {
         } else {
             boolean stopped = last != null && lastState != null && !"moving".equals(lastState)
                     && last.hasAttribute(KEY_STOP_SINCE) && real(last.getLong(KEY_STOP_SINCE));
-            position.set(KEY_STOP_SINCE, stopped ? last.getLong(KEY_STOP_SINCE) : time);
+            position.set(KEY_STOP_SINCE, stopped ? last.getLong(KEY_STOP_SINCE) : start);
         }
     }
 
