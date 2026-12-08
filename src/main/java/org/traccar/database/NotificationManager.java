@@ -46,6 +46,7 @@ import jakarta.inject.Singleton;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
@@ -163,13 +164,45 @@ public class NotificationManager {
                 event.getType(),
                 notifications.size());
 
-        // no alert of this type on any account of the vehicle: the administrator's choice applies to them
-        boolean useDefaults = notifications.isEmpty();
-        if (useDefaults) {
-            notifications = defaultAlerts().stream().filter(notification -> matches(notification, event)).toList();
+        // XMart: a vehicle's alerts go to the account it belongs to: its customer; with no customer, the
+        // dealer; with neither, the administrator. Those who only manage the vehicle get none of its alerts.
+        Set<User> linked = cacheManager.getDeviceObjects(event.getDeviceId(), User.class);
+        Set<User> owners = new HashSet<>();
+        for (User user : linked) {
+            if (!user.getAdministrator() && user.getUserLimit() == 0) {
+                owners.add(user);
+            }
+        }
+        if (owners.isEmpty()) {
+            for (User user : linked) {
+                if (!user.getAdministrator()) {
+                    owners.add(user);
+                }
+            }
+        }
+        Map<Notification, Set<User>> deliveries = new LinkedHashMap<>();
+        for (Notification notification : notifications) {
+            Set<User> users = new HashSet<>(
+                    cacheManager.getNotificationUsers(notification.getId(), event.getDeviceId()));
+            if (!owners.isEmpty()) {
+                users.removeIf(user -> owners.stream().noneMatch(owner -> owner.getId() == user.getId()));
+            }
+            if (!users.isEmpty()) {
+                deliveries.put(notification, users);
+            }
         }
 
-        if (!notifications.isEmpty()) {
+        // no alert of this type on the vehicle's own accounts: the administrator's choice applies to them
+        if (deliveries.isEmpty()) {
+            Set<User> recipients = owners;
+            if (!recipients.isEmpty()) {
+                defaultAlerts().stream()
+                        .filter(notification -> matches(notification, event))
+                        .forEach(notification -> deliveries.put(notification, recipients));
+            }
+        }
+
+        if (!deliveries.isEmpty()) {
             if (position != null && position.getAddress() == null && geocodeOnRequest && geocoder != null) {
                 try {
                     position.setAddress(geocoder.getAddress(position.getLatitude(), position.getLongitude(), null));
@@ -178,10 +211,7 @@ public class NotificationManager {
                 }
             }
 
-            notifications.forEach(notification -> {
-                Set<User> users = useDefaults
-                        ? cacheManager.getDeviceObjects(event.getDeviceId(), User.class)
-                        : cacheManager.getNotificationUsers(notification.getId(), event.getDeviceId());
+            deliveries.forEach((notification, users) -> {
                 users.forEach(user -> {
                     if (blockedUsers.contains(user.getId()) || user.getDisabled()) {
                         LOGGER.info("User {} notification blocked", user.getId());

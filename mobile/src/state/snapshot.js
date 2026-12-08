@@ -5,6 +5,8 @@ import * as FileSystem from 'expo-file-system/legacy';
 // within a second or two.
 const FILE = `${FileSystem.documentDirectory || ''}snapshot.json`;
 const MAX_AGE_MS = 3 * 24 * 3600 * 1000;
+// a dealer's / admin's customer list and their vehicles (the account switch list), kept the same way
+const ACCOUNTS_FILE = `${FileSystem.documentDirectory || ''}accounts.json`;
 
 export async function loadSnapshot() {
   try {
@@ -31,7 +33,30 @@ export async function saveSnapshot(user, devices, positions) {
 export async function clearSnapshot() {
   try {
     await FileSystem.deleteAsync(FILE, { idempotent: true });
+    await FileSystem.deleteAsync(ACCOUNTS_FILE, { idempotent: true });
   } catch {
     // nothing saved
+  }
+}
+
+export async function loadAccountsCache(userId) {
+  try {
+    if (!FileSystem.documentDirectory) return null;
+    const info = await FileSystem.getInfoAsync(ACCOUNTS_FILE);
+    if (!info.exists) return null;
+    const data = JSON.parse(await FileSystem.readAsStringAsync(ACCOUNTS_FILE));
+    if (data?.userId !== userId || Date.now() - (data.savedAt || 0) > MAX_AGE_MS) return null;
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveAccountsCache(userId, accounts, fleet) {
+  try {
+    if (!FileSystem.documentDirectory || !userId) return;
+    await FileSystem.writeAsStringAsync(ACCOUNTS_FILE, JSON.stringify({ savedAt: Date.now(), userId, accounts, fleet }));
+  } catch {
+    // only a speed-up
   }
 }

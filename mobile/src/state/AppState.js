@@ -3,7 +3,8 @@ import { AppState as RNAppState } from 'react-native';
 import { api, socketUrl, switchTo } from '../api/server';
 import { logInfo, logWarn } from './log';
 import { handleNotificationTaps, promptSetupOnce, registerPush } from './push';
-import { saveSnapshot } from './snapshot';
+import { loadAccountsCache, saveAccountsCache, saveSnapshot } from './snapshot';
+import { isAdmin, isManager } from './role';
 
 const AppContext = createContext(null);
 const TRAIL_LENGTH = 3000;
@@ -111,8 +112,10 @@ export function AppProvider({ children }) {
     });
   }, []);
 
-  const refresh = useCallback(async () => {
+  // stale(): true when the account changed meanwhile, so the answer belongs to the previous account
+  const refresh = useCallback(async (stale) => {
     const [deviceList, positionList] = await Promise.all([api('api/devices'), api('api/positions')]);
+    if (typeof stale === 'function' && stale()) return;
     setDevices(Object.fromEntries(deviceList.map((d) => [d.id, d])));
     applyPositions(positionList);
     setLoaded(true);
@@ -128,6 +131,8 @@ export function AppProvider({ children }) {
     setLoaded(false);
     setDevices({});
     setPositions({});
+    setTrails({});
+    setFleet({ devices: {}, positions: {}, owners: {}, names: {} });
     latestRef.current = {};
   }, [user?.id]);
 
@@ -177,11 +182,16 @@ export function AppProvider({ children }) {
         }, 20000);
       };
       socket.onmessage = (message) => {
+        if (closed) return;
         const data = JSON.parse(message.data);
         if (data.devices) {
+          // the server sends an administrator every vehicle on the server live: only those in their own
+          // list are updated here (customers' vehicles show in the "All vehicles" view, loaded separately)
+          const onlyKnown = isAdmin(userRef.current);
           setDevices((previous) => {
             const next = { ...previous };
             data.devices.forEach((d) => {
+              if (onlyKnown && !previous[d.id]) return;
               next[d.id] = d;
             });
             return next;
@@ -202,16 +212,16 @@ export function AppProvider({ children }) {
         socket.close();
       };
     };
-    refresh().catch(() => {});
+    refresh(() => closed).catch(() => {});
     connect();
     // back from the background: latest positions at once (the socket may still be reconnecting)
     const resume = RNAppState.addEventListener('change', (state) => {
       if (state !== 'active') return;
-      api('api/positions').then(applyPositions).catch(() => {});
+      api('api/positions').then((list) => !closed && applyPositions(list)).catch(() => {});
       if (socketRef.current?.readyState !== 1) socketRef.current?.close();
     });
     const timer = setInterval(() => {
-      api('api/positions').then(applyPositions).catch(() => {});
+      api('api/positions').then((list) => !closed && applyPositions(list)).catch(() => {});
     }, 10000);
     return () => {
       closed = true;
@@ -228,19 +238,26 @@ export function AppProvider({ children }) {
   // customer's account: this phone must keep the alerts of the person who signed in, not the customer's.
   useEffect(() => {
     if (!user || homeUser) return undefined;
-    // push only when the server has Firebase switched on
-    api('api/notifications/notificators')
-      .then((list) => {
-        if (!list.some((n) => n.type === 'firebase')) return;
+    let cancelled = false;
+    // push only when the server has Firebase switched on, and never for a customer's account this phone
+    // only entered (the app may have been reopened inside it: the server says who signed in)
+    Promise.all([api('api/notifications/notificators'), api('api/xmart/account').catch(() => null)])
+      .then(([list, account]) => {
+        if (cancelled || !list.some((n) => n.type === 'firebase')) return;
+        if (account?.home && account.home.id !== user.id) return;
         registerPush(user).then((updated) => {
-          if (updated) setUserState(updated);
+          if (updated && !cancelled && userRef.current?.id === updated.id) setUserState(updated);
           promptSetupOnce();
         });
       })
       .catch(() => {});
-    return handleNotificationTaps(setSelectedId);
+    const stopTaps = handleNotificationTaps(setSelectedId);
+    return () => {
+      cancelled = true;
+      stopTaps();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.id]);
+  }, [user?.id, homeUser?.id]);
 
   // The green line shows the whole current journey: the route since the last ACC ON is loaded from
   // the server when a vehicle is opened and when the app comes back to the screen, so it starts where
@@ -285,12 +302,14 @@ export function AppProvider({ children }) {
   // customers' vehicles: loaded from the dealer portal and refreshed every 15 seconds while shown
   const loadFleet = useCallback(async () => {
     const result = await api('api/xmart/dealer/fleet', { timeout: 30000 });
-    setFleet({
+    const next = {
       devices: Object.fromEntries(result.devices.map((d) => [d.id, d])),
       positions: Object.fromEntries(result.positions.map((p) => [p.deviceId, p])),
       owners: result.owners || {},
       names: result.names || {},
-    });
+    };
+    setFleet(next);
+    return next;
   }, []);
   useEffect(() => {
     if (!user || fleetMode == null) return undefined;
@@ -314,6 +333,49 @@ export function AppProvider({ children }) {
     },
     [homeUser, user],
   );
+
+  // the switch list ("Search My Customers") is ready before it is opened: the copy saved on the phone
+  // shows at once after a start, and it is loaded again in the background (and each time it is opened)
+  const homeId = (homeUser || user)?.id;
+  const homeRef = useRef(null);
+  homeRef.current = homeUser || user;
+  const homeUserRef = useRef(null);
+  homeUserRef.current = homeUser;
+  const loadAccounts = useCallback(async () => {
+    const home = homeRef.current;
+    // the dealer route answers for the account in use: only from the account that signed in
+    if (!home || homeUserRef.current) return null;
+    const [data, fleetNow] = await Promise.all([
+      api('api/xmart/dealer', { timeout: 30000 }),
+      loadFleet().catch(() => null),
+    ]);
+    if (homeRef.current?.id !== home.id || homeUserRef.current) return null;
+    const next = { customers: data.customers || [] };
+    setAccounts(next);
+    saveAccountsCache(home.id, next, fleetNow);
+    return next;
+  }, [loadFleet]);
+  useEffect(() => {
+    setAccounts(null);
+    const home = homeRef.current;
+    if (!home || !isManager(home)) return undefined;
+    let cancelled = false;
+    loadAccountsCache(home.id).then((cached) => {
+      if (cancelled || !cached?.accounts) return;
+      setAccounts((previous) => previous || cached.accounts);
+      if (cached.fleet && !homeUserRef.current) {
+        setFleet((previous) => (Object.keys(previous.devices).length ? previous : cached.fleet));
+      }
+    });
+    const timer = setTimeout(() => {
+      if (!cancelled) loadAccounts().catch((error) => logWarn('accounts', 'customer list could not be loaded', error));
+    }, 2500);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [homeId]);
 
   // the app reopened inside a customer's account: the server says who signed in
   useEffect(() => {
@@ -348,6 +410,7 @@ export function AppProvider({ children }) {
     switchAccount,
     accounts,
     setAccounts,
+    loadAccounts,
     devices,
     positions,
     events,

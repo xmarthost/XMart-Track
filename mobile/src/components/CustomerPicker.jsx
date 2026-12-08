@@ -1,8 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialIcons } from '@expo/vector-icons';
-import { api } from '../api/server';
 import { useApp } from '../state/AppState';
 import { colors, getState } from '../state/status';
 import { isAdmin } from '../state/role';
@@ -15,19 +14,21 @@ const plain = (s) => String(s || '').toLowerCase().replace(/[\s-]/g, '');
 // them). The dealer's own name at the top goes back. Search by name, username / email, phone or car number.
 export default function CustomerPicker({ visible, onClose }) {
   const insets = useSafeAreaInsets();
-  const { user, homeUser, switchAccount, accounts, setAccounts, devices, fleet, fleetMode, setFleetMode, loadFleet } = useApp();
+  const { user, homeUser, switchAccount, accounts, setAccounts, loadAccounts, devices, fleet, fleetMode, setFleetMode } = useApp();
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState(null);
   const home = homeUser || user;
 
-  // the list belongs to the account that signed in: loaded while in it, kept while inside a customer
+  // the list belongs to the account that signed in and is loaded in the background after the app starts
+  // (and kept on the phone), so it shows at once; opening it refreshes it quietly
   useEffect(() => {
     if (!visible || homeUser) return;
-    Promise.all([api('api/xmart/dealer'), loadFleet().catch(() => {})])
-      .then(([data]) => setAccounts({ customers: data.customers || [], ownIds: Object.keys(devices).map(Number) }))
-      .catch(() => setAccounts((previous) => previous || { customers: [], ownIds: [] }));
+    loadAccounts().catch(() => setAccounts((previous) => previous || { customers: [] }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, homeUser]);
+  // own vehicles: kept from the own account (while inside a customer's, devices are the customer's)
+  const ownIdsRef = useRef([]);
+  if (!homeUser) ownIdsRef.current = Object.keys(devices).map(Number);
 
   const online = (ids) =>
     ids.filter((id) => {
@@ -123,7 +124,7 @@ export default function CustomerPicker({ visible, onClose }) {
               color={colors.teal}
               title={home.name}
               sub={homeUser ? 'Back to my account' : 'My account'}
-              ids={accounts?.ownIds}
+              ids={ownIdsRef.current}
               active={!homeUser && fleetMode == null}
               onPress={() => enter(home)}
             />

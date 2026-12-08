@@ -17,7 +17,9 @@ import org.traccar.api.BaseResource;
 import org.traccar.helper.LogAction;
 import org.traccar.helper.SessionHelper;
 import org.traccar.model.ManagedUser;
+import org.traccar.model.ObjectOperation;
 import org.traccar.model.User;
+import org.traccar.session.cache.CacheManager;
 import org.traccar.storage.StorageException;
 import org.traccar.storage.query.Columns;
 import org.traccar.storage.query.Condition;
@@ -34,8 +36,11 @@ import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -48,6 +53,13 @@ import java.util.Map;
 public class XmartAccountResource extends BaseResource {
 
     public static final String HOME_KEY = "xmHomeUserId";
+    private static final String TOKENS = "notificationTokens";
+
+    public record PushToken(String token) {
+    }
+
+    @Inject
+    private CacheManager cacheManager;
 
     @Inject
     private LogAction actionLogger;
@@ -108,6 +120,49 @@ public class XmartAccountResource extends BaseResource {
             request.getSession().setAttribute(HOME_KEY, home);
         }
         return user;
+    }
+
+    /**
+     * This phone's push token belongs to the person who signed in on it (also while inside a customer's
+     * account) and to no other account: it is added to them and taken off every other account, so a phone
+     * never rings with another account's alerts.
+     */
+    @POST
+    @Path("push")
+    public User push(PushToken body) throws Exception {
+        String token = body != null && body.token() != null ? body.token().trim() : "";
+        if (token.isEmpty() || token.length() > 1000 || token.contains(",")) {
+            throw new IllegalArgumentException("Invalid push token");
+        }
+        Long saved = homeId();
+        long target = saved != null ? saved : getUserId();
+        User result = null;
+        for (User user : storage.getObjects(User.class, new Request(new Columns.All()))) {
+            String value = user.getString(TOKENS);
+            List<String> tokens = new ArrayList<>(Arrays.stream(value != null ? value.split("[, ]") : new String[0])
+                    .filter(item -> !item.isEmpty()).toList());
+            boolean has = tokens.contains(token);
+            if (user.getId() == target) {
+                result = user;
+                if (has) {
+                    continue;
+                }
+                tokens.add(token);
+            } else if (has) {
+                tokens.removeIf(token::equals);
+            } else {
+                continue;
+            }
+            if (tokens.isEmpty()) {
+                user.removeAttribute(TOKENS);
+            } else {
+                user.set(TOKENS, String.join(",", tokens));
+            }
+            storage.updateObject(user, new Request(
+                    new Columns.Include("attributes"), new Condition.Equals("id", user.getId())));
+            cacheManager.invalidateObject(true, User.class, user.getId(), ObjectOperation.UPDATE);
+        }
+        return result;
     }
 
 }

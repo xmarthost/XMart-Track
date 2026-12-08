@@ -55,6 +55,16 @@ export async function registerPush(user) {
     }
     const { data: token } = await Notifications.getDevicePushTokenAsync();
     currentToken = token;
+    // the server gives this phone's token to the person who signed in and takes it off every other
+    // account (a phone that was inside a customer's account must not keep ringing with their alerts)
+    try {
+      const updated = await apiJson('api/xmart/account/push', 'POST', { token });
+      logInfo('push', 'token registered');
+      return updated?.id === user.id ? updated : null;
+    } catch (error) {
+      if (error?.status !== 404) throw error;
+    }
+    // older server without that route
     const tokens = splitTokens(user.attributes?.[TOKENS]);
     if (tokens.includes(token)) {
       logInfo('push', 'token already registered');
