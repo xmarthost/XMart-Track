@@ -103,6 +103,25 @@ const SmsAlertsPage = () => {
   const [available, setAvailable] = useState({ sms: true, whatsapp: true });
   const [message, setMessage] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [testResult, setTestResult] = useState(null);
+
+  // a test goes to the phone number of this account and shows XMart Sender's own answer
+  const sendTest = async () => {
+    setTesting(true);
+    setTestResult(null);
+    try {
+      await fetchOrThrow(`api/notifications/test/${WHATSAPP}`, { method: 'POST' });
+      setTestResult({ ok: true, text: `Test WhatsApp sent to ${user.phone}` });
+    } catch (error) {
+      const text = String(error?.message || error)
+        .split('\n')[0]
+        .replace(/^.*Exception: /, '');
+      setTestResult({ ok: false, text });
+    } finally {
+      setTesting(false);
+    }
+  };
 
   useAsyncTask(async ({ signal }) => {
     const [notificationsResponse, notificatorsResponse] = await Promise.all([
@@ -228,6 +247,21 @@ const SmsAlertsPage = () => {
               Alerts go to the numbers saved on each vehicle. These choices apply to every vehicle
               whose customer or dealer has no alert settings of their own.
             </Typography>
+            {available.whatsapp && waGateway && (
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
+                <Button variant="outlined" onClick={sendTest} disabled={testing || !user.phone}>
+                  {testing ? 'Sending…' : t('xmSendTestWhatsapp')}
+                </Button>
+                <Typography variant="body2" color="textSecondary">
+                  {user.phone
+                    ? `Goes to your phone number ${user.phone}`
+                    : 'Add your phone number to your account to receive a test'}
+                </Typography>
+              </Box>
+            )}
+            {testResult && (
+              <Alert severity={testResult.ok ? 'success' : 'error'}>{testResult.text}</Alert>
+            )}
           </CardContent>
         </Card>
 

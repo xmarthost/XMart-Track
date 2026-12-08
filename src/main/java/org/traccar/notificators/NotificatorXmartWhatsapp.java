@@ -27,6 +27,7 @@ import org.traccar.notification.MessageException;
 import org.traccar.notification.NotificationFormatter;
 import org.traccar.notification.NotificationMessage;
 import org.traccar.session.cache.CacheManager;
+import org.traccar.sms.XmartPhone;
 
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
@@ -189,13 +190,21 @@ public class NotificatorXmartWhatsapp extends Notificator {
         if (!alertSms.whatsappAllowed(user)
                 || !alertSms.allowedForDevice(event.getDeviceId(), alertSms::whatsappAllowed)) {
             LOGGER.info("WhatsApp alert for user {} not sent: WhatsApp is switched off for this account", user.getId());
-            return sms;
+            return test ? CompletableFuture.failedFuture(new MessageException(
+                    "WhatsApp alerts are switched off for this account or its dealer")) : sms;
         }
-        List<String> numbers = recipients(device, user).stream()
-                .filter(number -> test || firstSend(event, number))
-                .toList();
+        // a test has no vehicle: it goes to the phone number of the account that pressed the button
+        List<String> numbers = test
+                ? Arrays.stream(String.valueOf(user.getPhone()).split("[,;/]+"))
+                        .map(XmartPhone::international)
+                        .filter(number -> number != null && number.length() > 8)
+                        .map(number -> number.substring(1))
+                        .distinct()
+                        .toList()
+                : recipients(device, user).stream().filter(number -> firstSend(event, number)).toList();
         if (numbers.isEmpty()) {
-            return sms;
+            return test ? CompletableFuture.failedFuture(new MessageException(
+                    "The test WhatsApp goes to your own phone number: add it to your account first")) : sms;
         }
         Server server = cacheManager.getServer();
         String secret = server.getString(KEY_SECRET);
