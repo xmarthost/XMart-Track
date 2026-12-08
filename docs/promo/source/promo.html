@@ -183,8 +183,14 @@ html,body{width:1080px;height:1920px;overflow:hidden;font-family:Inter,"Inter Di
 #toast svg{width:38px;height:38px}
 #tap{position:absolute;width:120px;height:120px;margin:-60px 0 0 -60px;border-radius:50%;border:6px solid rgba(255,255,255,.95);background:rgba(255,255,255,.35);z-index:60;box-shadow:0 0 0 4px rgba(0,112,128,.5)}
 #intro,#outro,#features{position:absolute;inset:0;z-index:70}
-#intro{background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center}
-#intro img{width:560px;height:560px}#intro h1{font-size:110px;font-weight:900;color:#0F172A;letter-spacing:-2px;margin-top:10px}#intro h1 span{color:#0E7C86}#intro p{font-size:42px;color:#475569;margin-top:16px}
+#intro{background:#0A4A55;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden}
+#intro .blob{position:absolute;border-radius:1200px;background:#fff;opacity:.07}
+#intro .ctr{position:relative;width:960px;height:960px;display:flex;align-items:center;justify-content:center}
+#intro .ring{position:absolute;width:690px;height:690px;border-radius:50%;border:9px solid #5EEAD4;box-sizing:border-box}
+#intro img{width:750px;height:750px;border-radius:168px;position:relative}
+#intro .tg{margin-top:24px;font-size:36px;letter-spacing:9px;color:rgba(255,255,255,.75);font-weight:600}
+#intro .dots{display:flex;gap:30px;margin-top:102px}#intro .dot{width:30px;height:30px;border-radius:50%;background:#fff}
+#intro .ft{position:absolute;bottom:120px;font-size:36px;color:rgba(255,255,255,.55)}
 #wipe{position:absolute;left:0;right:0;height:2200px;z-index:80;background:linear-gradient(180deg,#0F8C99,#063A44)}
 #features{display:flex;flex-direction:column;align-items:center;padding-top:170px}
 #features h2{font-size:84px;color:#fff;font-weight:800}#features .sub{font-size:36px;color:#CFE7EA;margin-top:14px}
@@ -227,7 +233,7 @@ html,body{width:1080px;height:1920px;overflow:hidden;font-family:Inter,"Inter Di
  <div id="proto"></div>
  <div id="features"></div>
  <div id="outro"></div>
- <div id="intro"><img src="logo.png"><h1>XMart <span>Track</span></h1><p>Apni gaari — har waqt aap ki nazar mein</p></div>
+ <div id="intro"><div class="blob" style="top:-360px;right:-270px;width:960px;height:960px"></div><div class="blob" style="bottom:-450px;left:-330px;width:1140px;height:1140px;opacity:.06"></div><div class="ctr"><div class="ring" id="ir1"></div><div class="ring" id="ir2"></div><img src="logo-full.png"></div><div class="tg">LIVE GPS VEHICLE TRACKING</div><div class="dots"><div class="dot"></div><div class="dot"></div><div class="dot"></div></div><div class="ft">Version 2.21.2&nbsp;&nbsp;•&nbsp;&nbsp;xmarttrack.site</div></div>
  <div id="sat"><svg id="satsvg" width="1080" height="1920"></svg>
   <div id="satcity"><div id="scw"></div><div class="sring" id="sr1"></div><div class="sring" id="sr2"></div><div id="scar"><img id="scari" src="car-green.png"></div><div id="schip">LEA 17 9704 · <span id="schs">46 km/h</span></div><div class="stop"></div></div>
   <div id="satcap"></div>
@@ -487,9 +493,11 @@ const oldRender=function(t){
    document.querySelectorAll('#pcl span').forEach((e,i)=>{const k=prog(t,a+1.3+i*0.06,a+1.6+i*0.06);e.style.opacity=k;e.style.transform=`scale(${0.5+0.5*back(k)})`})}}
  // intro + wipes
  $('intro').style.display=t<3.05?'flex':'none';
- const im=$('intro').querySelector('img');im.style.transform=`scale(${0.5+0.5*back(prog(t,0.1,1.0))})`;im.style.opacity=prog(t,0.1,0.5);
- const h1=$('intro').querySelector('h1'),pp=$('intro').querySelector('p');
- h1.style.opacity=prog(t,0.7,1.1);h1.style.transform=`translateY(${40*(1-out(prog(t,0.7,1.2)))}px)`;pp.style.opacity=prog(t,1.2,1.6);pp.style.transform=`translateY(${30*(1-out(prog(t,1.2,1.7)))}px)`;
+ // the app's welcome screen: logo grows in, two pulse rings, tagline, three loading dots
+ const im=$('intro').querySelector('img');im.style.transform=`scale(${0.57+0.43*back(prog(t,0,0.7))})`;
+ [0,0.5].forEach((dl,i)=>{const q=(t/2.2+dl)%1;const e=$('ir'+(i+1));e.style.transform=`scale(${1+1.1*out(q)})`;e.style.opacity=q<0.7?0.35-0.27*(q/0.7):0.08*(1-(q-0.7)/0.3)});
+ const ap=prog(t,0,0.7);$('intro').querySelector('.tg').style.opacity=ap;$('intro').querySelector('.dots').style.opacity=ap;
+ const wdv=(t/1.2*3)%3;$('intro').querySelectorAll('.dot').forEach((e,i)=>{const x=wdv-i;e.style.opacity=x<0||x>1?0.3:x<0.5?0.3+1.4*x:1-1.4*(x-0.5)});
  let wy=2200;
  if(t>2.5&&t<3.5){const w=prog(t,2.55,3.05);wy=w<1?1920-2200*ease(w):-280-1920*ease(prog(t,3.05,3.45))}
  else if(t>T.wipe2-0.1&&t<T.outro+0.5){const w=prog(t,T.wipe2,T.outro);wy=w<1?1920-2200*ease(w):-280-1920*ease(prog(t,T.outro,T.outro+0.4))}
