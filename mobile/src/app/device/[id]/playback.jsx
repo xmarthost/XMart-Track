@@ -6,12 +6,16 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { api } from '../../../api/server';
 import { colors, duration, formatDateTime, kmh, pkDate } from '../../../state/status';
 import TrackMap from '../../../map/TrackMap';
-import { distanceM } from '../../../map/roadMatch';
+import { useMatchedTrail } from '../../../map/roadMatch';
+import { buildTimeline, positionAt } from '../../../map/playbackTimeline';
 import { useApp } from '../../../state/AppState';
 import { vehicleIcon } from '../../../state/vehicleLook';
 import PlaybackCalendar, { pkDayKey, pkDayStart } from '../../../components/PlaybackCalendar';
 
-const speeds = { Slow: 500, Medium: 200, Fast: 60 };
+// seconds of the drive played per second (WanWay Medium is about 30x)
+const speeds = { Slow: 10, Medium: 30, Fast: 90 };
+const PLAY_ZOOM = 16;
+const TICK_MS = 50;
 const WEEKDAY = ['Sun.', 'Mon.', 'Tue.', 'Wed.', 'Thu.', 'Fri.', 'Sat.'];
 const pad = (n) => String(n).padStart(2, '0');
 const shiftDay = (key, n) => pkDayKey(pkDayStart(key).getTime() + n * 864e5 + 3600000);
@@ -45,7 +49,8 @@ export default function Playback() {
   const [route, setRoute] = useState([]);
   const [segments, setSegments] = useState([]);
   const [focus, setFocus] = useState(null); // the tapped drive or parking, null = whole day
-  const [index, setIndex] = useState(0);
+  const [vt, setVt] = useState(0); // drive time (s) of the car on the timeline
+  const [seek, setSeek] = useState({ vt: 0 });
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState('Medium');
   const [trackWidth, setTrackWidth] = useState(0);
@@ -80,7 +85,8 @@ export default function Playback() {
     const to = new Date(from.getTime() + 864e5 - 1);
     const query = `deviceId=${deviceId}&from=${from.toISOString()}&to=${to.toISOString()}`;
     setPlaying(false);
-    setIndex(0);
+    setVt(0);
+    setSeek({ vt: 0 });
     setFocus(null);
     setLoadError(null);
     setLoading(true);
@@ -136,12 +142,14 @@ export default function Playback() {
     return route.filter((p) => time(p.fixTime) >= start && time(p.fixTime) <= end);
   }, [route, focus]);
 
-  // the tapped drive's points are known (now or when the route arrives): show them all, then play
+  // the tapped drive's points are known (now or when the route arrives): it plays from its start
   useEffect(() => {
     if (focus?.kind !== 'trip' || shown.length < 2 || !playWhenReady.current) return undefined;
     playWhenReady.current = false;
-    fit(shown);
-    const timer = setTimeout(() => setPlaying(true), 900);
+    // like WanWay: the map goes close to the start of the drive and the car drives from there
+    setVt(0);
+    setSeek({ vt: 0, center: true, zoom: PLAY_ZOOM });
+    const timer = setTimeout(() => setPlaying(true), 700);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus, shown]);
@@ -152,65 +160,38 @@ export default function Playback() {
     return moving.length > 1 ? moving : shown;
   }, [shown]);
 
-  // km driven from the start of what is shown, for the header like WanWay
-  const travelled = useMemo(() => {
-    let sum = 0;
-    return frames.map((p, i) => {
-      if (i) sum += distanceM([frames[i - 1].longitude, frames[i - 1].latitude], [p.longitude, p.latitude]);
-      return sum;
-    });
-  }, [frames]);
-
-  useEffect(() => {
-    if (!playing) return undefined;
-    const timer = setInterval(() => {
-      setIndex((current) => {
-        if (current >= frames.length - 1) {
-          setPlaying(false);
-          return current;
-        }
-        return current + 1;
-      });
-    }, speeds[speed]);
-    return () => clearInterval(timer);
-  }, [playing, speed, frames.length]);
+  // the green line along the roads, and the timeline the car drives on
+  const roadLine = useMatchedTrail(shown.length > 1 ? shown : null);
+  const timeline = useMemo(() => buildTimeline(frames, roadLine), [frames, roadLine]);
+  const total = timeline?.total || 0;
 
   const choose = (segment) => {
     setPlaying(false);
     if (focus && segment && focus.startTime === segment.startTime && focus.kind === segment.kind) {
       // tapped again: back to the whole day
       setFocus(null);
-      setIndex(0);
+      setVt(0);
+      setSeek({ vt: 0 });
       fit(route);
       return;
     }
     setFocus(segment);
-    setIndex(0);
+    setVt(0);
+    setSeek({ vt: 0 });
     if (segment.kind === 'trip') {
       // straight to the drive (its start and end are known before the route has loaded); it plays
       // as soon as its points are there
-      fit([
-        { latitude: segment.startLat, longitude: segment.startLon },
-        { latitude: segment.endLat, longitude: segment.endLon },
-      ].filter((p) => p.latitude || p.longitude));
+      if (segment.startLat || segment.startLon) {
+        cameraRef.current?.easeTo({ center: [segment.startLon, segment.startLat], zoom: PLAY_ZOOM, duration: 600 });
+      }
       playWhenReady.current = true;
     } else if (segment.latitude || segment.longitude) {
       cameraRef.current?.easeTo({ center: [segment.longitude, segment.latitude], zoom: 17, duration: 600 });
     }
   };
 
-  // the map keeps the car in view: it moves with the car while playing (like WanWay)
-  const follow = useRef(false);
-  useEffect(() => {
-    const p = frames[index];
-    if (!p || !cameraRef.current || (!playing && !follow.current)) return;
-    follow.current = false;
-    cameraRef.current.easeTo({ center: [p.longitude, p.latitude], duration: playing ? speeds[speed] : 400, easing: 'linear' });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [index, playing]);
-
   const parked = focus?.kind === 'stop' ? focus : null;
-  const current = parked ? { latitude: parked.latitude, longitude: parked.longitude, course: 0, fixTime: parked.startTime, speed: 0 } : frames[index];
+  const current = parked ? { latitude: parked.latitude, longitude: parked.longitude, course: 0, fixTime: parked.startTime, speed: 0, travelled: 0 } : positionAt(timeline, vt);
   const totals = segments.reduce(
     (t, s) =>
       s.kind === 'trip'
@@ -218,8 +199,12 @@ export default function Playback() {
         : { ...t, parking: t.parking + s.duration },
     { driving: 0, distance: 0, max: 0, parking: 0 },
   );
+  // the stop numbers on the map pins, also shown on the parking cards
+  const stopNumber = new Map(
+    segments.filter((seg) => seg.kind === 'stop' && (seg.latitude || seg.longitude)).map((seg, i) => [seg.startTime, i + 1]),
+  );
   const average = totals.driving > 0 ? (totals.distance / 1000 / (totals.driving / 3600000)) : 0;
-  const progress = frames.length > 1 ? index / (frames.length - 1) : 0;
+  const progress = total > 0 ? Math.min(1, vt / total) : 0;
   const days = day ? [shiftDay(day, -1), day, shiftDay(day, 1)].filter((k) => k <= today) : [];
 
   const header = (
@@ -230,19 +215,22 @@ export default function Playback() {
           <MaterialIcons name="schedule" size={18} color={colors.text} />
           <Text style={styles.info}>{current ? formatDateTime(current.fixTime) : '-'}</Text>
           <MaterialIcons name="route" size={18} color={colors.text} />
-          <Text style={styles.info}>{parked ? '-' : `${((travelled[index] || 0) / 1000).toFixed(1)}km`}</Text>
+          <Text style={styles.info}>{parked || !current ? '-' : `${(current.travelled / 1000).toFixed(2)}km`}</Text>
           <MaterialIcons name="speed" size={18} color={colors.text} />
           <Text style={styles.info}>{current ? `${kmh(current.speed)}km/h` : '-'}</Text>
         </View>
         <View style={styles.controls}>
           <Pressable
-            style={[styles.play, frames.length < 2 && { opacity: 0.4 }]}
+            style={[styles.play, !timeline && { opacity: 0.4 }]}
             onPress={() => {
               if (parked) setFocus(null);
-              if (index >= frames.length - 1) setIndex(0);
+              if (!playing && vt >= total) {
+                setVt(0);
+                setSeek({ vt: 0 });
+              }
               setPlaying(!playing);
             }}
-            disabled={frames.length < 2}
+            disabled={!timeline}
           >
             <MaterialIcons name={playing ? 'pause' : 'play-arrow'} size={30} color="#FFF" />
           </Pressable>
@@ -251,9 +239,9 @@ export default function Playback() {
             onLayout={(e) => setTrackWidth(e.nativeEvent.layout.width)}
             onPress={(e) => {
               const ratio = Math.min(Math.max(e.nativeEvent.locationX / (trackWidth || 1), 0), 1);
-              if (frames.length > 1) {
-                follow.current = true;
-                setIndex(Math.round(ratio * (frames.length - 1)));
+              if (timeline) {
+                setVt(ratio * total);
+                setSeek({ vt: ratio * total, center: true });
               }
             }}
           >
@@ -316,27 +304,34 @@ export default function Playback() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <TrackMap
-        ref={cameraRef}
-        style={{ height: '36%' }}
+      <PlayMap
+        cameraRef={cameraRef}
         initialViewState={last ? { center: [last.longitude, last.latitude], zoom: 14 } : { center: [69.3451, 30.3753], zoom: 4.5 }}
         trail={shown.length > 1 ? shown : null}
-        smooth={false}
+        roadLine={roadLine}
+        timeline={timeline}
+        playing={playing && !parked}
+        rate={speeds[speed]}
+        seek={seek}
+        onProgress={setVt}
+        onEnd={() => setPlaying(false)}
+        carIcon={vehicleIcon(device, 'moving').key}
+        deviceId={deviceId}
+        hideCar={Boolean(parked)}
         marks={segments
           .filter((seg) => seg.kind === 'stop' && (seg.latitude || seg.longitude))
-          .map((seg, i) => ({
-            id: `${seg.startTime}-${i}`,
-            latitude: seg.latitude,
-            longitude: seg.longitude,
-            label: duration(seg.duration),
-            color: parked && parked.startTime === seg.startTime ? colors.amber : undefined,
-            onPress: () => choose(seg),
-          }))}
-        cars={
-          current && !parked
-            ? [{ id: deviceId, latitude: current.latitude, longitude: current.longitude, course: current.course, state: 'moving', icon: vehicleIcon(device, 'moving').key }]
-            : []
-        }
+          .map((seg, i) => {
+            const chosen = parked && parked.startTime === seg.startTime;
+            return {
+              id: `${seg.startTime}-${i}`,
+              latitude: seg.latitude,
+              longitude: seg.longitude,
+              text: String(i + 1),
+              label: chosen ? duration(seg.duration) : null,
+              color: chosen ? colors.amber : undefined,
+              onPress: () => choose(seg),
+            };
+          })}
       />
       <FlatList
         data={segments}
@@ -358,6 +353,7 @@ export default function Playback() {
               <Text style={styles.cardTime}>{clock(item.startTime)}</Text>
               <View style={[styles.cardIcon, { backgroundColor: trip ? '#22C55E' : '#2563EB' }]}>
                 {trip ? <MaterialIcons name="directions-car" size={24} color="#FFF" /> : <Text style={styles.pText}>P</Text>}
+                {!trip && stopNumber.has(item.startTime) ? <Text style={styles.stopNo}>{stopNumber.get(item.startTime)}</Text> : null}
               </View>
               <View style={styles.cardBody}>
                 {trip ? (
@@ -403,6 +399,85 @@ export default function Playback() {
   );
 }
 
+// The map of the playback. The car's smooth movement (20 times a second) lives here, so the list
+// below is not drawn again for every step. While playing, the map stays close and moves with the car.
+function PlayMap({ cameraRef, initialViewState, trail, roadLine, timeline, playing, rate, seek, onProgress, onEnd, carIcon, deviceId, hideCar, marks }) {
+  const vtRef = useRef(0);
+  const wasPlaying = useRef(false);
+  const [car, setCar] = useState(null);
+  const report = useRef({ onProgress, onEnd });
+  report.current = { onProgress, onEnd };
+
+  // a new place on the timeline: a new day or drive, or a tap on the slider
+  const lastSeek = useRef(null);
+  useEffect(() => {
+    if (lastSeek.current === seek) {
+      // only the timeline changed (the road line arrived): the car stays where it is in time
+      setCar(positionAt(timeline, vtRef.current));
+      return;
+    }
+    lastSeek.current = seek;
+    vtRef.current = seek.vt;
+    const p = positionAt(timeline, seek.vt);
+    setCar(p);
+    if (p && seek.center) {
+      cameraRef.current?.easeTo({ center: [p.longitude, p.latitude], ...(seek.zoom ? { zoom: seek.zoom } : {}), duration: 600 });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [seek, timeline]);
+
+  useEffect(() => {
+    if (!playing || !timeline) {
+      wasPlaying.current = false;
+      return undefined;
+    }
+    let last = Date.now();
+    let lastReport = 0;
+    const start = positionAt(timeline, vtRef.current);
+    // zoom in when play starts (not when only the speed changes, the user may have zoomed)
+    const zoomIn = !wasPlaying.current;
+    wasPlaying.current = true;
+    if (start && zoomIn) cameraRef.current?.easeTo({ center: [start.longitude, start.latitude], zoom: PLAY_ZOOM, duration: 600 });
+    let lastCamera = zoomIn ? last + 400 : 0; // the zoom-in finishes first
+    const timer = setInterval(() => {
+      const now = Date.now();
+      vtRef.current = Math.min(timeline.total, vtRef.current + ((now - last) / 1000) * rate);
+      last = now;
+      const end = vtRef.current >= timeline.total;
+      const p = positionAt(timeline, vtRef.current);
+      setCar(p);
+      if (now - lastCamera >= 300) {
+        lastCamera = now;
+        cameraRef.current?.easeTo({ center: [p.longitude, p.latitude], duration: 320, easing: 'linear' });
+      }
+      if (end || now - lastReport >= 250) {
+        lastReport = now;
+        report.current.onProgress(vtRef.current);
+      }
+      if (end) report.current.onEnd();
+    }, TICK_MS);
+    return () => {
+      clearInterval(timer);
+      report.current.onProgress(vtRef.current);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [playing, timeline, rate]);
+
+  return (
+    <TrackMap
+      ref={cameraRef}
+      style={{ height: '40%' }}
+      initialViewState={initialViewState}
+      trail={trail}
+      roadLine={trail ? roadLine : null}
+      trailColor="#16A34A"
+      smooth={false}
+      marks={marks}
+      cars={car && !hideCar ? [{ id: deviceId, latitude: car.latitude, longitude: car.longitude, course: car.course, state: 'moving', icon: carIcon }] : []}
+    />
+  );
+}
+
 const Stat = ({ icon, text, color }) => (
   <View style={styles.stat}>
     <MaterialIcons name={icon} size={18} color={color || colors.text} />
@@ -441,6 +516,7 @@ const styles = StyleSheet.create({
   cardActive: { borderColor: colors.teal },
   cardTime: { width: 46, color: colors.muted, fontSize: 13, lineHeight: 18 },
   cardIcon: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  stopNo: { position: 'absolute', top: -4, right: -4, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: '#0F3D6E', color: '#FFF', fontSize: 11, fontWeight: '800', textAlign: 'center', lineHeight: 18, paddingHorizontal: 3, overflow: 'hidden' },
   pText: { color: '#FFF', fontSize: 22, fontWeight: '900' },
   cardBody: { flex: 1, gap: 6 },
   cardRow: { flexDirection: 'row' },

@@ -15,7 +15,7 @@ import UpdatePrompt from '../components/UpdatePrompt';
 installLogCapture();
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
-// Start screen while the app loads: logo with soft pulse rings, name, three loading dots
+// Start screen while the app loads: the full logo with soft pulse rings, tagline, three loading dots
 function Welcome() {
   const pulse = useRef(new Animated.Value(0)).current;
   const appear = useRef(new Animated.Value(0)).current;
@@ -52,13 +52,10 @@ function Welcome() {
             { opacity: appear, transform: [{ scale: appear.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] }) }] },
           ]}
         >
-          <Image source={require('../../assets/icon.png')} style={styles.logo} />
+          <Image source={require('../../assets/logo-full.png')} style={styles.logo} />
         </Animated.View>
       </View>
       <Animated.View style={{ alignItems: 'center', opacity: appear }}>
-        <Text style={styles.title}>
-          XMart <Text style={styles.titleAccent}>Track</Text>
-        </Text>
         <Text style={styles.tagline}>LIVE GPS VEHICLE TRACKING</Text>
         <View style={styles.dots}>
           {[0, 1, 2].map((i) => (
@@ -167,20 +164,11 @@ export default function RootLayout() {
 const styles = StyleSheet.create({
   welcome: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#0A4A55', overflow: 'hidden' },
   blob: { position: 'absolute', borderRadius: 400, backgroundColor: '#FFFFFF', opacity: 0.07 },
-  center: { width: 260, height: 260, alignItems: 'center', justifyContent: 'center' },
-  ring: { position: 'absolute', width: 132, height: 132, borderRadius: 66, borderWidth: 3, borderColor: '#5EEAD4' },
-  logoTile: {
-    width: 128,
-    height: 128,
-    borderRadius: 34,
-    backgroundColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-    elevation: 14,
-  },
-  logo: { width: 100, height: 100 },
-  title: { marginTop: 4, fontSize: 34, fontWeight: '800', color: '#FFFFFF', letterSpacing: 0.5 },
-  titleAccent: { color: '#5EEAD4' },
+  center: { width: 320, height: 320, alignItems: 'center', justifyContent: 'center' },
+  ring: { position: 'absolute', width: 230, height: 230, borderRadius: 115, borderWidth: 3, borderColor: '#5EEAD4' },
+  // the full XMart Track logo (its own white rounded tile, 1254 px: sharp on full HD screens)
+  logoTile: { width: 250, height: 250, alignItems: 'center', justifyContent: 'center' },
+  logo: { width: 250, height: 250 },
   tagline: { marginTop: 8, fontSize: 12, letterSpacing: 3, color: 'rgba(255,255,255,0.75)', fontWeight: '600' },
   dots: { flexDirection: 'row', gap: 10, marginTop: 34 },
   dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#FFFFFF' },

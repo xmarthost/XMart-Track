@@ -43,13 +43,15 @@ export const lineGeoJSON = (points) => ({
 
 // Map drawn by MapLibre with Google or free raster tiles, car markers and an optional green trail.
 const TrackMap = forwardRef(function TrackMap(
-  { style, initialViewState, cars = [], trail, trailCarId, showTrail = true, trailColor = '#4ADE80', marks = [], smooth = true, callout, onCarPress, onPress, onRegionChange, children },
+  { style, initialViewState, cars = [], trail, roadLine: givenLine, trailCarId, showTrail = true, trailColor = '#4ADE80', marks = [], smooth = true, callout, onCarPress, onPress, onRegionChange, children },
   cameraRef,
 ) {
   const { active, tiles, notice, traffic, trafficStamp } = useMapState();
   const renderedRef = useRef(false);
   // cars glide between fixes; the green line follows the roads and ends under the moving car
-  const roadLine = useMatchedTrail(trail);
+  // (playback matches the line itself and passes it in as roadLine)
+  const matchedLine = useMatchedTrail(givenLine ? null : trail);
+  const roadLine = givenLine || matchedLine;
   // the followed car drives along the road line between fixes (bends, U-turns, roundabouts)
   const smoothCars = useSmoothCars(cars, smooth, trailCarId != null ? { [trailCarId]: roadLine } : null);
   const trailCar = trailCarId != null ? smoothCars.find((c) => c.id === trailCarId) : null;
@@ -152,14 +154,15 @@ const TrackMap = forwardRef(function TrackMap(
             paint={{ 'icon-opacity': ['get', 'opacity'] }}
           />
         </GeoJSONSource>
-        {/* playback: a "P" where the vehicle stood (stops), with how long */}
+        {/* playback: small numbered pins where the vehicle parked (like WanWay); the chosen one shows how long */}
         {marks.map((m) => (
           <ViewAnnotation key={m.id} id={`mark-${m.id}`} lngLat={[m.longitude, m.latitude]} anchor="bottom">
-            <Pressable onPress={m.onPress} style={styles.markBox}>
+            <Pressable onPress={m.onPress} style={styles.markBox} hitSlop={8}>
               {m.label ? <Text style={styles.markLabel}>{m.label}</Text> : null}
-              <View style={[styles.mark, { backgroundColor: m.color || '#2563EB' }]}>
+              <View style={[styles.mark, { backgroundColor: m.color || '#1E4E8C' }]}>
                 <Text style={styles.markText}>{m.text || 'P'}</Text>
               </View>
+              <View style={[styles.markTip, { borderTopColor: m.color || '#1E4E8C' }]} />
             </Pressable>
           </ViewAnnotation>
         ))}
@@ -190,8 +193,9 @@ export default TrackMap;
 
 const styles = StyleSheet.create({
   markBox: { alignItems: 'center' },
-  mark: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#FFF', elevation: 3 },
-  markText: { color: '#FFF', fontWeight: '900', fontSize: 14 },
+  mark: { minWidth: 20, height: 20, paddingHorizontal: 3, borderRadius: 10, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: '#FFF', elevation: 3 },
+  markText: { color: '#FFF', fontWeight: '800', fontSize: 11 },
+  markTip: { width: 0, height: 0, borderLeftWidth: 4, borderRightWidth: 4, borderTopWidth: 5, borderLeftColor: 'transparent', borderRightColor: 'transparent', marginTop: -1 },
   markLabel: { backgroundColor: '#FFFFFFEE', color: '#1E293B', fontSize: 10, fontWeight: '700', paddingHorizontal: 4, borderRadius: 4, marginBottom: 2, overflow: 'hidden' },
   notice: {
     position: 'absolute',

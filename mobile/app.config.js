@@ -72,7 +72,7 @@ module.exports = {
         {
           backgroundColor: '#FFFFFF',
           image: './assets/splash-icon.png',
-          imageWidth: 180,
+          imageWidth: 240,
         },
       ],
       '@maplibre/maplibre-react-native',
