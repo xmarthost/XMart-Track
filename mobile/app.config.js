@@ -44,7 +44,8 @@ module.exports = {
       versionCode: Number(process.env.APP_VERSION_CODE || 1),
       adaptiveIcon: {
         foregroundImage: './assets/adaptive-icon.png',
-        backgroundColor: '#0A4A55',
+        // white like other apps where the phone shows square icons; round phones show only the tile
+        backgroundColor: '#FFFFFF',
       },
       permissions: androidPermissions,
       ...(playStore
@@ -72,6 +73,7 @@ module.exports = {
         {
           backgroundColor: '#0A4A55',
           image: './assets/splash-icon.png',
+          // the logo sits in the middle 54% so Android 12+ (round splash area) shows all of it
           imageWidth: 260,
         },
       ],

@@ -16,6 +16,9 @@ import UpdatePrompt from '../components/UpdatePrompt';
 installLogCapture();
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
+// the welcome screen stays this long (the app loads meanwhile)
+const WELCOME_MS = 2500;
+
 // Start screen while the app loads: the full logo with soft pulse rings, tagline, three loading dots
 function Welcome() {
   const pulse = useRef(new Animated.Value(0)).current;
@@ -50,7 +53,8 @@ function Welcome() {
         <Animated.View
           style={[
             styles.logoTile,
-            { opacity: appear, transform: [{ scale: appear.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] }) }] },
+            // starts at the size of the logo on the system splash, so the two screens join smoothly
+            { transform: [{ scale: appear.interpolate({ inputRange: [0, 1], outputRange: [0.57, 1] }) }] },
           ]}
         >
           <Image source={require('../../assets/logo-full.png')} style={styles.logo} />
@@ -100,7 +104,7 @@ function Gate() {
         if (snapshot && hasSession) {
           setUser(snapshot.user);
           hydrate(snapshot);
-          const wait = 600 - (Date.now() - started);
+          const wait = WELCOME_MS - (Date.now() - started);
           if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
           router.replace('/(tabs)');
           setReady(true);
@@ -125,7 +129,7 @@ function Gate() {
       } catch (error) {
         logError('session', 'start failed', error);
       }
-      const wait = 1200 - (Date.now() - started);
+      const wait = WELCOME_MS - (Date.now() - started);
       if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
       // the layout stays the one in use (Classic by default); it is changed in Me -> Layout & theme
       router.replace(user ? '/(tabs)' : '/login');
