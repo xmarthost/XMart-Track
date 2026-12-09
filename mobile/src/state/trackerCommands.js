@@ -313,8 +313,8 @@ export const micodusGroups = [
     title: 'Device',
     category: 'info',
     items: [
-      { label: 'Time zone GMT+5 (Pakistan)', icon: 'schedule', data: 'GMT,E,5#' },
-      { label: 'Data time zone GMT+5 (Pakistan)', icon: 'schedule', data: 'DATAGMT,E,5#' },
+      // only the time in the tracker's own SMS; the data time must stay UTC (the server reads it as UTC)
+      { label: 'Tracker SMS time zone GMT+5 (Pakistan)', icon: 'schedule', data: 'GMT,E,5#' },
       { label: 'Restart tracker', icon: 'restart-alt', data: 'RESTART#', note: 'The tracker is back in about 1 minute.' },
     ],
   },

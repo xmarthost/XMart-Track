@@ -33,4 +33,27 @@ public class TimeHandlerTest {
 
     }
 
+    @Test
+    public void testLocalTime() {
+
+        long now = Instant.parse("2026-12-09T07:21:43Z").toEpochMilli();
+
+        // Pakistan local time sent as UTC (5 hours ahead, a few seconds late)
+        long local = Instant.parse("2026-12-09T12:21:38Z").toEpochMilli();
+        assertEquals(Instant.parse("2026-12-09T07:21:38Z").toEpochMilli(),
+                TimeHandler.adjustLocalTime(now, new Date(local)).getTime());
+
+        // India (GMT+5:30)
+        long india = Instant.parse("2026-12-09T12:51:40Z").toEpochMilli();
+        assertEquals(Instant.parse("2026-12-09T07:21:40Z").toEpochMilli(),
+                TimeHandler.adjustLocalTime(now, new Date(india)).getTime());
+
+        // a clock a few minutes fast and an old stored point stay as they are
+        long fast = now + Duration.ofMinutes(5).toMillis();
+        assertEquals(fast, TimeHandler.adjustLocalTime(now, new Date(fast)).getTime());
+        long old = now - Duration.ofHours(3).toMillis();
+        assertEquals(old, TimeHandler.adjustLocalTime(now, new Date(old)).getTime());
+
+    }
+
 }

@@ -51,6 +51,7 @@ public class TimeHandler extends BasePositionHandler {
     @Override
     public void onPosition(Position position, Callback callback) {
         handleRollover(position);
+        handleLocalTime(position);
         handleOverride(position);
         callback.processed(false);
     }
@@ -67,6 +68,33 @@ public class TimeHandler extends BasePositionHandler {
             positionTime += ROLLOVER_CYCLE;
         }
         return positionTime == time.getTime() ? time : new Date(positionTime);
+    }
+
+    private static final long LOCAL_TIME_MIN = Duration.ofMinutes(20).toMillis();
+    private static final long LOCAL_TIME_MAX = Duration.ofHours(14).toMillis() + LOCAL_TIME_MIN;
+    private static final long ZONE_STEP = Duration.ofMinutes(30).toMillis();
+
+    /**
+     * XMart: a tracker set to send its local time (e.g. Pakistan, GMT+5) instead of UTC reports a time hours in
+     * the future, so alerts showed 17:21 at 12:21. A time cannot be in the future: it is moved back by the whole
+     * time zone offset (in half hours), the same for the fix and the device time.
+     */
+    public static Date adjustLocalTime(long currentTime, Date time) {
+        if (time == null) {
+            return null;
+        }
+        long ahead = time.getTime() - currentTime;
+        if (ahead < LOCAL_TIME_MIN || ahead > LOCAL_TIME_MAX) {
+            return time;
+        }
+        long offset = Math.round((double) ahead / ZONE_STEP) * ZONE_STEP;
+        return new Date(time.getTime() - offset);
+    }
+
+    private void handleLocalTime(Position position) {
+        long currentTime = System.currentTimeMillis();
+        position.setFixTime(adjustLocalTime(currentTime, position.getFixTime()));
+        position.setDeviceTime(adjustLocalTime(currentTime, position.getDeviceTime()));
     }
 
     private void handleOverride(Position position) {
