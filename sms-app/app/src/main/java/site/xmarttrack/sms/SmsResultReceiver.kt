@@ -33,7 +33,11 @@ class SmsResultReceiver : BroadcastReceiver() {
         SmsManager.RESULT_ERROR_NO_SERVICE -> "No mobile signal"
         SmsManager.RESULT_ERROR_RADIO_OFF -> "Phone in airplane mode / SIM off"
         SmsManager.RESULT_ERROR_NULL_PDU -> "Message could not be built"
-        SmsManager.RESULT_ERROR_LIMIT_EXCEEDED -> "Android SMS limit reached: allow more SMS for XMart SMS"
+        SmsManager.RESULT_ERROR_LIMIT_EXCEEDED -> "Android SMS limit: you pressed Deny (or the limit was reached)"
+        124, 122, 102 /* modem: generic error, access barred, network reject */ ->
+            "SIM network refused the SMS (code $code): check this SIM's balance / SMS package or operator block"
+        120, 128 /* SIM absent, subscription not available */ ->
+            "Chosen SIM is not in the phone (code $code)"
         SmsManager.RESULT_ERROR_SHORT_CODE_NOT_ALLOWED, SmsManager.RESULT_ERROR_SHORT_CODE_NEVER_ALLOWED ->
             "Short code not allowed"
         SmsManager.RESULT_ERROR_GENERIC_FAILURE -> "Network refused the SMS (balance / SMS package?)"

@@ -35,7 +35,8 @@ public final class XmartSmsQueue {
     static final int MAX_HISTORY = 500;
     static final long LEASE_MS = 120_000; // a message handed to the phone and not reported is offered again
     static final int MAX_ATTEMPTS = 3;
-    static final long MAX_AGE_MS = 6 * 3600_000; // older unsent messages are dropped as failed
+    // an alert SMS older than this is never sent (the phone was off or offline): its time and place are old news
+    public static final long MAX_AGE_MS = 5 * 60_000;
 
     public record Message(long id, String phone, String message, long created, String status, String error,
                           long updated, int attempts) {
@@ -128,7 +129,9 @@ public final class XmartSmsQueue {
                     && item.attempts >= MAX_ATTEMPTS;
             if (waiting && (now - item.created > MAX_AGE_MS || gaveUp)) {
                 item.status = STATUS_FAILED;
-                item.error = gaveUp ? "The phone did not confirm the SMS" : "Not picked up by the phone in time";
+                item.error = STATUS_SENDING.equals(item.status)
+                        ? "The phone did not confirm the SMS"
+                        : "Not sent: the phone did not take it within 5 minutes";
                 item.updated = now;
             }
         }

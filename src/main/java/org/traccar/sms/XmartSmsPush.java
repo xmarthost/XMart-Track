@@ -93,9 +93,10 @@ public final class XmartSmsPush {
                     .putData("id", String.valueOf(id))
                     .putData("phone", phone)
                     .putData("message", text)
+                    .putData("created", String.valueOf(System.currentTimeMillis()))
                     .setAndroidConfig(AndroidConfig.builder()
                             .setPriority(AndroidConfig.Priority.HIGH)
-                            .setTtl(30 * 60_000L)
+                            .setTtl(XmartSmsQueue.MAX_AGE_MS) // Firebase drops it if the phone is off longer
                             .build())
                     .build();
             ApiFutures.addCallback(messaging.sendAsync(message), new ApiFutureCallback<>() {

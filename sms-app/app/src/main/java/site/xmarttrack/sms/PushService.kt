@@ -21,7 +21,11 @@ class PushService : FirebaseMessagingService() {
         val id = data["id"]?.toLongOrNull() ?: 0L
         val phone = data["phone"]
         val text = data["message"]
-        if (data["type"] == "sms" && id > 0 && phone != null && text != null) {
+        val created = data["created"]?.toLongOrNull() ?: 0L
+        // an alert older than 5 minutes (phone was off or offline) is not sent: its time is old news;
+        // the server drops it too, so it never comes back by the connection either
+        val stale = created > 0 && System.currentTimeMillis() - created > MAX_AGE_MS
+        if (data["type"] == "sms" && id > 0 && phone != null && text != null && !stale) {
             SmsSender.send(this, phone, text, id)
         }
         // a high-priority push may start the gateway again if the phone had stopped it
@@ -30,5 +34,9 @@ class PushService : FirebaseMessagingService() {
         } catch (_: Exception) {
         }
         GatewayService.kick()
+    }
+
+    companion object {
+        const val MAX_AGE_MS = 5 * 60_000L
     }
 }
