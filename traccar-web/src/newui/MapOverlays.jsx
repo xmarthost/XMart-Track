@@ -9,7 +9,6 @@ import LabelIcon from '@mui/icons-material/LabelOutlined';
 import BubbleChartIcon from '@mui/icons-material/BubbleChartOutlined';
 import MyLocationIcon from '@mui/icons-material/MyLocation';
 import FullscreenIcon from '@mui/icons-material/Fullscreen';
-import TimelineIcon from '@mui/icons-material/Timeline';
 import ExpandLessIcon from '@mui/icons-material/ExpandLess';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import { STATUS_ROWS } from './liveState';
@@ -135,8 +134,6 @@ export const MapToolbar = ({
   setCluster,
   follow,
   setFollow,
-  tail,
-  setTail,
   onFullscreen,
 }) => {
   const { classes } = useStyles();
@@ -164,13 +161,6 @@ export const MapToolbar = ({
         title="Keep the selected vehicle in the middle"
         on={follow}
         onClick={() => setFollow(!follow)}
-      />
-      <Tool
-        icon={<TimelineIcon />}
-        label="Tail"
-        title="Line behind the selected vehicle"
-        on={tail}
-        onClick={() => setTail(!tail)}
       />
       <Tool icon={<FullscreenIcon />} label="Fullscreen" onClick={onFullscreen} />
     </div>

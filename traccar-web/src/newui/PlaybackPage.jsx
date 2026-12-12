@@ -49,6 +49,7 @@ import { toMapCoordinates } from '../map/core/mapUtil';
 import AddressValue from '../common/components/AddressValue';
 import { loadPlayback } from './playbackData';
 import useMapResize from './useMapResize';
+import { prefetchRouteTiles } from './tilePrefetch';
 import { SPEED_STEPS, SpeedRoute, StopPins } from './playbackLayers';
 import { vehicleImageKey, vehicleTypeOf } from './vehicleTypes';
 import { pkDayStart } from './useTodayKm';
@@ -392,6 +393,8 @@ const PlaybackPage = () => {
         maxZoom: 16,
         duration: 500,
       });
+      // load the streets along the route at the zoom used while playing
+      prefetchRouteTiles(coords, [15, 16]);
     }, 60);
     return () => clearTimeout(timer);
     // only when a new route has been loaded
@@ -778,6 +781,13 @@ const PlaybackPage = () => {
                   onClick={() => {
                     if (time >= endTime) setTime(startTime);
                     if (!playing && current) {
+                      const zoom = Math.round(Math.max(map.getZoom(), 15));
+                      if (zoom > 16 && data?.positions) {
+                        prefetchRouteTiles(
+                          data.positions.map((p) => toMapCoordinates(p.longitude, p.latitude)),
+                          [zoom],
+                        );
+                      }
                       // playing: come close to the vehicle so streets and places can be read
                       map.easeTo({
                         center: toMapCoordinates(current.longitude, current.latitude),

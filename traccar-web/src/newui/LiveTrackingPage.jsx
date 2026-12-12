@@ -22,7 +22,7 @@ import { devicesActions } from '../store';
 import VehicleList from './VehicleList';
 import DetailsPanel from './DetailsPanel';
 import { MapToolbar, StatusBox } from './MapOverlays';
-import { LiveCamera, LiveMarkers, LiveTail } from './LiveMapLayers';
+import { LiveCamera, LiveMarkers } from './LiveMapLayers';
 import useGlide from './useGlide';
 import useMapResize from './useMapResize';
 import { prefetchToday } from './playbackData';
@@ -83,7 +83,6 @@ const LiveTrackingPage = () => {
   const [hidden, setHidden] = usePersistedState('xmHiddenOnMap', []);
   const [labels, setLabels] = usePersistedState('xmNewLabels', true);
   const [cluster, setCluster] = usePersistedState('xmNewCluster', true);
-  const [tail, setTail] = usePersistedState('xmNewTail', true);
   const [follow, setFollow] = useState(true);
   const [listOpen, setListOpen] = useState(true);
   const [addOpen, setAddOpen] = useState(false);
@@ -221,7 +220,6 @@ const LiveTrackingPage = () => {
             <MapOverlay />
             <MapGeofence />
             <PoiMap />
-            {tail && selectedId && <LiveTail deviceId={selectedId} head={selectedShown} />}
             <LiveMarkers positions={shown} labels={labels} cluster={cluster} />
             <MapDefaultCamera filteredPositions={mapPositions} />
             <LiveCamera position={selectedShown} follow={follow} setFollow={setFollow} />
@@ -246,8 +244,6 @@ const LiveTrackingPage = () => {
             setCluster={setCluster}
             follow={follow}
             setFollow={setFollow}
-            tail={tail}
-            setTail={setTail}
             onFullscreen={fullscreen}
           />
         </div>

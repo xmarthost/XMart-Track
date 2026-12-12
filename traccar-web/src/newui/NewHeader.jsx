@@ -1,7 +1,7 @@
-import { createElement, useEffect, useState } from 'react';
+import { createElement, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useSelector } from 'react-redux';
-import { Badge, Box, Button, IconButton, Tooltip, Typography } from '@mui/material';
+import { Badge, Box, Button, ButtonBase, IconButton, Tooltip, Typography } from '@mui/material';
 import { makeStyles } from 'tss-react/mui';
 import WbSunnyIcon from '@mui/icons-material/WbSunnyOutlined';
 import CloudIcon from '@mui/icons-material/CloudOutlined';
@@ -11,12 +11,9 @@ import PlaceIcon from '@mui/icons-material/Place';
 import NearMeIcon from '@mui/icons-material/NearMe';
 import NotificationsIcon from '@mui/icons-material/NotificationsNone';
 import ViewQuiltIcon from '@mui/icons-material/ViewQuiltOutlined';
-import {
-  CustomerSelector,
-  DeviceSearch,
-  LanguageSelector,
-  UserMenu,
-} from '../common/components/xmart/AppHeader';
+import { LanguageSelector, UserMenu } from '../common/components/xmart/AppHeader';
+import UnifiedSearch from './UnifiedSearch';
+import { liveStatus, statusColor, statusLabel } from './liveState';
 import { useManager, useRestriction } from '../common/util/permissions';
 import useLiveFeed from './useLiveFeed';
 import { useUiMode } from './uiMode';
@@ -145,6 +142,62 @@ const WeatherGlyph = ({ code }) => {
   return createElement(weatherIcon(code), { fontSize: 'small', sx: { color: '#F59E0B' } });
 };
 
+// vehicle counts by state next to the search (own vehicles, or the chosen customer's): a click
+// opens the Objects list with that state
+const PILL_STATES = ['moving', 'static', 'idle', 'offline'];
+const FleetPills = ({ onOpen }) => {
+  const devices = useSelector((state) => state.devices.items);
+  const positions = useSelector((state) => state.session.positions);
+  const customer = useSelector((state) => state.devices.customer);
+  const counts = useMemo(() => {
+    const ids = customer ? new Set(customer.deviceIds) : null;
+    const result = { total: 0 };
+    Object.values(devices).forEach((d) => {
+      if (ids && !ids.has(d.id)) return;
+      const status = liveStatus(d, positions[d.id]);
+      result[status] = (result[status] || 0) + 1;
+      result.total += 1;
+    });
+    return result;
+  }, [devices, positions, customer]);
+  return (
+    <Box sx={{ display: 'flex', gap: 0.75, flexShrink: 1, minWidth: 0, overflow: 'hidden' }}>
+      <Tooltip title="All vehicles">
+        <ButtonBase onClick={() => onOpen('all')} sx={pillSx('#0F172A')}>
+          <NearMeIcon sx={{ fontSize: 15 }} />
+          {counts.total}
+        </ButtonBase>
+      </Tooltip>
+      {PILL_STATES.map((key) => (
+        <Tooltip key={key} title={statusLabel[key]}>
+          <ButtonBase onClick={() => onOpen(key)} sx={pillSx(statusColor[key])}>
+            <span
+              style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: statusColor[key] }}
+            />
+            {counts[key] || 0}
+          </ButtonBase>
+        </Tooltip>
+      ))}
+    </Box>
+  );
+};
+
+const pillSx = (color) => ({
+  display: 'flex',
+  alignItems: 'center',
+  gap: 0.6,
+  px: 1.1,
+  py: 0.6,
+  borderRadius: 2.5,
+  fontSize: '0.8rem',
+  fontWeight: 800,
+  color,
+  border: '1px solid',
+  borderColor: `${color}33`,
+  backgroundColor: `${color}0F`,
+  whiteSpace: 'nowrap',
+});
+
 const NewHeader = () => {
   const { classes } = useStyles();
   const navigate = useNavigate();
@@ -153,7 +206,6 @@ const NewHeader = () => {
   const weather = useWeather();
   const [, setUi] = useUiMode();
   const eventCount = useSelector((state) => state.events.items.length);
-  const deviceCount = useSelector((state) => Object.keys(state.devices.items).length);
 
   useLiveFeed();
 
@@ -188,33 +240,11 @@ const NewHeader = () => {
           </div>
         </Tooltip>
       )}
-      {manager && (
-        <Box
-          sx={{ flex: '0 1 260px', minWidth: 170, '& .MuiAutocomplete-root': { width: '100%' } }}
-        >
-          <CustomerSelector />
-        </Box>
-      )}
-      {!readonly && (
-        <Button
-          variant="outlined"
-          className={classes.devicesButton}
-          startIcon={<NearMeIcon />}
-          onClick={() => navigate('/objects')}
-        >
-          {`Devices (${deviceCount})`}
-        </Button>
-      )}
-      <div className={classes.spacer} />
-      <Box
-        sx={{
-          flex: '0 1 280px',
-          minWidth: 140,
-          '& > *': { width: '100% !important', minWidth: '0 !important' },
-        }}
-      >
-        <DeviceSearch />
+      <Box sx={{ flex: '1 1 420px', minWidth: 200, maxWidth: 520 }}>
+        <UnifiedSearch manager={manager} />
       </Box>
+      <FleetPills onOpen={(status) => navigate('/objects', { state: { status } })} />
+      <div className={classes.spacer} />
       <Tooltip title="Go back to the classic XMart design">
         <Button
           variant="text"

@@ -192,12 +192,28 @@ const useStyles = makeStyles()((theme) => ({
   },
 }));
 
+const toRad = (d) => (Number(d) * Math.PI) / 180;
+const metersBetween = (lat1, lon1, lat2, lon2) => {
+  const a =
+    Math.sin(toRad(lat2 - lat1) / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(toRad(lon2 - lon1) / 2) ** 2;
+  return 12742000 * Math.asin(Math.sqrt(a));
+};
+const bearing = (lat1, lon1, lat2, lon2) => {
+  const y = Math.sin(toRad(lon2 - lon1)) * Math.cos(toRad(lat2));
+  const x =
+    Math.cos(toRad(lat1)) * Math.sin(toRad(lat2)) -
+    Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(toRad(lon2 - lon1));
+  return Math.round(((Math.atan2(y, x) * 180) / Math.PI + 360) % 360);
+};
+
 // Street View: a picture of the place where the vehicle was when it was chosen (fast, it does not
 // reload on every new position); the refresh button takes the current place, a click opens Google.
 const StreetViewBox = ({ deviceId, position, googleKey, classes }) => {
   const [spot, setSpot] = useState(null);
   const [state, setState] = useState('checking');
   const [imageFailed, setImageFailed] = useState(false);
+  const [pano, setPano] = useState(null);
   const hasPosition = Boolean(position);
 
   const take = () =>
@@ -215,19 +231,34 @@ const StreetViewBox = ({ deviceId, position, googleKey, classes }) => {
     if (!spot && hasPosition) take();
   }, [spot, hasPosition]);
 
+  // nothing found near the old spot: look again once the vehicle has moved about 500 m
+  useEffect(() => {
+    if (state !== 'none' || !spot || !position) return;
+    if (metersBetween(spot.lat, spot.lon, position.latitude, position.longitude) > 500) take();
+  }, [state, spot, position]);
+
   useEffect(() => {
     if (!spot || !googleKey) return undefined;
     let active = true;
     setState('checking');
     setImageFailed(false);
-    fetch(
-      `https://maps.googleapis.com/maps/api/streetview/metadata?location=${spot.lat},${spot.lon}&radius=80&key=${googleKey}`,
-    )
-      .then((r) => r.json())
+    setPano(null);
+    const ask = (radius) =>
+      fetch(
+        `https://maps.googleapis.com/maps/api/streetview/metadata?location=${spot.lat},${spot.lon}&radius=${radius}&key=${googleKey}`,
+      ).then((r) => r.json());
+    // first the street the vehicle is on, then the nearest Street View within 2.5 km
+    ask(80)
+      .then((meta) => (meta.status === 'ZERO_RESULTS' ? ask(2500) : meta))
       .then((meta) => {
         if (!active) return;
-        if (meta.status === 'OK') setState('ok');
-        else if (meta.status === 'ZERO_RESULTS' || meta.status === 'NOT_FOUND') setState('none');
+        if (meta.status === 'OK') {
+          const lat = meta.location?.lat;
+          const lng = meta.location?.lng;
+          const away = lat != null ? metersBetween(spot.lat, spot.lon, lat, lng) : 0;
+          setPano({ id: meta.pano_id, lat, lng, away });
+          setState('ok');
+        } else if (meta.status === 'ZERO_RESULTS' || meta.status === 'NOT_FOUND') setState('none');
         else setState('embed');
       })
       .catch(() => active && setState('embed'));
@@ -249,14 +280,46 @@ const StreetViewBox = ({ deviceId, position, googleKey, classes }) => {
       </div>
     );
   } else if (googleKey && state === 'ok' && !imageFailed) {
+    const near = pano && pano.away > 120;
+    const where = pano?.id ? `pano=${pano.id}` : `location=${spot.lat},${spot.lon}&radius=80`;
+    // a nearby Street View looks towards the vehicle; on its own street it looks the way it drives
+    const heading = near ? bearing(pano.lat, pano.lng, spot.lat, spot.lon) : spot.heading;
+    const link = near
+      ? `https://www.google.com/maps/@?api=1&map_action=pano&pano=${pano.id}&heading=${heading}`
+      : url;
     content = (
-      <a href={url} target="_blank" rel="noreferrer" style={{ flex: 1, display: 'flex' }}>
+      <a
+        href={link}
+        target="_blank"
+        rel="noreferrer"
+        style={{ flex: 1, display: 'flex', position: 'relative' }}
+      >
         <img
           alt="Street View"
           style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-          src={`https://maps.googleapis.com/maps/api/streetview?size=520x300&location=${spot.lat},${spot.lon}&heading=${spot.heading}&fov=90&radius=80&key=${googleKey}`}
+          src={`https://maps.googleapis.com/maps/api/streetview?size=520x300&${where}&heading=${heading}&fov=90&key=${googleKey}`}
           onError={() => setImageFailed(true)}
         />
+        {near && (
+          <span
+            style={{
+              position: 'absolute',
+              left: 6,
+              bottom: 6,
+              padding: '2px 8px',
+              borderRadius: 10,
+              fontSize: 11,
+              color: '#fff',
+              background: 'rgba(15,23,42,0.65)',
+            }}
+          >
+            Nearest Street View ·{' '}
+            {pano.away >= 1000
+              ? `${(pano.away / 1000).toFixed(1)} km`
+              : `${Math.round(pano.away)} m`}{' '}
+            away
+          </span>
+        )}
       </a>
     );
   } else if (googleKey && (state === 'embed' || imageFailed)) {
@@ -272,7 +335,7 @@ const StreetViewBox = ({ deviceId, position, googleKey, classes }) => {
       <a className={classes.streetEmpty} href={url} target="_blank" rel="noreferrer">
         <StreetviewIcon sx={{ fontSize: 34 }} />
         {googleKey && state === 'checking' && 'Loading Street View…'}
-        {googleKey && state === 'none' && 'No Street View at this place — open Google Maps'}
+        {googleKey && state === 'none' && 'No Street View within 2.5 km — open Google Maps'}
         {!googleKey && 'Open Street View'}
       </a>
     );

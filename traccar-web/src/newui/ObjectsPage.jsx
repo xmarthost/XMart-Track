@@ -128,6 +128,9 @@ const ObjectsPage = () => {
   const groups = useSelector((state) => state.groups.items);
 
   const [status, setStatus] = useState(location.state?.status || 'all');
+  useEffect(() => {
+    if (location.state?.status) setStatus(location.state.status);
+  }, [location.state]);
   const [group, setGroup] = useState('all');
   const [keyword, setKeyword] = useState('');
   const [page, setPage] = useState(0);

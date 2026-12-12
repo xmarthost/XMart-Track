@@ -156,7 +156,8 @@ const MapView = ({ children, bare = false }) => {
     currentEl.appendChild(element);
     map.resize();
     return () => {
-      currentEl.removeChild(element);
+      // another page may already have taken the shared map
+      if (element.parentNode === currentEl) currentEl.removeChild(element);
     };
   }, [containerRef]);
 

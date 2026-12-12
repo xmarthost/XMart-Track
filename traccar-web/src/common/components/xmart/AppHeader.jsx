@@ -102,8 +102,7 @@ const digitsOf = (value) => String(value || '').replace(/\D/g, '');
 
 // Dealer / admin: whose vehicles Monitor shows — own, every customer's ("All") or one customer's.
 // Search by name, username, email or phone; each customer shows online / total vehicles.
-export const CustomerSelector = () => {
-  const { classes } = useStyles();
+export const useCustomerScope = (enabled = true) => {
   const dispatch = useDispatch();
   const customer = useSelector((state) => state.devices.customer);
   const ownDevices = useSelector((state) => state.devices.items);
@@ -128,8 +127,8 @@ export const CustomerSelector = () => {
 
   // the list is ready before it is opened (and read again each time it is opened)
   useEffect(() => {
-    load();
-  }, []);
+    if (enabled) load();
+  }, [enabled]);
 
   const onlineOf = (ids) => {
     const byId = Object.fromEntries((fleet?.devices || []).map((d) => [d.id, d]));
@@ -170,6 +169,15 @@ export const CustomerSelector = () => {
     },
     ...(customers || []).sort((a, b) => a.name.localeCompare(b.name)),
   ];
+
+  return { customer, customers, fleet, load, selectCustomer, onlineOf, options };
+};
+
+export const ALL_CUSTOMERS = ALL;
+
+export const CustomerSelector = () => {
+  const { classes } = useStyles();
+  const { customer, customers, load, selectCustomer, onlineOf, options } = useCustomerScope();
 
   return (
     <Autocomplete
@@ -272,8 +280,9 @@ export const DeviceSearch = () => {
           size="small"
           placeholder={t('xmSearchPlaceholder')}
           slotProps={{
+            ...params.slotProps,
             input: {
-              ...params.InputProps,
+              ...params.slotProps?.input,
               startAdornment: (
                 <InputAdornment position="start">
                   <SearchIcon fontSize="small" />
