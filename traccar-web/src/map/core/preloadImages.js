@@ -1,6 +1,12 @@
 import { grey } from '@mui/material/colors';
 import { createTheme } from '@mui/material';
 import { loadImage, prepareIcon } from './mapUtil';
+import {
+  VEHICLE_TYPES,
+  stateShades,
+  vehicleIconUrl,
+  vehicleImageKey,
+} from '../../newui/vehicleTypes';
 
 import directionSvg from '../../resources/images/direction.svg';
 import backgroundSvg from '../../resources/images/background.svg';
@@ -172,6 +178,17 @@ export default async () => {
     Object.entries(carColors).map(async ([state, color]) => {
       mapImages[`xmcar-${state}`] = prepareIcon(null, await loadImage(xmCarSvg(color)));
     }),
+  );
+  // new website design: one icon per vehicle type and state
+  await Promise.all(
+    VEHICLE_TYPES.flatMap(({ key }) =>
+      Object.keys(stateShades).map(async (state) => {
+        mapImages[vehicleImageKey(key, state)] = prepareIcon(
+          null,
+          await loadImage(vehicleIconUrl(key, state)),
+        );
+      }),
+    ),
   );
   await Promise.all(
     Object.keys(mapIcons).map(async (key) => {

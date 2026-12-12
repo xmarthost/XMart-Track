@@ -1,0 +1,258 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
+import { useSearchParams } from 'react-router-dom';
+import * as maplibregl from 'maplibre-gl';
+import { IconButton, Tooltip } from '@mui/material';
+import { makeStyles } from 'tss-react/mui';
+import ChevronRightIcon from '@mui/icons-material/ChevronRight';
+import MapView, { map } from '../map/core/MapView';
+import MapGeofence from '../map/MapGeofence';
+import PoiMap from '../map/main/PoiMap';
+import MapOverlay from '../map/overlay/MapOverlay';
+import MapScale from '../map/MapScale';
+import MapGeocoder from '../map/control/MapGeocoder';
+import MapDefaultCamera from '../map/main/MapDefaultCamera';
+import { toMapCoordinates } from '../map/core/mapUtil';
+import QuickAddDeviceDialog from '../common/components/xmart/QuickAddDeviceDialog';
+import { useDeviceReadonly } from '../common/util/permissions';
+import usePersistedState from '../common/util/usePersistedState';
+import { useAsyncTask } from '../reactHelper';
+import fetchOrThrow from '../common/util/fetchOrThrow';
+import { devicesActions } from '../store';
+import VehicleList from './VehicleList';
+import DetailsPanel from './DetailsPanel';
+import { MapToolbar, StatusBox } from './MapOverlays';
+import { LiveCamera, LiveMarkers, LiveTail } from './LiveMapLayers';
+import useGlide from './useGlide';
+import useTodayKm from './useTodayKm';
+import { liveStatus } from './liveState';
+
+const useStyles = makeStyles()((theme) => ({
+  root: {
+    height: '100%',
+    display: 'flex',
+    minHeight: 0,
+  },
+  main: {
+    flex: 1,
+    minWidth: 0,
+    display: 'flex',
+    flexDirection: 'column',
+  },
+  map: {
+    position: 'relative',
+    flex: 1,
+    minHeight: 0,
+  },
+  open: {
+    position: 'absolute',
+    top: 12,
+    left: 196,
+    zIndex: 5,
+    backgroundColor: theme.palette.background.paper,
+    boxShadow: '0 4px 12px rgba(15,23,42,0.15)',
+    '&:hover': { backgroundColor: theme.palette.background.paper },
+  },
+}));
+
+const matches = (device, keyword) => {
+  if (!keyword) return true;
+  const lower = keyword.toLowerCase();
+  return [device.name, device.uniqueId, device.phone, device.model, device.contact].some(
+    (s) => s && String(s).toLowerCase().includes(lower),
+  );
+};
+
+const LiveTrackingPage = () => {
+  const { classes } = useStyles();
+  const dispatch = useDispatch();
+  const [searchParams] = useSearchParams();
+  const deviceReadonly = useDeviceReadonly();
+
+  const devices = useSelector((state) => state.devices.items);
+  const devicesLoaded = useSelector((state) => state.devices.loaded);
+  const positions = useSelector((state) => state.session.positions);
+  const customer = useSelector((state) => state.devices.customer);
+  const selectedId = useSelector((state) => state.devices.selectedId);
+
+  const [keyword, setKeyword] = useState('');
+  const [status, setStatus] = usePersistedState('xmNewStatus', 'all');
+  const [sort, setSort] = usePersistedState('xmNewSort', '');
+  const [hidden, setHidden] = usePersistedState('xmHiddenOnMap', []);
+  const [labels, setLabels] = usePersistedState('xmNewLabels', true);
+  const [cluster, setCluster] = usePersistedState('xmNewCluster', true);
+  const [tail, setTail] = usePersistedState('xmNewTail', true);
+  const [follow, setFollow] = useState(true);
+  const [listOpen, setListOpen] = useState(true);
+  const [addOpen, setAddOpen] = useState(false);
+  const [, setNow] = useState(0);
+
+  // fresh vehicle list on open (like the classic Monitor)
+  useAsyncTask(
+    async ({ signal }) => {
+      const response = await fetchOrThrow('api/devices', { signal });
+      dispatch(devicesActions.refresh(await response.json()));
+    },
+    [dispatch],
+  );
+
+  // open a shared or refreshed link on the same vehicle (?device=ID)
+  useEffect(() => {
+    const id = Number(searchParams.get('device'));
+    if (devicesLoaded && id && devices[id]) dispatch(devicesActions.selectId(id));
+    // eslint-disable-next-line @eslint-react/exhaustive-deps
+  }, [devicesLoaded]);
+
+  useEffect(() => {
+    if (searchParams.get('add')) setAddOpen(true);
+  }, [searchParams]);
+
+  // states change with time (moving -> stopped after a while): recount every 15 s
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 15000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const scoped = useMemo(() => {
+    const ids = customer ? new Set(customer.deviceIds) : null;
+    return Object.values(devices)
+      .filter((d) => !ids || ids.has(d.id))
+      .map((device) => ({ device, status: liveStatus(device, positions[device.id]) }));
+  }, [devices, positions, customer]);
+
+  const counts = useMemo(() => {
+    const result = { all: 0 };
+    scoped
+      .filter((r) => matches(r.device, keyword))
+      .forEach((r) => {
+        result.all += 1;
+        result[r.status] = (result[r.status] || 0) + 1;
+      });
+    return result;
+  }, [scoped, keyword]);
+
+  const rows = useMemo(() => {
+    const list = scoped.filter(
+      (r) => matches(r.device, keyword) && (status === 'all' || r.status === status),
+    );
+    const time = (r) =>
+      new Date(positions[r.device.id]?.fixTime || r.device.lastUpdate || 0).getTime();
+    if (sort === 'name') list.sort((a, b) => a.device.name.localeCompare(b.device.name));
+    else if (sort === 'update') list.sort((a, b) => time(b) - time(a));
+    else if (sort === 'speed')
+      list.sort(
+        (a, b) => (positions[b.device.id]?.speed || 0) - (positions[a.device.id]?.speed || 0),
+      );
+    else {
+      const order = { moving: 0, idle: 1, static: 2, offline: 3, expired: 4, inactive: 5 };
+      list.sort(
+        (a, b) => order[a.status] - order[b.status] || a.device.name.localeCompare(b.device.name),
+      );
+    }
+    return list;
+  }, [scoped, keyword, status, sort, positions]);
+
+  const todayKm = useTodayKm(useMemo(() => scoped.map((r) => r.device.id), [scoped]));
+
+  const mapPositions = useMemo(() => {
+    const ids = new Set(rows.map((r) => r.device.id));
+    if (selectedId) ids.add(selectedId);
+    return Object.values(positions).filter(
+      (p) => ids.has(p.deviceId) && (!hidden.includes(p.deviceId) || p.deviceId === selectedId),
+    );
+  }, [rows, positions, hidden, selectedId]);
+
+  // choosing a vehicle turns "follow" back on
+  const selectTime = useSelector((state) => state.devices.selectTime);
+  useEffect(() => {
+    if (selectedId) setFollow(true);
+  }, [selectedId, selectTime]);
+
+  const shown = useGlide(mapPositions);
+  const selectedShown = shown.find((p) => p.deviceId === selectedId) || null;
+  const selectedPosition = selectedId ? positions[selectedId] : null;
+
+  const fitAll = useCallback(() => {
+    const coords = shown.map((p) => toMapCoordinates(p.longitude, p.latitude));
+    if (!coords.length) return;
+    const bounds = coords.reduce(
+      (b, c) => b.extend(c),
+      new maplibregl.LngLatBounds(coords[0], coords[0]),
+    );
+    map.fitBounds(bounds, { padding: 60, maxZoom: 15, duration: 600 });
+    dispatch(devicesActions.selectId(null));
+  }, [shown, dispatch]);
+
+  const fullscreen = () => {
+    const element = document.getElementById('xm-live-map');
+    if (document.fullscreenElement) document.exitFullscreen();
+    else element?.requestFullscreen?.();
+  };
+
+  return (
+    <div className={classes.root}>
+      {listOpen && (
+        <VehicleList
+          rows={rows}
+          keyword={keyword}
+          setKeyword={setKeyword}
+          sort={sort}
+          setSort={setSort}
+          todayKm={todayKm}
+          hidden={hidden}
+          setHidden={setHidden}
+          onAdd={deviceReadonly ? null : () => setAddOpen(true)}
+          onClose={() => setListOpen(false)}
+        />
+      )}
+      <div className={classes.main}>
+        <div className={classes.map} id="xm-live-map">
+          <MapView>
+            <MapOverlay />
+            <MapGeofence />
+            <PoiMap />
+            {tail && selectedId && <LiveTail deviceId={selectedId} head={selectedShown} />}
+            <LiveMarkers positions={shown} labels={labels} cluster={cluster} />
+            <MapDefaultCamera filteredPositions={mapPositions} />
+            <LiveCamera position={selectedShown} follow={follow} setFollow={setFollow} />
+          </MapView>
+          <MapScale />
+          <MapGeocoder />
+          <StatusBox counts={counts} value={status} onChange={setStatus} />
+          {!listOpen && (
+            <Tooltip title="Show the vehicle list">
+              <IconButton className={classes.open} onClick={() => setListOpen(true)}>
+                <ChevronRightIcon />
+              </IconButton>
+            </Tooltip>
+          )}
+          <MapToolbar
+            onCenter={fitAll}
+            onZoomIn={() => map.zoomIn()}
+            onZoomOut={() => map.zoomOut()}
+            labels={labels}
+            setLabels={setLabels}
+            cluster={cluster}
+            setCluster={setCluster}
+            follow={follow}
+            setFollow={setFollow}
+            tail={tail}
+            setTail={setTail}
+            onFullscreen={fullscreen}
+          />
+        </div>
+        {selectedId && devices[selectedId] && (
+          <DetailsPanel
+            deviceId={selectedId}
+            position={selectedPosition}
+            today={todayKm[selectedId]}
+            onClose={() => dispatch(devicesActions.selectId(null))}
+          />
+        )}
+      </div>
+      <QuickAddDeviceDialog open={addOpen} onClose={() => setAddOpen(false)} />
+    </div>
+  );
+};
+
+export default LiveTrackingPage;

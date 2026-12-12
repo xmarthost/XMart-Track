@@ -5,6 +5,7 @@ import MainPage from './main/MainPage';
 import DealerPage from './other/DealerPage';
 import XmDashboardPage from './other/XmDashboardPage';
 import App from './App';
+import UiRoute from './newui/UiRoute';
 import Loader from './common/components/Loader';
 import { useAsyncTask } from './reactHelper';
 import { devicesActions } from './store';
@@ -69,6 +70,11 @@ const StreamPage = lazy(() => import('./other/StreamPage'));
 const AuditPage = lazy(() => import('./reports/AuditPage'));
 const TrackingPage = lazy(() => import('./other/TrackingPage'));
 const XmPlaybackPage = lazy(() => import('./other/XmPlaybackPage'));
+const LiveTrackingPage = lazy(() => import('./newui/LiveTrackingPage'));
+const NewPlaybackPage = lazy(() => import('./newui/PlaybackPage'));
+const AlarmConsolePage = lazy(() => import('./newui/AlarmConsolePage'));
+const FleetDashboardPage = lazy(() => import('./newui/FleetDashboardPage'));
+const ObjectsPage = lazy(() => import('./newui/ObjectsPage'));
 const MePage = lazy(() => import('./mobile/MePage'));
 const DeviceCommandsPage = lazy(() => import('./mobile/DeviceCommandsPage'));
 const DeviceMorePage = lazy(() => import('./mobile/DeviceMorePage'));
@@ -142,12 +148,18 @@ const Navigation = () => {
         <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route path="/change-server" element={<ChangeServerPage />} />
         <Route path="/" element={<App />}>
-          <Route index element={<MainPage />} />
+          <Route index element={<UiRoute classic={<MainPage />} modern={<LiveTrackingPage />} />} />
 
           <Route path="position/:id" element={<PositionPage />} />
           <Route path="network/:positionId" element={<NetworkPage />} />
           <Route path="event/:id" element={<EventPage />} />
-          <Route path="replay" element={<XmPlaybackPage />} />
+          <Route
+            path="replay"
+            element={<UiRoute classic={<XmPlaybackPage />} modern={<NewPlaybackPage />} />}
+          />
+          <Route path="alarm-console" element={<AlarmConsolePage />} />
+          <Route path="fleet" element={<FleetDashboardPage />} />
+          <Route path="objects" element={<ObjectsPage />} />
           <Route path="replay-classic" element={<ReplayPage />} />
           <Route path="tracking/:id" element={<TrackingPage />} />
           <Route path="me" element={<MePage />} />

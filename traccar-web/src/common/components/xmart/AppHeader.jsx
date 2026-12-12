@@ -30,6 +30,7 @@ import { useCatch } from '../../../reactHelper';
 import fetchOrThrow from '../../util/fetchOrThrow';
 import useLogout from '../../util/useLogout';
 import xmartIcon from '../../../resources/images/xmart-icon.png';
+import { useUiMode } from '../../../newui/uiMode';
 
 export const HEADER_HEIGHT = 56;
 
@@ -101,7 +102,7 @@ const digitsOf = (value) => String(value || '').replace(/\D/g, '');
 
 // Dealer / admin: whose vehicles Monitor shows — own, every customer's ("All") or one customer's.
 // Search by name, username, email or phone; each customer shows online / total vehicles.
-const CustomerSelector = () => {
+export const CustomerSelector = () => {
   const { classes } = useStyles();
   const dispatch = useDispatch();
   const customer = useSelector((state) => state.devices.customer);
@@ -211,7 +212,7 @@ const CustomerSelector = () => {
   );
 };
 
-const DeviceSearch = () => {
+export const DeviceSearch = () => {
   const { classes } = useStyles();
   const dispatch = useDispatch();
   const navigate = useNavigate();
@@ -280,7 +281,7 @@ const DeviceSearch = () => {
   );
 };
 
-const LanguageSelector = () => {
+export const LanguageSelector = () => {
   const dispatch = useDispatch();
   const { languages, language, setLocalLanguage } = useLocalization();
   const user = useSelector((state) => state.session.user);
@@ -315,7 +316,7 @@ const LanguageSelector = () => {
   );
 };
 
-const UserMenu = () => {
+export const UserMenu = () => {
   const { classes } = useStyles();
   const navigate = useNavigate();
   const t = useTranslation();
@@ -403,6 +404,7 @@ const AppHeader = () => {
   const manager = useManager();
   const readonly = useRestriction('readonly');
   const title = useSelector((state) => state.session.server.attributes.title);
+  const [, setUi] = useUiMode();
 
   return (
     <header className={classes.root}>
@@ -436,6 +438,14 @@ const AppHeader = () => {
           {t('xmCustomer')}
         </Button>
       )}
+      <Button
+        variant="contained"
+        disableElevation
+        sx={{ whiteSpace: 'nowrap', flexShrink: 0 }}
+        onClick={() => setUi('new')}
+      >
+        New UI
+      </Button>
       <LanguageSelector />
       <UserMenu />
     </header>

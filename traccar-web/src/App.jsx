@@ -16,6 +16,9 @@ import fetchOrThrow from './common/util/fetchOrThrow';
 import AppHeader from './common/components/xmart/AppHeader';
 import NavRail from './common/components/xmart/NavRail';
 import EventNotifier from './common/components/xmart/EventNotifier';
+import NewHeader from './newui/NewHeader';
+import NewSidebar from './newui/NewSidebar';
+import { useUiMode } from './newui/uiMode';
 
 const useStyles = makeStyles()(() => ({
   page: {
@@ -59,6 +62,7 @@ const App = () => {
   const features = useFeatures();
 
   const desktop = useMediaQuery(theme.breakpoints.up('md'));
+  const [ui] = useUiMode();
 
   const newServer = useSelector((state) => state.session.server.newServer);
   const termsUrl = useSelector((state) => state.session.server.attributes.termsUrl);
@@ -114,7 +118,17 @@ const App = () => {
       <UpdateController />
       <MotionController />
       <EventNotifier />
-      {desktop ? (
+      {desktop && ui === 'new' ? (
+        <div className={classes.body} style={{ height: '100%' }}>
+          <NewSidebar />
+          <div className={classes.shell} style={{ flex: 1, minWidth: 0 }}>
+            <NewHeader />
+            <div className={classes.content}>
+              <Outlet />
+            </div>
+          </div>
+        </div>
+      ) : desktop ? (
         <div className={classes.shell}>
           <AppHeader />
           <div className={classes.body}>
