@@ -862,15 +862,20 @@ const PlaybackPage = () => {
                   <span className={classes.address}>
                     <PlaceIcon color="error" />
                     <span className="t">
+                      {/* each in its own element, so a page translator cannot break the switch */}
                       {playing ? (
-                        `${current.latitude.toFixed(5)}, ${current.longitude.toFixed(5)}`
+                        <span key="coords">
+                          {`${current.latitude.toFixed(5)}, ${current.longitude.toFixed(5)}`}
+                        </span>
                       ) : (
-                        <AddressValue
-                          latitude={positions[index].latitude}
-                          longitude={positions[index].longitude}
-                          originalAddress={positions[index].address}
-                          auto
-                        />
+                        <span key="address">
+                          <AddressValue
+                            latitude={positions[index].latitude}
+                            longitude={positions[index].longitude}
+                            originalAddress={positions[index].address}
+                            auto
+                          />
+                        </span>
                       )}
                     </span>
                   </span>

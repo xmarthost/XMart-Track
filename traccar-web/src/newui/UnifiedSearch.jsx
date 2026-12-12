@@ -143,7 +143,7 @@ const UnifiedSearch = ({ manager }) => {
         <TextField
           {...params}
           placeholder={
-            manager ? 'Search vehicle, IMEI, SIM or customer' : 'Search vehicle, IMEI or SIM'
+            manager ? 'Search vehicle, IMEI, customer' : 'Search vehicle, IMEI or SIM'
           }
           slotProps={{
             ...params.slotProps,

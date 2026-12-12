@@ -17,6 +17,7 @@ import {
   TablePagination,
   Tooltip,
   Typography,
+  Chip,
 } from '@mui/material';
 import { makeStyles } from 'tss-react/mui';
 import SearchIcon from '@mui/icons-material/Search';
@@ -128,8 +129,11 @@ const ObjectsPage = () => {
   const groups = useSelector((state) => state.groups.items);
 
   const [status, setStatus] = useState(location.state?.status || 'all');
+  // vehicles whose subscription ends in the next 30 days (from the top bar), soonest first
+  const [expiringOnly, setExpiringOnly] = useState(location.state?.sort === 'expiry');
   useEffect(() => {
     if (location.state?.status) setStatus(location.state.status);
+    setExpiringOnly(location.state?.sort === 'expiry');
   }, [location.state]);
   const [group, setGroup] = useState('all');
   const [keyword, setKeyword] = useState('');
@@ -163,9 +167,14 @@ const ObjectsPage = () => {
     return result;
   }, [rows]);
 
+  const expiryOf = (d) => (d.expirationTime ? new Date(d.expirationTime).getTime() : null);
   const filtered = rows.filter((r) => {
     const d = r.device;
     if (status !== 'all' && r.status !== status) return false;
+    if (expiringOnly) {
+      const t = expiryOf(d);
+      if (!t || t <= Date.now() || t > Date.now() + 30 * 24 * 3600 * 1000) return false;
+    }
     if (group !== 'all' && String(d.groupId || 0) !== group) return false;
     if (!keyword) return true;
     const text =
@@ -173,7 +182,9 @@ const ObjectsPage = () => {
     return text.includes(keyword.toLowerCase());
   });
 
-  useEffect(() => setPage(0), [status, group, keyword]);
+  if (expiringOnly) filtered.sort((a, b) => expiryOf(a.device) - expiryOf(b.device));
+
+  useEffect(() => setPage(0), [status, group, keyword, expiringOnly]);
 
   const pageRows = filtered.slice(page * perPage, (page + 1) * perPage);
   const allOnPage = pageRows.length > 0 && pageRows.every((r) => selected.includes(r.device.id));
@@ -285,6 +296,13 @@ const ObjectsPage = () => {
             </MenuItem>
           ))}
         </Select>
+        {expiringOnly && (
+          <Chip
+            color="warning"
+            label="Expiring in 30 days"
+            onDelete={() => setExpiringOnly(false)}
+          />
+        )}
         <div style={{ flex: 1 }} />
         {!readonly && selected.length > 0 && (
           <Button

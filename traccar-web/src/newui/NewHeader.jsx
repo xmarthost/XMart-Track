@@ -8,12 +8,14 @@ import CloudIcon from '@mui/icons-material/CloudOutlined';
 import ThunderstormIcon from '@mui/icons-material/ThunderstormOutlined';
 import WaterDropIcon from '@mui/icons-material/WaterDropOutlined';
 import PlaceIcon from '@mui/icons-material/Place';
-import NearMeIcon from '@mui/icons-material/NearMe';
+import RouteIcon from '@mui/icons-material/Route';
+import SpeedIcon from '@mui/icons-material/Speed';
+import EventBusyIcon from '@mui/icons-material/EventBusyOutlined';
 import NotificationsIcon from '@mui/icons-material/NotificationsNone';
 import ViewQuiltIcon from '@mui/icons-material/ViewQuiltOutlined';
 import { LanguageSelector, UserMenu } from '../common/components/xmart/AppHeader';
 import UnifiedSearch from './UnifiedSearch';
-import { liveStatus, statusColor, statusLabel } from './liveState';
+import useTodayKm from './useTodayKm';
 import { useManager, useRestriction } from '../common/util/permissions';
 import useLiveFeed from './useLiveFeed';
 import { useUiMode } from './uiMode';
@@ -142,42 +144,75 @@ const WeatherGlyph = ({ code }) => {
   return createElement(weatherIcon(code), { fontSize: 'small', sx: { color: '#F59E0B' } });
 };
 
-// vehicle counts by state next to the search (own vehicles, or the chosen customer's): a click
-// opens the Objects list with that state
-const PILL_STATES = ['moving', 'static', 'idle', 'offline'];
-const FleetPills = ({ onOpen }) => {
+// next to the search: what the status box on the map does not show. Km driven today by the vehicles
+// (own, or the chosen customer's), the top speed today, and vehicles whose subscription ends soon.
+const DAY = 24 * 3600 * 1000;
+const HeaderStats = ({ navigate }) => {
   const devices = useSelector((state) => state.devices.items);
-  const positions = useSelector((state) => state.session.positions);
   const customer = useSelector((state) => state.devices.customer);
-  const counts = useMemo(() => {
+  const scoped = useMemo(() => {
     const ids = customer ? new Set(customer.deviceIds) : null;
-    const result = { total: 0 };
-    Object.values(devices).forEach((d) => {
-      if (ids && !ids.has(d.id)) return;
-      const status = liveStatus(d, positions[d.id]);
-      result[status] = (result[status] || 0) + 1;
-      result.total += 1;
+    return Object.values(devices).filter((d) => !ids || ids.has(d.id));
+  }, [devices, customer]);
+  const today = useTodayKm(useMemo(() => scoped.map((d) => d.id), [scoped]));
+  const { km, top, topName } = useMemo(() => {
+    let meters = 0;
+    let best = 0;
+    let name = '';
+    scoped.forEach((d) => {
+      const row = today[d.id];
+      if (!row) return;
+      meters += row.distance || 0;
+      if ((row.maxSpeed || 0) > best) {
+        best = row.maxSpeed;
+        name = d.name;
+      }
     });
-    return result;
-  }, [devices, positions, customer]);
+    return { km: meters / 1000, top: Math.round(best * 1.852), topName: name };
+  }, [scoped, today]);
+  const expiring = useMemo(() => {
+    const now = Date.now();
+    return scoped.filter((d) => {
+      const t = d.expirationTime ? new Date(d.expirationTime).getTime() : null;
+      return t && t > now && t < now + 30 * DAY;
+    }).length;
+  }, [scoped]);
+  const loaded = Object.keys(today).length > 0;
   return (
-    <Box sx={{ display: 'flex', gap: 0.75, flexShrink: 1, minWidth: 0, overflow: 'hidden' }}>
-      <Tooltip title="All vehicles">
-        <ButtonBase onClick={() => onOpen('all')} sx={pillSx('#0F172A')}>
-          <NearMeIcon sx={{ fontSize: 15 }} />
-          {counts.total}
+    <Box sx={{ display: 'flex', gap: 0.75, flexShrink: 0 }}>
+      <Tooltip title="Distance driven today by all vehicles (Pakistan time) — open the fleet dashboard">
+        <ButtonBase onClick={() => navigate('/fleet')} sx={pillSx('#0F766E')}>
+          <RouteIcon sx={{ fontSize: 16 }} />
+          <span style={{ fontWeight: 600 }}>Today</span>
+          {loaded
+            ? `${km.toLocaleString('en-US', { maximumFractionDigits: km < 100 ? 1 : 0 })} km`
+            : '…'}
         </ButtonBase>
       </Tooltip>
-      {PILL_STATES.map((key) => (
-        <Tooltip key={key} title={statusLabel[key]}>
-          <ButtonBase onClick={() => onOpen(key)} sx={pillSx(statusColor[key])}>
-            <span
-              style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: statusColor[key] }}
-            />
-            {counts[key] || 0}
+      {loaded && top > 0 && (
+        <Tooltip title={`Highest speed today: ${topName}`}>
+          <ButtonBase
+            onClick={() => navigate('/fleet')}
+            sx={pillSx(top > 100 ? '#DC2626' : '#2563EB')}
+          >
+            <SpeedIcon sx={{ fontSize: 16 }} />
+            <span style={{ fontWeight: 600 }}>Top</span>
+            {`${top} km/h`}
           </ButtonBase>
         </Tooltip>
-      ))}
+      )}
+      {expiring > 0 && (
+        <Tooltip title="Vehicles whose subscription ends in the next 30 days — open the list">
+          <ButtonBase
+            onClick={() => navigate('/objects', { state: { status: 'all', sort: 'expiry' } })}
+            sx={pillSx('#D97706')}
+          >
+            <EventBusyIcon sx={{ fontSize: 16 }} />
+            <span style={{ fontWeight: 600 }}>Expiring</span>
+            {expiring}
+          </ButtonBase>
+        </Tooltip>
+      )}
     </Box>
   );
 };
@@ -240,10 +275,10 @@ const NewHeader = () => {
           </div>
         </Tooltip>
       )}
-      <Box sx={{ flex: '1 1 420px', minWidth: 200, maxWidth: 520 }}>
+      <Box sx={{ flex: '1 1 300px', minWidth: 200, maxWidth: 480 }}>
         <UnifiedSearch manager={manager} />
       </Box>
-      <FleetPills onOpen={(status) => navigate('/objects', { state: { status } })} />
+      <HeaderStats navigate={navigate} />
       <div className={classes.spacer} />
       <Tooltip title="Go back to the classic XMart design">
         <Button
