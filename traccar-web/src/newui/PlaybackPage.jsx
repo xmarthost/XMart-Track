@@ -42,13 +42,13 @@ import {
 } from 'recharts';
 import MapView, { map } from '../map/core/MapView';
 import MapMarkers from '../map/MapMarkers';
-import MapCamera from '../map/MapCamera';
+import * as maplibregl from 'maplibre-gl';
 import MapScale from '../map/MapScale';
 import MapGeofence from '../map/MapGeofence';
 import { toMapCoordinates } from '../map/core/mapUtil';
 import AddressValue from '../common/components/AddressValue';
-import { useAsyncTask } from '../reactHelper';
-import fetchOrThrow from '../common/util/fetchOrThrow';
+import { loadPlayback } from './playbackData';
+import useMapResize from './useMapResize';
 import { SPEED_STEPS, SpeedRoute, StopPins } from './playbackLayers';
 import { vehicleImageKey, vehicleTypeOf } from './vehicleTypes';
 import { pkDayStart } from './useTodayKm';
@@ -343,35 +343,60 @@ const PlaybackPage = () => {
     }
   };
 
-  useAsyncTask(
-    async ({ signal }) => {
-      if (!request) return;
-      setLoading(true);
-      setPlaying(false);
-      const query = new URLSearchParams({
-        deviceId: request.deviceId,
-        from: request.from.toISOString(),
-        to: request.to.toISOString(),
-      });
-      const headers = { Accept: 'application/json' };
-      try {
-        const [route, trips, stops] = await Promise.all(
-          ['route', 'trips', 'stops'].map((kind) =>
-            fetchOrThrow(`api/reports/${kind}?${query.toString()}`, { headers, signal }).then((r) =>
-              r.json(),
-            ),
-          ),
-        );
-        const positions = route.filter((p) => p.latitude || p.longitude);
-        setData({ positions, trips, stops });
-        setTime(positions.length ? new Date(positions[0].fixTime).getTime() : 0);
+  // the route is drawn as soon as it arrives; trips and parkings follow (see playbackData.js)
+  const [error, setError] = useState(null);
+  const [fitKey, setFitKey] = useState(0);
+  useEffect(() => {
+    if (!request) return undefined;
+    let active = true;
+    setLoading(true);
+    setPlaying(false);
+    setError(null);
+    setData(null);
+    const job = loadPlayback(request.deviceId, request.from, request.to);
+    job.route
+      .then((route) => {
+        if (!active) return;
+        const list = route.filter((p) => p.latitude || p.longitude);
+        setData((d) => ({ trips: null, stops: null, ...d, positions: list }));
+        setTime(list.length ? new Date(list[0].fixTime).getTime() : 0);
         setVisible(true);
-      } finally {
-        setLoading(false);
-      }
-    },
-    [request],
-  );
+        setFitKey((k) => k + 1);
+      })
+      .catch((e) => active && setError(e.message))
+      .finally(() => active && setLoading(false));
+    job.trips
+      .then((trips) => active && setData((d) => ({ positions: [], stops: null, ...d, trips })))
+      .catch(() => active && setData((d) => ({ positions: [], stops: null, ...d, trips: [] })));
+    job.stops
+      .then((list) => active && setData((d) => ({ positions: [], trips: null, ...d, stops: list })))
+      .catch(() => active && setData((d) => ({ positions: [], trips: null, ...d, stops: [] })));
+    return () => {
+      active = false;
+    };
+  }, [request]);
+
+  // the whole route fits in the part of the map that is not covered by the player and the legend
+  useEffect(() => {
+    const list = data?.positions;
+    if (!fitKey || !list?.length) return undefined;
+    const timer = setTimeout(() => {
+      map.resize();
+      const coords = list.map((p) => toMapCoordinates(p.longitude, p.latitude));
+      const bounds = coords.reduce(
+        (box, c) => box.extend(c),
+        new maplibregl.LngLatBounds(coords[0], coords[0]),
+      );
+      map.fitBounds(bounds, {
+        padding: { top: 90, bottom: 190, left: 50, right: 70 },
+        maxZoom: 16,
+        duration: 500,
+      });
+    }, 60);
+    return () => clearTimeout(timer);
+    // only when a new route has been loaded
+  }, [fitKey]);
+  useMapResize('xm-play-map');
 
   const positions = useMemo(() => data?.positions || [], [data]);
   const times = useMemo(() => positions.map((p) => new Date(p.fixTime).getTime()), [positions]);
@@ -663,8 +688,16 @@ const PlaybackPage = () => {
           </div>
         </div>
         <div className={classes.segments}>
-          {data && !segments.length && (
+          {data && (data.trips === null || data.stops === null) && (
+            <Typography className={classes.empty}>Loading trips and parkings…</Typography>
+          )}
+          {data && data.trips !== null && data.stops !== null && !segments.length && (
             <Typography className={classes.empty}>No trips in this time.</Typography>
+          )}
+          {error && (
+            <Typography className={classes.empty} color="error">
+              {`Could not load the playback: ${error}`}
+            </Typography>
           )}
           {segments.map((s) => (
             <ButtonBase
@@ -705,7 +738,7 @@ const PlaybackPage = () => {
       </div>
 
       <div className={classes.main}>
-        <div className={classes.map}>
+        <div className={classes.map} id="xm-play-map">
           <MapView>
             <MapGeofence />
             {visible && <SpeedRoute positions={positions} upTo={index} />}
@@ -720,7 +753,6 @@ const PlaybackPage = () => {
               />
             )}
             <MapMarkers markers={marker} showTitles />
-            {positions.length > 0 && <MapCamera positions={positions} />}
           </MapView>
           <MapScale />
           <div className={classes.legend}>
@@ -745,6 +777,14 @@ const PlaybackPage = () => {
                   className={classes.play}
                   onClick={() => {
                     if (time >= endTime) setTime(startTime);
+                    if (!playing && current) {
+                      // playing: come close to the vehicle so streets and places can be read
+                      map.easeTo({
+                        center: toMapCoordinates(current.longitude, current.latitude),
+                        zoom: Math.max(map.getZoom(), 15),
+                        duration: 700,
+                      });
+                    }
                     setPlaying(!playing);
                   }}
                 >

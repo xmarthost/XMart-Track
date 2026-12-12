@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -126,6 +126,11 @@ export const CustomerSelector = () => {
     setCustomers(summary.customers || []);
   });
 
+  // the list is ready before it is opened (and read again each time it is opened)
+  useEffect(() => {
+    load();
+  }, []);
+
   const onlineOf = (ids) => {
     const byId = Object.fromEntries((fleet?.devices || []).map((d) => [d.id, d]));
     return ids.filter((id) => (byId[id] || ownDevices[id])?.status === 'online').length;
@@ -172,7 +177,8 @@ export const CustomerSelector = () => {
       size="small"
       options={options}
       loading={customers === null}
-      onOpen={() => customers === null && load()}
+      onOpen={() => load()}
+      slotProps={{ popper: { sx: { minWidth: 340 }, placement: 'bottom-start' } }}
       value={customer ? { id: customer.userId, name: customer.name } : null}
       isOptionEqualToValue={(option, value) => option.id === value.id}
       getOptionLabel={(option) => option.name || ''}

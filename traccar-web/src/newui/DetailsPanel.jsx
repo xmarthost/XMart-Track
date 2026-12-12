@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -27,6 +27,7 @@ import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import TerminalIcon from '@mui/icons-material/Terminal';
 import MoreHorizIcon from '@mui/icons-material/MoreHoriz';
 import StreetviewIcon from '@mui/icons-material/Streetview';
+import RefreshIcon from '@mui/icons-material/Refresh';
 import PowerSettingsNewIcon from '@mui/icons-material/PowerSettingsNew';
 import PowerIcon from '@mui/icons-material/Power';
 import SmsIcon from '@mui/icons-material/Sms';
@@ -190,6 +191,122 @@ const useStyles = makeStyles()((theme) => ({
     '&.Mui-disabled': { opacity: 0.45 },
   },
 }));
+
+// Street View: a picture of the place where the vehicle was when it was chosen (fast, it does not
+// reload on every new position); the refresh button takes the current place, a click opens Google.
+const StreetViewBox = ({ deviceId, position, googleKey, classes }) => {
+  const [spot, setSpot] = useState(null);
+  const [state, setState] = useState('checking');
+  const [imageFailed, setImageFailed] = useState(false);
+  const hasPosition = Boolean(position);
+
+  const take = () =>
+    position &&
+    setSpot({
+      lat: position.latitude.toFixed(6),
+      lon: position.longitude.toFixed(6),
+      heading: Math.round(position.course || 0),
+    });
+
+  useEffect(() => {
+    setSpot(null);
+  }, [deviceId]);
+  useEffect(() => {
+    if (!spot && hasPosition) take();
+  }, [spot, hasPosition]);
+
+  useEffect(() => {
+    if (!spot || !googleKey) return undefined;
+    let active = true;
+    setState('checking');
+    setImageFailed(false);
+    fetch(
+      `https://maps.googleapis.com/maps/api/streetview/metadata?location=${spot.lat},${spot.lon}&radius=80&key=${googleKey}`,
+    )
+      .then((r) => r.json())
+      .then((meta) => {
+        if (!active) return;
+        if (meta.status === 'OK') setState('ok');
+        else if (meta.status === 'ZERO_RESULTS' || meta.status === 'NOT_FOUND') setState('none');
+        else setState('embed');
+      })
+      .catch(() => active && setState('embed'));
+    return () => {
+      active = false;
+    };
+  }, [spot, googleKey]);
+
+  const url = spot
+    ? `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${spot.lat}%2C${spot.lon}&heading=${spot.heading}`
+    : null;
+
+  let content;
+  if (!spot) {
+    content = (
+      <div className={classes.streetEmpty}>
+        <StreetviewIcon sx={{ fontSize: 34 }} />
+        No location yet
+      </div>
+    );
+  } else if (googleKey && state === 'ok' && !imageFailed) {
+    content = (
+      <a href={url} target="_blank" rel="noreferrer" style={{ flex: 1, display: 'flex' }}>
+        <img
+          alt="Street View"
+          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+          src={`https://maps.googleapis.com/maps/api/streetview?size=520x300&location=${spot.lat},${spot.lon}&heading=${spot.heading}&fov=90&radius=80&key=${googleKey}`}
+          onError={() => setImageFailed(true)}
+        />
+      </a>
+    );
+  } else if (googleKey && (state === 'embed' || imageFailed)) {
+    content = (
+      <iframe
+        title="Street View"
+        style={{ border: 0, flex: 1, width: '100%' }}
+        src={`https://www.google.com/maps/embed/v1/streetview?key=${googleKey}&location=${spot.lat},${spot.lon}&heading=${spot.heading}&fov=90`}
+      />
+    );
+  } else {
+    content = (
+      <a className={classes.streetEmpty} href={url} target="_blank" rel="noreferrer">
+        <StreetviewIcon sx={{ fontSize: 34 }} />
+        {googleKey && state === 'checking' && 'Loading Street View…'}
+        {googleKey && state === 'none' && 'No Street View at this place — open Google Maps'}
+        {!googleKey && 'Open Street View'}
+      </a>
+    );
+  }
+
+  return (
+    <div className={classes.street}>
+      <div className={classes.streetLabel}>
+        <StreetviewIcon sx={{ fontSize: 15 }} />
+        Street View
+      </div>
+      {spot && (
+        <Tooltip title="Show the vehicle's place now">
+          <IconButton
+            size="small"
+            onClick={take}
+            sx={{
+              position: 'absolute',
+              top: 2,
+              right: 4,
+              zIndex: 1,
+              color: '#fff',
+              bgcolor: 'rgba(15,23,42,0.45)',
+              '&:hover': { bgcolor: 'rgba(15,23,42,0.7)' },
+            }}
+          >
+            <RefreshIcon sx={{ fontSize: 16 }} />
+          </IconButton>
+        </Tooltip>
+      )}
+      {content}
+    </div>
+  );
+};
 
 const compass = (course) => {
   if (course == null) return '-';
@@ -418,30 +535,12 @@ const DetailsPanel = ({ deviceId, position, today, onClose }) => {
             </div>
           </div>
         </div>
-        <div className={classes.street}>
-          <div className={classes.streetLabel}>
-            <StreetviewIcon sx={{ fontSize: 15 }} />
-            Street View
-          </div>
-          {position && googleKey ? (
-            <iframe
-              title="Street View"
-              style={{ border: 0, flex: 1, width: '100%' }}
-              loading="lazy"
-              src={`https://www.google.com/maps/embed/v1/streetview?key=${googleKey}&location=${lat},${lon}&heading=${position.course || 0}&fov=90`}
-            />
-          ) : (
-            <a
-              className={classes.streetEmpty}
-              href={streetUrl || undefined}
-              target="_blank"
-              rel="noreferrer"
-            >
-              <StreetviewIcon sx={{ fontSize: 34 }} />
-              {position ? 'Open Street View' : 'No location yet'}
-            </a>
-          )}
-        </div>
+        <StreetViewBox
+          deviceId={deviceId}
+          position={position}
+          googleKey={googleKey}
+          classes={classes}
+        />
       </div>
       <div className={classes.actions}>
         <ButtonBase

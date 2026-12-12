@@ -122,6 +122,8 @@ const useGlide = (positions, enabled = true) => {
       latitude: point.latitude,
       longitude: point.longitude,
       course: anim.heading ?? p.course,
+      glideKey: anim.key,
+      glideEnd: anim.start + anim.duration,
     };
   });
 };

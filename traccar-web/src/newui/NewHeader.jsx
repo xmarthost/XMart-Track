@@ -8,7 +8,6 @@ import CloudIcon from '@mui/icons-material/CloudOutlined';
 import ThunderstormIcon from '@mui/icons-material/ThunderstormOutlined';
 import WaterDropIcon from '@mui/icons-material/WaterDropOutlined';
 import PlaceIcon from '@mui/icons-material/Place';
-import ScheduleIcon from '@mui/icons-material/Schedule';
 import NearMeIcon from '@mui/icons-material/NearMe';
 import NotificationsIcon from '@mui/icons-material/NotificationsNone';
 import ViewQuiltIcon from '@mui/icons-material/ViewQuiltOutlined';
@@ -19,7 +18,7 @@ import {
   UserMenu,
 } from '../common/components/xmart/AppHeader';
 import { useManager, useRestriction } from '../common/util/permissions';
-import { pkt } from './format';
+import useLiveFeed from './useLiveFeed';
 import { useUiMode } from './uiMode';
 
 export const NEW_HEADER_HEIGHT = 64;
@@ -28,6 +27,8 @@ const useStyles = makeStyles()((theme) => ({
   root: {
     height: NEW_HEADER_HEIGHT,
     minHeight: NEW_HEADER_HEIGHT,
+    minWidth: 0,
+    overflow: 'hidden',
     display: 'flex',
     alignItems: 'center',
     gap: theme.spacing(1.5),
@@ -140,17 +141,6 @@ const useWeather = () => {
   return weather;
 };
 
-const Clock = () => {
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 30 * 1000);
-    return () => clearInterval(timer);
-  }, []);
-  const date = pkt(now, { month: 'short', day: 'numeric', year: 'numeric' });
-  const time = pkt(now, { hour: 'numeric', minute: '2-digit', hour12: true });
-  return <Typography>{`${date} • ${time.toUpperCase()}`}</Typography>;
-};
-
 const WeatherGlyph = ({ code }) => {
   return createElement(weatherIcon(code), { fontSize: 'small', sx: { color: '#F59E0B' } });
 };
@@ -165,35 +155,46 @@ const NewHeader = () => {
   const eventCount = useSelector((state) => state.events.items.length);
   const deviceCount = useSelector((state) => Object.keys(state.devices.items).length);
 
+  useLiveFeed();
+
+  // the other pages of the new design are fetched while the user looks at the first one
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      import('./PlaybackPage');
+      import('./AlarmConsolePage');
+      import('./FleetDashboardPage');
+      import('./ObjectsPage');
+    }, 4000);
+    return () => clearTimeout(timer);
+  }, []);
+
   return (
     <header className={classes.root}>
-      <div className={classes.pill}>
-        {weather?.temperature != null && (
-          <div className={classes.part}>
-            <WeatherGlyph code={weather.code} />
-            <Typography>{`${Math.round(weather.temperature)}°C`}</Typography>
+      {weather?.temperature != null && (
+        <Tooltip
+          title={weather.pressure != null ? `Pressure ${Math.round(weather.pressure)} hPa` : ''}
+        >
+          <div className={classes.pill}>
+            <div className={classes.part}>
+              <WeatherGlyph code={weather.code} />
+              <Typography>{`${Math.round(weather.temperature)}°C`}</Typography>
+            </div>
+            {weather.place && (
+              <div className={classes.part} style={{ maxWidth: 130 }}>
+                <PlaceIcon fontSize="small" color="error" />
+                <Typography noWrap>{weather.place}</Typography>
+              </div>
+            )}
           </div>
-        )}
-        {weather?.place && (
-          <div className={classes.part} style={{ maxWidth: 170 }}>
-            <PlaceIcon fontSize="small" color="error" />
-            <Box sx={{ minWidth: 0 }}>
-              <Typography noWrap>{weather.place}</Typography>
-              {weather.pressure != null && (
-                <Typography
-                  className={classes.sub}
-                >{`Pressure ${Math.round(weather.pressure)} hPa`}</Typography>
-              )}
-            </Box>
-          </div>
-        )}
-        {weather && <span className={classes.divider} />}
-        <div className={classes.part}>
-          <ScheduleIcon fontSize="small" color="primary" />
-          <Clock />
-        </div>
-      </div>
-      {manager && <CustomerSelector />}
+        </Tooltip>
+      )}
+      {manager && (
+        <Box
+          sx={{ flex: '0 1 260px', minWidth: 170, '& .MuiAutocomplete-root': { width: '100%' } }}
+        >
+          <CustomerSelector />
+        </Box>
+      )}
       {!readonly && (
         <Button
           variant="outlined"
@@ -201,11 +202,17 @@ const NewHeader = () => {
           startIcon={<NearMeIcon />}
           onClick={() => navigate('/objects')}
         >
-          {`All Devices (${deviceCount})`}
+          {`Devices (${deviceCount})`}
         </Button>
       )}
       <div className={classes.spacer} />
-      <Box sx={{ flex: '0 1 300px', minWidth: 150, '& > *': { width: '100% !important' } }}>
+      <Box
+        sx={{
+          flex: '0 1 280px',
+          minWidth: 140,
+          '& > *': { width: '100% !important', minWidth: '0 !important' },
+        }}
+      >
         <DeviceSearch />
       </Box>
       <Tooltip title="Go back to the classic XMart design">
@@ -216,7 +223,7 @@ const NewHeader = () => {
           startIcon={<ViewQuiltIcon />}
           onClick={() => setUi('classic')}
         >
-          Classic view
+          Classic
         </Button>
       </Tooltip>
       {!readonly && (
@@ -226,8 +233,22 @@ const NewHeader = () => {
           </Badge>
         </IconButton>
       )}
-      <LanguageSelector />
-      <UserMenu />
+      <Box sx={{ flexShrink: 0, '& .MuiInputBase-root': { minWidth: '112px !important' } }}>
+        <LanguageSelector />
+      </Box>
+      <Box
+        sx={{
+          flexShrink: 0,
+          '& .MuiTypography-root': {
+            maxWidth: 120,
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap',
+          },
+        }}
+      >
+        <UserMenu />
+      </Box>
     </header>
   );
 };

@@ -93,39 +93,70 @@ export const LiveTail = ({ deviceId, head, color = '#2563EB' }) => {
 
 // camera: a newly selected vehicle is brought into view; while "follow" is on the map keeps the
 // moving vehicle in the middle (dragging the map turns follow off)
-export const LiveCamera = ({ position, follow, setFollow, bottomPadding }) => {
+export const LiveCamera = ({ position, follow, setFollow }) => {
   const selectTime = useSelector((state) => state.devices.selectTime);
   const selectedId = useSelector((state) => state.devices.selectedId);
   const lastSelect = useRef(null);
+  const lastGlide = useRef(null);
+  const latest = useRef(position);
+  latest.current = position;
 
   useEffect(() => {
     const onDrag = (event) => {
       if (event.originalEvent) setFollow(false);
     };
     map.on('dragstart', onDrag);
-    return () => map.off('dragstart', onDrag);
+    map.on('wheel', onDrag);
+    return () => {
+      map.off('dragstart', onDrag);
+      map.off('wheel', onDrag);
+    };
   }, [setFollow]);
 
+  // a newly chosen vehicle: brought to the middle of the map once the details panel has opened
+  // (the map gets smaller), zoomed in to street level
+  const hasPosition = Boolean(position);
   useEffect(() => {
-    if (!position) return;
+    if (!hasPosition) return undefined;
     const key = `${selectedId}:${selectTime}`;
-    if (lastSelect.current !== key) {
-      lastSelect.current = key;
+    if (lastSelect.current === key) return undefined;
+    lastSelect.current = key;
+    lastGlide.current = null;
+    const timer = setTimeout(() => {
+      const p = latest.current;
+      if (!p) return;
+      map.resize();
       map.easeTo({
-        center: toMapCoordinates(position.longitude, position.latitude),
-        zoom: Math.max(map.getZoom(), 15),
-        padding: { bottom: bottomPadding || 0, top: 0, left: 0, right: 0 },
-        duration: 800,
+        center: toMapCoordinates(p.longitude, p.latitude),
+        zoom: Math.max(map.getZoom(), 16),
+        duration: 700,
       });
-      return;
+    }, 80);
+    return () => clearTimeout(timer);
+  }, [hasPosition, selectedId, selectTime]);
+
+  // follow: when a new fix starts a glide, the map pans to the fix at the same even speed and in the
+  // same time, so the vehicle stays in the middle and the map moves smoothly (no jumps every frame)
+  useEffect(() => {
+    if (!follow || !position) return;
+    const target = position.glideKey || `${position.latitude}:${position.longitude}`;
+    const key = `${selectedId}:${target}`;
+    if (lastGlide.current === key) return;
+    const first = lastGlide.current === null;
+    lastGlide.current = key;
+    if (first) return; // the selection itself already centres the vehicle
+    const [lat, lon] = target.split(':').map(Number);
+    const duration = position.glideEnd ? Math.max(300, position.glideEnd - Date.now()) : 500;
+    map.easeTo({ center: toMapCoordinates(lon, lat), duration, easing: (t) => t });
+  }, [position, follow, selectedId]);
+
+  // follow switched on again: back to the vehicle
+  useEffect(() => {
+    const p = latest.current;
+    if (follow && p && lastSelect.current) {
+      map.easeTo({ center: toMapCoordinates(p.longitude, p.latitude), duration: 500 });
     }
-    if (follow && !map.isMoving()) {
-      map.jumpTo({
-        center: toMapCoordinates(position.longitude, position.latitude),
-        padding: { bottom: bottomPadding || 0, top: 0, left: 0, right: 0 },
-      });
-    }
-  }, [position, follow, selectedId, selectTime, bottomPadding]);
+  }, [follow]);
 
   return null;
 };

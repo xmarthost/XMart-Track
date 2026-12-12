@@ -24,6 +24,8 @@ import DetailsPanel from './DetailsPanel';
 import { MapToolbar, StatusBox } from './MapOverlays';
 import { LiveCamera, LiveMarkers, LiveTail } from './LiveMapLayers';
 import useGlide from './useGlide';
+import useMapResize from './useMapResize';
+import { prefetchToday } from './playbackData';
 import useTodayKm from './useTodayKm';
 import { liveStatus } from './liveState';
 
@@ -168,7 +170,15 @@ const LiveTrackingPage = () => {
     if (selectedId) setFollow(true);
   }, [selectedId, selectTime]);
 
+  // today's playback of the chosen vehicle is loaded in the background, so Playback opens at once
+  useEffect(() => {
+    if (!selectedId) return undefined;
+    const timer = setTimeout(() => prefetchToday(selectedId), 1500);
+    return () => clearTimeout(timer);
+  }, [selectedId]);
+
   const shown = useGlide(mapPositions);
+  useMapResize('xm-live-map');
   const selectedShown = shown.find((p) => p.deviceId === selectedId) || null;
   const selectedPosition = selectedId ? positions[selectedId] : null;
 
