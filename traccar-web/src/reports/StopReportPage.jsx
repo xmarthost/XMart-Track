@@ -24,7 +24,7 @@ import useReportStyles from './common/useReportStyles';
 import MapMarkers from '../map/MapMarkers';
 import MapView from '../map/core/MapView';
 import MapCamera from '../map/MapCamera';
-import AddressValue from '../common/components/AddressValue';
+import ReportAddress from './components/ReportAddress';
 import TableShimmer from '../common/components/TableShimmer';
 import MapGeofence from '../map/MapGeofence';
 import { mapIconKey } from '../map/core/preloadImages';
@@ -127,11 +127,7 @@ const StopReportPage = () => {
         return value > 0 ? formatVolume(value, volumeUnit, t) : null;
       case 'address':
         return (
-          <AddressValue
-            latitude={item.latitude}
-            longitude={item.longitude}
-            originalAddress={value}
-          />
+          <ReportAddress latitude={item.latitude} longitude={item.longitude} address={value} />
         );
       default:
         return value;

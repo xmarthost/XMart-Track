@@ -234,6 +234,11 @@ set_config web.persistSession 'true'
 set_config web.sessionTimeout '2592000'
 set_config geocoder.format '%f'
 set_config geocoder.cacheSize '20000'
+# addresses: reports open at once and the website fills the addresses in one by one (asking the
+# address service for every trip inside the report made reports slow and got the server blocked);
+# English addresses read well in reports and print correctly in PDF files
+set_config geocoder.onRequest 'false'
+set_config geocoder.language 'en'
 set_config processing.copyAttributes.enable 'true'
 set_config processing.copyAttributes 'power,adc1,battery,batteryLevel,ignition,sat,rssi,charge,blocked,odometer'
 # GT06/WanWay trackers send UTC times; after a GMT,E,5,0# command they still report UTC but announce

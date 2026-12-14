@@ -14,6 +14,22 @@ let queue = Promise.resolve();
 
 const cacheKey = (latitude, longitude) => `${latitude.toFixed(4)},${longitude.toFixed(4)}`;
 
+// when the server has no address (address service busy or blocked) the Google key of the map is
+// used, like the mobile app does
+let googleKey = null;
+const fromGoogle = async (latitude, longitude) => {
+  if (!googleKey) return null;
+  try {
+    const response = await fetch(
+      `https://maps.googleapis.com/maps/api/geocode/json?latlng=${latitude},${longitude}&language=en&key=${googleKey}`,
+    );
+    const json = await response.json();
+    return json.status === 'OK' ? json.results?.[0]?.formatted_address || null : null;
+  } catch {
+    return null;
+  }
+};
+
 const lookup = (latitude, longitude) => {
   const key = cacheKey(latitude, longitude);
   if (cache.has(key)) {
@@ -29,6 +45,8 @@ const lookup = (latitude, longitude) => {
       slot
         .then(() => fetch(`api/server/geocode?${query.toString()}`))
         .then((response) => (response.ok ? response.text() : null))
+        .catch(() => null)
+        .then((text) => (text && text.trim() ? text : fromGoogle(latitude, longitude)))
         .then((text) => {
           if (text) {
             cache.set(key, text);
@@ -42,9 +60,21 @@ const lookup = (latitude, longitude) => {
   return pending.get(key);
 };
 
+// address for a report export: the one already looked up, or a new lookup (null when none)
+export const resolveAddress = (latitude, longitude) =>
+  latitude == null || longitude == null ? Promise.resolve(null) : lookup(latitude, longitude);
+
+export const cachedAddress = (latitude, longitude) =>
+  latitude == null || longitude == null ? null : cache.get(cacheKey(latitude, longitude)) || null;
+
 const AddressValue = ({ latitude, longitude, originalAddress, auto = false }) => {
   const t = useTranslation();
   const addressEnabled = useSelector((state) => state.session.server.geocoderEnabled);
+  googleKey =
+    useSelector(
+      (state) =>
+        state.session.user?.attributes?.googleKey || state.session.server?.attributes?.googleKey,
+    ) || null;
   const coordinateFormat = usePreference('coordinateFormat');
 
   const [address, setAddress] = useState(originalAddress);

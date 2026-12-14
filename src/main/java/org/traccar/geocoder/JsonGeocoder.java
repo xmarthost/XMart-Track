@@ -127,7 +127,10 @@ public abstract class JsonGeocoder implements Geocoder {
             statisticsManager.registerGeocoderRequest();
         }
 
-        var request = client.target(String.format(url, latitude, longitude)).request();
+        beforeRequest();
+        // XMart: public services (OpenStreetMap Nominatim) refuse requests without a name of the program
+        var request = client.target(String.format(url, latitude, longitude)).request()
+                .header("User-Agent", USER_AGENT);
 
         if (callback != null) {
             request.async().get(new InvocationCallback<JsonObject>() {
@@ -149,6 +152,15 @@ public abstract class JsonGeocoder implements Geocoder {
             }
         }
         return null;
+    }
+
+    public static final String USER_AGENT = "XMartTrack/2 (GPS fleet tracking server; Traccar based)";
+
+    /**
+     * Called before each request to the service (not for cached addresses); a geocoder can wait here
+     * to keep the request rate of the service.
+     */
+    protected void beforeRequest() {
     }
 
     public abstract Address parseAddress(JsonObject json);

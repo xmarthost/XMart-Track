@@ -26,7 +26,9 @@ import { useCatch, useCatchCallback, useAsyncTask } from '../reactHelper';
 import useReportStyles from './common/useReportStyles';
 import MapView from '../map/core/MapView';
 import MapRoutePath from '../map/MapRoutePath';
-import AddressValue from '../common/components/AddressValue';
+import ReportAddress, { googleMapsLink } from './components/ReportAddress';
+import { cachedAddress, resolveAddress } from '../common/components/AddressValue';
+import prettyExport from './common/prettyExport';
 import TableShimmer from '../common/components/TableShimmer';
 import MapMarkers from '../map/MapMarkers';
 import MapCamera from '../map/MapCamera';
@@ -34,7 +36,6 @@ import MapGeofence from '../map/MapGeofence';
 import scheduleReport from './common/scheduleReport';
 import MapScale from '../map/MapScale';
 import fetchOrThrow from '../common/util/fetchOrThrow';
-import useReportExport from './common/useReportExport';
 import { deviceEquality } from '../common/util/deviceEquality';
 
 const columnsArray = [
@@ -58,7 +59,6 @@ const TripReportPage = () => {
   const navigate = useNavigate();
   const { classes } = useReportStyles();
   const t = useTranslation();
-  const exportReport = useReportExport();
 
   const devices = useSelector((state) => state.devices.items, deviceEquality(['id', 'name']));
 
@@ -131,41 +131,99 @@ const TripReportPage = () => {
     }
   }, []);
 
+  // XMart: Excel / PDF file with the addresses (looked up now when the table did not have them
+  // yet; after 25 seconds the rest are written as coordinates), Google Maps links and totals
   const onExport = useCatch(async (options) => {
-    const sheets = new Map();
-    filteredItems.forEach((item) => {
-      const deviceName = devices[item.deviceId].name;
-      if (!sheets.has(deviceName)) {
-        sheets.set(deviceName, []);
+    const deadline = Date.now() + 25000;
+    const place = async (address, latitude, longitude) => {
+      let text = address || cachedAddress(latitude, longitude);
+      if (!text && latitude != null && Date.now() < deadline) {
+        text = await Promise.race([
+          resolveAddress(latitude, longitude),
+          new Promise((resolve) =>
+            setTimeout(() => resolve(null), Math.max(0, deadline - Date.now())),
+          ),
+        ]);
       }
-      const row = {};
-      columns.forEach((key) => {
-        const header = t(columnsMap.get(key));
-        if (key === 'startAddress') {
-          row[header] = formatAddress(
-            {
-              address: item.startAddress,
-              latitude: item.startLat,
-              longitude: item.startLon,
-            },
-            coordinateFormat,
-          );
-        } else if (key === 'endAddress') {
-          row[header] = formatAddress(
-            {
-              address: item.endAddress,
-              latitude: item.endLat,
-              longitude: item.endLon,
-            },
-            coordinateFormat,
-          );
-        } else {
-          row[header] = formatValue(item, key);
-        }
-      });
-      sheets.get(deviceName).push(row);
+      return {
+        text: text || formatAddress({ latitude, longitude }, coordinateFormat),
+        link: latitude != null ? googleMapsLink(latitude, longitude) : null,
+      };
+    };
+    const kindOf = (key) => {
+      if (key === 'startAddress' || key === 'endAddress') return 'address';
+      if (key === 'startTime' || key === 'endTime') return 'time';
+      if (
+        [
+          'startOdometer',
+          'endOdometer',
+          'distance',
+          'averageSpeed',
+          'maxSpeed',
+          'duration',
+          'spentFuel',
+        ].includes(key)
+      )
+        return 'number';
+      return 'text';
+    };
+    const byDevice = new Map();
+    filteredItems.forEach((item) => {
+      if (!byDevice.has(item.deviceId)) byDevice.set(item.deviceId, []);
+      byDevice.get(item.deviceId).push(item);
     });
-    await exportReport(t('reportTrips'), 'trips', sheets, options);
+    const sections = [];
+    for (const [deviceId, trips] of byDevice) {
+      const rows = [];
+      for (const item of trips) {
+        const cells = [];
+        for (const key of columns) {
+          if (key === 'startAddress') {
+            cells.push(await place(item.startAddress, item.startLat, item.startLon));
+          } else if (key === 'endAddress') {
+            cells.push(await place(item.endAddress, item.endLat, item.endLon));
+          } else {
+            const value = formatValue(item, key);
+            cells.push(value == null ? '' : String(value));
+          }
+        }
+        rows.push(cells);
+      }
+      const distance = trips.reduce((sum, it) => sum + (it.distance || 0), 0);
+      const duration = trips.reduce((sum, it) => sum + (it.duration || 0), 0);
+      const maxSpeed = trips.reduce((max, it) => Math.max(max, it.maxSpeed || 0), 0);
+      const average = duration > 0 ? distance / 1852 / (duration / 3600000) : 0;
+      const total = columns.map((key, index) => {
+        if (index === 0) return `Total (${trips.length} trips)`;
+        if (key === 'distance') return formatDistance(distance, distanceUnit, t);
+        if (key === 'duration') return formatNumericHours(duration, t);
+        if (key === 'maxSpeed') return maxSpeed > 0 ? formatSpeed(maxSpeed, speedUnit, t) : '';
+        return '';
+      });
+      sections.push({
+        name: devices[deviceId]?.name || String(deviceId),
+        summary: [
+          ['Trips', String(trips.length)],
+          ['Distance', formatDistance(distance, distanceUnit, t)],
+          ['Driving time', formatNumericHours(duration, t)],
+          ['Average speed', average > 0 ? formatSpeed(average, speedUnit, t) : '-'],
+          ['Top speed', maxSpeed > 0 ? formatSpeed(maxSpeed, speedUnit, t) : '-'],
+        ],
+        columns: columns.map((key) => ({ header: t(columnsMap.get(key)), kind: kindOf(key) })),
+        rows,
+        total,
+      });
+    }
+    await prettyExport(
+      {
+        title: t('reportTrips'),
+        fileName: `trips-${new Date().toISOString().slice(0, 10)}`,
+        period: `${formatTime(options.from, 'minutes')} – ${formatTime(options.to, 'minutes')}`,
+        generated: formatTime(new Date(), 'minutes'),
+        sections,
+      },
+      options.format,
+    );
   });
 
   const onSchedule = useCatch(async (deviceIds, groupIds, report) => {
@@ -207,17 +265,9 @@ const TripReportPage = () => {
       case 'spentFuel':
         return value > 0 ? formatVolume(value, volumeUnit, t) : null;
       case 'startAddress':
-        return (
-          <AddressValue
-            latitude={item.startLat}
-            longitude={item.startLon}
-            originalAddress={value}
-          />
-        );
+        return <ReportAddress latitude={item.startLat} longitude={item.startLon} address={value} />;
       case 'endAddress':
-        return (
-          <AddressValue latitude={item.endLat} longitude={item.endLon} originalAddress={value} />
-        );
+        return <ReportAddress latitude={item.endLat} longitude={item.endLon} address={value} />;
       default:
         return value;
     }

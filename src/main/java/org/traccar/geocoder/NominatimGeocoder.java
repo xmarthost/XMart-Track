@@ -35,9 +35,36 @@ public class NominatimGeocoder extends JsonGeocoder {
         return url;
     }
 
+    private final boolean publicService;
+    private long nextRequest;
+
     public NominatimGeocoder(
             Client client, String url, String key, String language, int cacheSize, AddressFormat addressFormat) {
         super(client, formatUrl(url, key, language), cacheSize, addressFormat);
+        publicService = url == null || url.contains("nominatim.openstreetmap.org");
+    }
+
+    // XMart: the public OpenStreetMap service allows one request per second and blocks servers that
+    // ask faster, so requests wait for their turn here
+    @Override
+    protected void beforeRequest() {
+        if (!publicService) {
+            return;
+        }
+        long wait;
+        synchronized (this) {
+            long now = System.currentTimeMillis();
+            long slot = Math.max(now, nextRequest);
+            nextRequest = slot + 1100;
+            wait = slot - now;
+        }
+        if (wait > 0) {
+            try {
+                Thread.sleep(wait);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
     }
 
     @Override
