@@ -36,7 +36,7 @@ public class NominatimGeocoder extends JsonGeocoder {
     }
 
     private final boolean publicService;
-    private long nextRequest;
+    private static long nextRequest; // shared: the app's local-language lookups use a second instance
 
     public NominatimGeocoder(
             Client client, String url, String key, String language, int cacheSize, AddressFormat addressFormat) {
@@ -52,7 +52,7 @@ public class NominatimGeocoder extends JsonGeocoder {
             return;
         }
         long wait;
-        synchronized (this) {
+        synchronized (NominatimGeocoder.class) {
             long now = System.currentTimeMillis();
             long slot = Math.max(now, nextRequest);
             nextRequest = slot + 1100;

@@ -88,6 +88,10 @@ public abstract class BaseObjectResource<T extends BaseModel> extends BaseResour
             checkGroupHierarchy(group, true);
         }
 
+        // XMart: the date a tracker was added (Activation date in the app)
+        if (entity instanceof Device device && !device.hasAttribute("xmActivated")) {
+            device.set("xmActivated", java.time.LocalDate.now().toString());
+        }
         entity.setId(storage.addObject(entity, new Request(new Columns.Exclude("id"))));
         actionLogger.create(request, getUserId(), entity);
 

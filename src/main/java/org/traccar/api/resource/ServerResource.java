@@ -19,7 +19,9 @@ import org.traccar.api.BaseResource;
 import org.traccar.config.Config;
 import org.traccar.config.Keys;
 import org.traccar.database.OpenIdProvider;
+import org.traccar.geocoder.AddressFormat;
 import org.traccar.geocoder.Geocoder;
+import org.traccar.geocoder.NominatimGeocoder;
 import org.traccar.helper.Log;
 import org.traccar.helper.LogAction;
 import org.traccar.helper.model.UserUtil;
@@ -47,6 +49,7 @@ import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
+import jakarta.ws.rs.client.Client;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
@@ -89,6 +92,13 @@ public class ServerResource extends BaseResource {
 
     @Inject
     private LogAction actionLogger;
+
+    @Inject
+    private Client client;
+
+    // XMart: the app shows the live address in the local language (Urdu place names, like other tracking
+    // apps), while reports keep the server's language (English, for PDF files)
+    private static volatile Geocoder localGeocoder;
 
     @Context
     private HttpServletRequest request;
@@ -150,7 +160,24 @@ public class ServerResource extends BaseResource {
 
     @Path("geocode")
     @GET
-    public String geocode(@QueryParam("latitude") double latitude, @QueryParam("longitude") double longitude) {
+    public String geocode(
+            @QueryParam("latitude") double latitude, @QueryParam("longitude") double longitude,
+            @QueryParam("local") boolean local) {
+        if (geocoder != null && local && "nominatim".equals(config.getString(Keys.GEOCODER_TYPE))
+                && config.getString(Keys.GEOCODER_LANGUAGE) != null) {
+            if (localGeocoder == null) {
+                synchronized (ServerResource.class) {
+                    if (localGeocoder == null) {
+                        String format = config.getString(Keys.GEOCODER_FORMAT);
+                        localGeocoder = new NominatimGeocoder(
+                                client, config.getString(Keys.GEOCODER_URL), config.getString(Keys.GEOCODER_KEY),
+                                null, config.getInteger(Keys.GEOCODER_CACHE_SIZE),
+                                format != null ? new AddressFormat(format) : new AddressFormat());
+                    }
+                }
+            }
+            return localGeocoder.getAddress(latitude, longitude, null);
+        }
         if (geocoder != null) {
             return geocoder.getAddress(latitude, longitude, null);
         } else {

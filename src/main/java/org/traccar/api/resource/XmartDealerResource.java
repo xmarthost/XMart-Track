@@ -41,6 +41,7 @@ import jakarta.ws.rs.core.Response;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -79,6 +80,12 @@ public class XmartDealerResource extends BaseResource {
     /** parentId: the customer who manages the new sub-customer (userId) */
     /** A customer who has sub-customers: can manage accounts, but is still a customer. */
     public static final String KEY_SUB_PARENT = "xm.subParent";
+
+    public record TransferRequest(long userId, List<Long> deviceIds, List<String> imeis) {
+    }
+
+    public record TransferResult(List<Long> moved, List<String> notFound) {
+    }
 
     public record SubCustomer(long parentId, long userId) {
     }
@@ -162,6 +169,83 @@ public class XmartDealerResource extends BaseResource {
                 new Columns.Include("attributes"), new Condition.Equals("id", userId)));
         cacheManager.invalidateObject(true, User.class, userId, ObjectOperation.UPDATE);
         return Response.noContent().build();
+    }
+
+    /**
+     * Transfer Device (like WanWay): the chosen vehicles (by id, or by IMEI typed or scanned) go to one
+     * customer or sub-customer. They are taken off the dealer's other customers; the dealer keeps them.
+     * Transferring to the dealer's own account puts them back in stock.
+     */
+    @POST
+    @Path("transfer")
+    @Consumes(MediaType.APPLICATION_JSON)
+    public TransferResult transfer(TransferRequest request) throws Exception {
+        long userId = getUserId();
+        permissionsService.checkManager(userId);
+        boolean admin = permissionsService.getUser(userId).getAdministrator();
+        long target = request.userId();
+        if (target != userId && !admin
+                && storage.getPermissions(User.class, userId, ManagedUser.class, target).isEmpty()) {
+            throw new SecurityException("Not your customer");
+        }
+        List<Device> devices = admin
+                ? storage.getObjects(Device.class, new Request(new Columns.All()))
+                : storage.getObjects(Device.class, new Request(new Columns.All(),
+                        new Condition.Permission(User.class, userId, Device.class).excludeGroups()));
+        Map<Long, Device> byId = devices.stream().collect(Collectors.toMap(Device::getId, d -> d));
+
+        Set<Long> wanted = new LinkedHashSet<>();
+        List<String> notFound = new ArrayList<>();
+        if (request.deviceIds() != null) {
+            request.deviceIds().stream().filter(byId::containsKey).forEach(wanted::add);
+        }
+        if (request.imeis() != null) {
+            for (String raw : request.imeis()) {
+                String imei = raw == null ? "" : raw.replaceAll("\\D", "");
+                if (imei.isEmpty()) {
+                    continue;
+                }
+                List<Device> match = devices.stream().filter(d -> imei.equals(d.getUniqueId())).toList();
+                if (match.isEmpty()) {
+                    // 12-digit IMEIs: the last 12 digits of a 15-digit one
+                    match = devices.stream()
+                            .filter(d -> d.getUniqueId() != null && d.getUniqueId().endsWith(imei)).toList();
+                }
+                if (match.size() == 1) {
+                    wanted.add(match.get(0).getId());
+                } else {
+                    notFound.add(raw);
+                }
+            }
+        }
+
+        // the customers this vehicle can be taken from: the caller's customers (not dealers, not the caller)
+        List<User> users = admin
+                ? storage.getObjects(User.class, new Request(new Columns.All()))
+                : storage.getObjects(User.class, new Request(new Columns.All(),
+                        new Condition.Permission(User.class, userId, ManagedUser.class).excludeGroups()));
+        Set<Long> customers = users.stream()
+                .filter(u -> u.getId() != userId && !u.getAdministrator()
+                        && (u.getUserLimit() == 0 || u.getBoolean(KEY_SUB_PARENT)))
+                .map(User::getId).collect(Collectors.toSet());
+
+        List<Long> moved = new ArrayList<>();
+        for (long deviceId : wanted) {
+            for (Permission permission : storage.getPermissions(User.class, 0, Device.class, deviceId)) {
+                long owner = permission.getOwnerId();
+                if (owner != target && customers.contains(owner)) {
+                    storage.removePermission(permission);
+                    cacheManager.invalidatePermission(true, User.class, owner, Device.class, deviceId, false);
+                }
+            }
+            if (target != userId
+                    && storage.getPermissions(User.class, target, Device.class, deviceId).isEmpty()) {
+                storage.addPermission(new Permission(User.class, target, Device.class, deviceId));
+                cacheManager.invalidatePermission(true, User.class, target, Device.class, deviceId, true);
+            }
+            moved.add(deviceId);
+        }
+        return new TransferResult(moved, notFound);
     }
 
     /**
