@@ -32,6 +32,7 @@ import org.traccar.storage.query.Request;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
+import jakarta.ws.rs.POST;
 import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
@@ -56,7 +57,7 @@ public class XmartDealerResource extends BaseResource {
 
     public record CustomerInfo(
             long id, String name, String email, String phone, boolean disabled, boolean dealer,
-            List<Long> deviceIds, boolean smsOff) {
+            List<Long> deviceIds, boolean smsOff, List<Long> parentIds) {
     }
 
     public record VehicleInfo(
@@ -73,6 +74,13 @@ public class XmartDealerResource extends BaseResource {
     }
 
     public record SmsSwitch(boolean enabled) {
+    }
+
+    /** parentId: the customer who manages the new sub-customer (userId) */
+    /** A customer who has sub-customers: can manage accounts, but is still a customer. */
+    public static final String KEY_SUB_PARENT = "xm.subParent";
+
+    public record SubCustomer(long parentId, long userId) {
     }
 
     /** every vehicle of the dealer and of all their customers, with the latest positions and owners */
@@ -156,6 +164,50 @@ public class XmartDealerResource extends BaseResource {
         return Response.noContent().build();
     }
 
+    /**
+     * Sub-customer (like WanWay): the dealer puts one of their customers under another customer, who then
+     * sees the sub-customer's vehicles and can enter that account, as a dealer does with theirs.
+     */
+    @POST
+    @Path("sub-customer")
+    @Consumes(MediaType.APPLICATION_JSON)
+    public Response subCustomer(SubCustomer request) throws Exception {
+        long userId = getUserId();
+        permissionsService.checkManager(userId);
+        if (request.parentId() == request.userId() || request.parentId() == userId) {
+            return Response.noContent().build();
+        }
+        boolean admin = permissionsService.getUser(userId).getAdministrator();
+        if (!admin) {
+            for (long id : List.of(request.parentId(), request.userId())) {
+                if (storage.getPermissions(User.class, userId, ManagedUser.class, id).isEmpty()) {
+                    throw new SecurityException("Not your customer");
+                }
+            }
+        }
+        User parent = storage.getObject(User.class, new Request(
+                new Columns.All(), new Condition.Equals("id", request.parentId())));
+        if (parent == null || parent.getAdministrator()) {
+            throw new IllegalArgumentException("Customer not found");
+        }
+        if (parent.getUserLimit() == 0) {
+            // the customer may now manage accounts (their sub-customers)
+            // marked so the dealer still lists them as a customer (not as a dealer)
+            parent.setUserLimit(-1);
+            parent.set(KEY_SUB_PARENT, true);
+            storage.updateObject(parent, new Request(
+                    new Columns.Include("userLimit", "attributes"), new Condition.Equals("id", parent.getId())));
+            cacheManager.invalidateObject(true, User.class, parent.getId(), ObjectOperation.UPDATE);
+        }
+        if (storage.getPermissions(User.class, parent.getId(), ManagedUser.class, request.userId()).isEmpty()) {
+            Permission permission = new Permission(User.class, parent.getId(), ManagedUser.class, request.userId());
+            storage.addPermission(permission);
+            cacheManager.invalidatePermission(
+                    true, User.class, parent.getId(), ManagedUser.class, request.userId(), true);
+        }
+        return Response.noContent().build();
+    }
+
     @GET
     public Summary get() throws StorageException {
         long userId = getUserId();
@@ -173,6 +225,19 @@ public class XmartDealerResource extends BaseResource {
         Set<Long> visible = devices.stream().map(Device::getId).collect(Collectors.toSet());
 
         Map<Long, List<Long>> customersByDevice = new LinkedHashMap<>();
+        // sub-customers: which of the listed customers manage each account
+        Set<Long> listed = users.stream().map(User::getId).collect(Collectors.toSet());
+        Map<Long, List<Long>> parents = new LinkedHashMap<>();
+        for (User user : users) {
+            if (user.getId() == userId || user.getUserLimit() == 0) {
+                continue;
+            }
+            for (Permission permission : storage.getPermissions(User.class, user.getId(), ManagedUser.class, 0)) {
+                if (listed.contains(permission.getPropertyId()) && permission.getPropertyId() != user.getId()) {
+                    parents.computeIfAbsent(permission.getPropertyId(), k -> new ArrayList<>()).add(user.getId());
+                }
+            }
+        }
         List<CustomerInfo> customers = new ArrayList<>();
         for (User user : users) {
             if (user.getId() == userId || user.getAdministrator()) {
@@ -188,7 +253,9 @@ public class XmartDealerResource extends BaseResource {
             }
             customers.add(new CustomerInfo(
                     user.getId(), user.getName(), user.getEmail(), user.getPhone(), user.getDisabled(),
-                    user.getUserLimit() != 0, deviceIds, user.getBoolean(XmartAlertSms.KEY_NO_SMS)));
+                    user.getUserLimit() != 0 && !user.getBoolean(KEY_SUB_PARENT), deviceIds,
+                    user.getBoolean(XmartAlertSms.KEY_NO_SMS),
+                    parents.getOrDefault(user.getId(), List.of())));
         }
 
         List<VehicleInfo> vehicles = new ArrayList<>();
