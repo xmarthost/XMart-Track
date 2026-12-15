@@ -10,7 +10,10 @@ import { COMMAND_CATEGORIES } from '../state/trackerCommands';
 import { Button, Card, Chips, Field, SwitchRow, ui, useContentStyle } from '../components/ui';
 import LoginShare, { makePassword } from '../components/LoginShare';
 import ExpiryPicker, { expiryColor, expiryText } from '../components/ExpiryPicker';
+import ParentPicker from '../components/ParentPicker';
 
+
+const pickerBox = { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderColor: colors.border, borderRadius: 12, paddingHorizontal: 12, height: 48, backgroundColor: colors.card };
 
 // One customer (or dealer) account: login, rights and the vehicles on the account (each vehicle has its own expiry; accounts never expire).
 export default function Customer() {
@@ -23,8 +26,9 @@ export default function Customer() {
   const [confirm, setConfirm] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [created, setCreated] = useState(null); // new account: login to copy / send to the customer
-  const [dealers, setDealers] = useState([]);
-  const [superior, setSuperior] = useState(0);
+  const [parents, setParents] = useState([]); // accounts a new customer can be put under
+  const [superior, setSuperior] = useState(0); // 0 = directly under me
+  const [parentOpen, setParentOpen] = useState(false);
   const [expiryFor, setExpiryFor] = useState(null); // vehicle whose expiry is being changed
   const [expiryValue, setExpiryValue] = useState(null);
   const [linked, setLinked] = useState([]);
@@ -61,11 +65,11 @@ export default function Customer() {
   }, [admin]);
 
   useEffect(() => {
-    if (!admin || !isNew) return;
+    if (!isNew) return;
     api('api/xmart/dealer')
-      .then((data) => setDealers((data.customers || []).filter((c) => c.dealer)))
-      .catch(() => setDealers([]));
-  }, [admin, isNew]);
+      .then((data) => setParents(data.customers || []))
+      .catch(() => setParents([]));
+  }, [isNew]);
 
   if (!account) return <View style={ui.screen} />;
   const info = (key) => account.attributes?.[key] || '';
@@ -126,10 +130,10 @@ export default function Customer() {
     setSaving(true);
     try {
       const saved = isNew ? await apiJson('api/users', 'POST', body) : await apiJson(`api/users/${account.id}`, 'PUT', body);
-      if (isNew && admin && superior) {
-        // the chosen dealer manages the new customer
-        await apiJson('api/permissions', 'POST', { userId: superior, managedUserId: saved.id }).catch((e) =>
-          Alert.alert('Dealer', `Account created, but giving it to the dealer failed: ${e.message || e}`),
+      if (isNew && superior) {
+        // the chosen customer (or dealer) gets the new account under them: they see its vehicles and can enter it
+        await apiJson('api/xmart/dealer/sub-customer', 'POST', { parentId: superior, userId: saved.id }).catch((e) =>
+          Alert.alert('Customer', `Account created, but putting it under the chosen customer failed: ${e.message || e}`),
         );
       }
       if (isNew) {
@@ -237,13 +241,26 @@ export default function Customer() {
             <Text style={{ color: colors.teal, fontWeight: '700' }}>Generate password</Text>
           </Pressable>
         </View>
-        {admin && isNew && dealers.length > 0 && !dealerAccount && (
+        {isNew && (
           <>
-            <Text style={[ui.label, { marginTop: 14 }]}>Superior (dealer) *</Text>
-            <Chips
-              options={[{ value: 0, label: user.name }, ...dealers.map((d) => ({ value: d.id, label: d.name }))]}
+            <Text style={[ui.label, { marginTop: 14 }]}>Customer *</Text>
+            <Pressable style={pickerBox} onPress={() => setParentOpen(true)}>
+              <MaterialIcons name={superior ? 'person' : 'storefront'} size={20} color={colors.teal} />
+              <Text style={{ flex: 1, fontSize: 15, color: colors.text, fontWeight: '600' }} numberOfLines={1}>
+                {superior ? parents.find((c) => c.id === superior)?.name || '…' : user.name}
+              </Text>
+              <MaterialIcons name="expand-more" size={22} color={colors.muted} />
+            </Pressable>
+            <Text style={{ fontSize: 12, color: colors.muted, marginTop: 4 }}>
+              The new account goes under this customer: they see its vehicles and can enter it.
+            </Text>
+            <ParentPicker
+              visible={parentOpen}
+              me={user}
+              customers={parents}
               value={superior}
               onChange={setSuperior}
+              onClose={() => setParentOpen(false)}
             />
           </>
         )}

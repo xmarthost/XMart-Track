@@ -73,6 +73,7 @@ export default function Monitor() {
   const [view, setView] = useState('list');
   const [focusId, setFocusId] = useState(null);
   const [calloutOpen, setCalloutOpen] = useState(true);
+  const [showNames, setShowNames] = useState(false); // names of all vehicles on the map
   const insets = useSafeAreaInsets();
   const navigation = useNavigation();
   const [tab, setTab] = useState('all');
@@ -314,6 +315,7 @@ export default function Monitor() {
     const position = positions[device.id];
     return {
       id: device.id,
+      name: device.name,
       latitude: position.latitude,
       longitude: position.longitude,
       course: position.course,
@@ -367,7 +369,7 @@ export default function Monitor() {
             {acc !== undefined && state !== 'inactive' ? ` • ACC ${acc ? 'ON' : 'OFF'}` : ''}
           </Text>
           {fleetMode != null && ownerNames(item.id) ? (
-            <Text style={styles.owner} numberOfLines={1}>{`👤 ${ownerNames(item.id)}`}</Text>
+            <Text style={styles.owner} numberOfLines={1}>{ownerNames(item.id)}</Text>
           ) : null}
           {info.details.length > 0 && (
             <View style={styles.details}>
@@ -427,6 +429,7 @@ export default function Monitor() {
             showTrail={Boolean(user?.attributes?.['xm.liveTrail'])}
             trailColor={user?.attributes?.['xm.liveTrailColor'] || '#22C55E'}
             onCarPress={openVehicle}
+            labels={showNames ? new Set(withPositions.map((d) => d.id)) : selectedId != null ? new Set([selectedId]) : null}
             callout={
               proOpen && calloutOpen
                 ? { carId: selectedId, key: `${selectedPosition?.id}-${selectedPosition?.fixTime}`, content: <ProCallout device={selected} position={selectedPosition} onClose={() => setCalloutOpen(false)} /> }
@@ -452,6 +455,8 @@ export default function Monitor() {
             onCenter={() => centerOn(selectedPosition || positions[withPositions[0]?.id])}
             traffic={traffic}
             onTraffic={() => setTraffic(!traffic)}
+            names={showNames}
+            onNames={() => setShowNames(!showNames)}
             variant={look.buttons}
             onList={() => setView('list')}
             top={proOpen ? PRO_TOP_HEIGHT + 20 : undefined}
@@ -524,8 +529,14 @@ export default function Monitor() {
                 onChangeText={setKeyword}
               />
               {canSwitch && (
-                <Pressable onPress={() => setPickerOpen(true)} hitSlop={8}>
-                  <MaterialIcons name="account-tree" size={22} color={fleetMode != null ? '#7C3AED' : colors.muted} />
+                // dealer: one tap lists every customer's vehicles here too (tap again: only mine);
+                // inside a customer's account it opens the account switcher
+                <Pressable
+                  onPress={() => (homeUser ? setPickerOpen(true) : setFleetMode(fleetMode === 'all' ? null : 'all'))}
+                  hitSlop={8}
+                  style={[styles.treeButton, fleetMode === 'all' && styles.treeButtonOn]}
+                >
+                  <MaterialIcons name="account-tree" size={22} color={fleetMode === 'all' ? '#FFF' : fleetMode != null ? '#7C3AED' : colors.muted} />
                 </Pressable>
               )}
             </View>
@@ -678,7 +689,9 @@ const styles = StyleSheet.create({
   cardSelected: { borderWidth: 2, borderColor: colors.teal },
   avatar: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },
   avatarBox: { alignItems: 'center', width: 66 },
-  owner: { fontSize: 12.5, color: '#7C3AED', fontWeight: '700', marginTop: 2 },
+  owner: { fontSize: 12, color: '#94A3B8', fontWeight: '500', marginTop: 1 },
+  treeButton: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  treeButtonOn: { backgroundColor: '#7C3AED' },
   modeBar: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 12, marginBottom: 6, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 12, backgroundColor: '#7C3AED14' },
   modeText: { flex: 1, color: '#7C3AED', fontWeight: '700', fontSize: 13 },
   noLocation: { position: 'absolute', left: 70, right: 70, flexDirection: 'row', gap: 8, alignItems: 'center', backgroundColor: '#0F172ADD', borderRadius: 14, paddingHorizontal: 12, paddingVertical: 8 },

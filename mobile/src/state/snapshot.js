@@ -60,3 +60,27 @@ export async function saveAccountsCache(userId, accounts, fleet) {
     // only a speed-up
   }
 }
+
+// small app preferences (e.g. which tab opens first), kept next to the snapshot
+const PREFS_FILE = `${FileSystem.documentDirectory || ''}prefs.json`;
+
+export async function loadPrefs() {
+  try {
+    if (!FileSystem.documentDirectory) return {};
+    const info = await FileSystem.getInfoAsync(PREFS_FILE);
+    if (!info.exists) return {};
+    return JSON.parse(await FileSystem.readAsStringAsync(PREFS_FILE)) || {};
+  } catch {
+    return {};
+  }
+}
+
+export async function savePrefs(changes) {
+  try {
+    if (!FileSystem.documentDirectory) return;
+    const next = { ...(await loadPrefs()), ...changes };
+    await FileSystem.writeAsStringAsync(PREFS_FILE, JSON.stringify(next));
+  } catch {
+    // a preference only
+  }
+}

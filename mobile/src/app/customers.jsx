@@ -26,12 +26,14 @@ export default function Customers() {
   const { user, devices, setSelectedId } = useApp();
   const admin = isAdmin(user);
   const [data, setData] = useState(null);
-  const [tab, setTab] = useState('vehicles');
-  const [filter, setFilter] = useState('all');
+  const params = useLocalSearchParams();
+  // the Business tab opens this screen on a given list (tab=customers|dealers|vehicles, filter=soon|expired|…)
+  const [tab, setTab] = useState(['customers', 'dealers', 'vehicles'].includes(params.tab) ? params.tab : 'vehicles');
+  const [filter, setFilter] = useState(['online', 'soon', 'expired', 'unassigned'].includes(params.filter) ? params.filter : 'all');
   const [query, setQuery] = useState('');
   const [server, setServer] = useState(null);
   const [smsStatus, setSmsStatus] = useState(null);
-  const smsFirst = Boolean(useLocalSearchParams().sms); // opened from Me → SMS gateway
+  const smsFirst = Boolean(params.sms); // opened from Me → SMS gateway
   const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(async () => {

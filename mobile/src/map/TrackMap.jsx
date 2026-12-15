@@ -43,7 +43,7 @@ export const lineGeoJSON = (points) => ({
 
 // Map drawn by MapLibre with Google or free raster tiles, car markers and an optional green trail.
 const TrackMap = forwardRef(function TrackMap(
-  { style, initialViewState, cars = [], trail, roadLine: givenLine, trailCarId, showTrail = true, trailColor = '#4ADE80', marks = [], smooth = true, callout, onCarPress, onPress, onRegionChange, children },
+  { style, initialViewState, cars = [], trail, roadLine: givenLine, trailCarId, showTrail = true, trailColor = '#4ADE80', marks = [], smooth = true, callout, labels, onCarPress, onPress, onRegionChange, children },
   cameraRef,
 ) {
   const { active, tiles, notice, traffic, trafficStamp } = useMapState();
@@ -166,6 +166,19 @@ const TrackMap = forwardRef(function TrackMap(
             </Pressable>
           </ViewAnnotation>
         ))}
+        {/* small name tags above the cars (the chosen car, or all with the Names button), like WanWay */}
+        {labels?.size
+          ? smoothCars
+              .filter((c) => labels.has(c.id) && c.name && !(callout && callout.carId === c.id))
+              .slice(0, 300)
+              .map((c) => (
+                <ViewAnnotation key={`label-${c.id}`} id={`label-${c.id}`} lngLat={[c.longitude, c.latitude]} anchor="bottom" offset={[0, -18]}>
+                  <View pointerEvents="none" style={styles.carLabel}>
+                    <Text style={styles.carLabelText} numberOfLines={1}>{c.name}</Text>
+                  </View>
+                </ViewAnnotation>
+              ))
+          : null}
         {/* a details popup that sits on a car (Pro layout); it follows the smoothly moving car */}
         {callout && (() => {
           const car = smoothCars.find((c) => c.id === callout.carId);
@@ -197,6 +210,8 @@ const styles = StyleSheet.create({
   markText: { color: '#FFF', fontWeight: '800', fontSize: 11 },
   markTip: { width: 0, height: 0, borderLeftWidth: 4, borderRightWidth: 4, borderTopWidth: 5, borderLeftColor: 'transparent', borderRightColor: 'transparent', marginTop: -1 },
   markLabel: { backgroundColor: '#FFFFFFEE', color: '#1E293B', fontSize: 10, fontWeight: '700', paddingHorizontal: 4, borderRadius: 4, marginBottom: 2, overflow: 'hidden' },
+  carLabel: { backgroundColor: '#FFFFFFF2', borderRadius: 5, paddingHorizontal: 5, paddingVertical: 1.5, borderWidth: 1, borderColor: '#CBD5E1', elevation: 2, maxWidth: 140 },
+  carLabelText: { color: '#0F172A', fontSize: 11, fontWeight: '700' },
   notice: {
     position: 'absolute',
     bottom: 34,

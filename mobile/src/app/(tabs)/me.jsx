@@ -12,34 +12,23 @@ import { isAdmin, isManager, rightsOf, roleName } from '../../state/role';
 
 export default function Me() {
   const { user, setUser, connected } = useApp();
-  const web = (path) => Linking.openURL(`${getBase()}/${path}`);
 
   const manager = isManager(user);
   const rights = rightsOf(user);
   const admin = isAdmin(user);
   // professional titles: customers use this app too
+  // dealers and the administrator manage customers, vehicles, renewals and SMS from the Business tab
   const items = [
-    ...(manager
-      ? [
-          ['storefront', admin ? 'Admin Portal' : 'My Dealer Portal', () => router.push('/customers')],
-          ['add-circle-outline', 'Add a Tracker', () => router.push('/devices?add=1')],
-          ['toggle-on', 'SMS Gateway', () => router.push('/customers?sms=1')],
-          ...(admin ? [['edit-note', 'Message Templates (SMS & WhatsApp)', () => router.push('/sms-messages')]] : []),
-        ]
-      : rights.addTrackers
-        ? [['add-circle-outline', 'Add a Tracker', () => router.push('/devices?add=1')]]
-        : []),
-    ['dashboard', 'Fleet Overview', () => router.push('/overview')],
-    ...(rights.can('playback') ? [['assessment', 'Reports', () => router.push('/reports')]] : []),
-    // which alerts are sent is set by the administrator; alerts go to the numbers saved on each vehicle
-    ...(admin ? [['sms', 'WhatsApp & SMS Alerts', () => router.push('/alert-settings')]] : []),
+    ...(manager ? [['business-center', 'Business (customers, vehicles, renewals)', () => router.navigate('/(tabs)/business')]] : []),
+    ...(!manager && rights.addTrackers ? [['add-circle-outline', 'Add a Tracker', () => router.push('/devices?add=1')]] : []),
+    ...(manager ? [] : [['dashboard', 'Fleet Overview', () => router.push('/overview')]]),
+    ...(!manager && rights.can('playback') ? [['assessment', 'Reports', () => router.push('/reports')]] : []),
     ['notifications-active', 'Notification Settings', () => router.push('/notification-setup')],
     ...(manager ? [] : [['devices', 'My Vehicles', () => router.push('/devices')]]),
     ['dashboard-customize', 'Map & Display', () => router.push('/appearance')],
     ['security', 'Account & Security', () => router.push('/account')],
     ['policy', 'Privacy Policy', () => Linking.openURL(`${getBase()}/privacy.html`)],
     ...(admin ? [['bug-report', 'Diagnostics & Logs', () => router.push('/diagnostics')]] : []),
-    ...(manager ? [['admin-panel-settings', admin ? 'Server Administration (Web)' : 'Dealer Portal (Web)', () => web(admin ? 'settings/integrations' : 'settings/users')]] : []),
   ];
 
   return (

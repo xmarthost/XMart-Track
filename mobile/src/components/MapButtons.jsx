@@ -19,7 +19,7 @@ const SmallButton = ({ icon, onPress, active }) => (
 );
 
 // Map buttons by layout. Classic (sides): left = refresh, geofences (web), map type, previous/next vehicle;
-// right = fit all, satellite, alerts, live traffic, center vehicle.
+// right = fit all, satellite, vehicle names, live traffic, center vehicle.
 export default function MapButtons({
   onRefresh,
   onMapType,
@@ -36,6 +36,8 @@ export default function MapButtons({
   bottom = 0,
   top,
   onList,
+  names,
+  onNames,
 }) {
   // Full Map layout: one row of options along the bottom of the map
   if (variant === 'bar') {
@@ -44,6 +46,7 @@ export default function MapButtons({
       ['map', 'Map', onMapType],
       ['satellite-alt', 'Satellite', onSatellite, satellite],
       ['traffic', 'Traffic', onTraffic, traffic],
+      ['label-outline', 'Names', onNames, names],
       ['zoom-out-map', 'All', onFitAll],
       ['gps-fixed', 'Center', onCenter],
     ];
@@ -81,6 +84,7 @@ export default function MapButtons({
         <SmallButton icon="map" onPress={onMapType} />
         <SmallButton icon="satellite-alt" onPress={onSatellite} active={satellite} />
         <SmallButton icon="traffic" onPress={onTraffic} active={traffic} />
+        <SmallButton icon="label-outline" onPress={onNames} active={names} />
         <SmallButton icon="zoom-out-map" onPress={onFitAll} />
         <SmallButton icon="gps-fixed" onPress={onCenter} />
         {canSwitch && <SmallButton icon="keyboard-arrow-down" onPress={onNext} />}
@@ -106,7 +110,8 @@ export default function MapButtons({
       <View style={[styles.column, { right: 14 }]}>
         <Button icon="zoom-out-map" onPress={onFitAll} />
         <Button icon="satellite-alt" onPress={onSatellite} active={satellite} />
-        <Button icon="chat-bubble-outline" onPress={() => router.push('/(tabs)/alerts')} />
+        {/* like WanWay: shows the names of all vehicles on the map (otherwise only the chosen one) */}
+        <Button icon={names ? 'chat-bubble' : 'chat-bubble-outline'} onPress={onNames} active={names} />
         <Button icon="traffic" onPress={onTraffic} active={traffic} />
         <Button icon="gps-fixed" onPress={onCenter} />
       </View>
