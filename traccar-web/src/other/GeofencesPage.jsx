@@ -16,6 +16,8 @@ import {
   Typography,
 } from '@mui/material';
 import AddLocationAltIcon from '@mui/icons-material/AddLocationAlt';
+import LocationCityIcon from '@mui/icons-material/LocationCity';
+import CityAreaDialog from './CityAreaDialog';
 import Tooltip from '@mui/material/Tooltip';
 import { makeStyles } from 'tss-react/mui';
 import UploadFileIcon from '@mui/icons-material/UploadFile';
@@ -30,6 +32,7 @@ import { messagesActions } from '../store';
 import MapScale from '../map/MapScale';
 import BackIcon from '../common/components/BackIcon';
 import fetchOrThrow from '../common/util/fetchOrThrow';
+import useScopedDevices from '../common/util/useScopedDevices';
 
 const useStyles = makeStyles()((theme) => ({
   root: {
@@ -75,9 +78,10 @@ const GeofencesPage = () => {
 
   const [selectedGeofenceId, setSelectedGeofenceId] = useState();
   // XMart: like the app, a circle around a vehicle in two clicks (vehicle + radius)
-  const devices = useSelector((state) => state.devices.items);
+  const devices = useScopedDevices();
   const positions = useSelector((state) => state.session.positions);
   const [circleOpen, setCircleOpen] = useState(false);
+  const [cityOpen, setCityOpen] = useState(false);
   const [circle, setCircle] = useState({ deviceId: '', radius: 200, name: '' });
   const createCircle = async () => {
     const position = positions[circle.deviceId];
@@ -150,6 +154,11 @@ const GeofencesPage = () => {
             <Typography variant="h6" className={classes.title}>
               {t('sharedGeofences')}
             </Typography>
+            <Tooltip title="City or area: find a city, circle or border, choose vehicles">
+              <IconButton color="primary" onClick={() => setCityOpen(true)}>
+                <LocationCityIcon />
+              </IconButton>
+            </Tooltip>
             <Tooltip title="Circle around a vehicle">
               <IconButton onClick={() => setCircleOpen(true)}>
                 <AddLocationAltIcon />
@@ -182,6 +191,7 @@ const GeofencesPage = () => {
           <MapGeocoder />
         </div>
       </div>
+      {cityOpen && <CityAreaDialog open onClose={() => setCityOpen(false)} />}
       <Dialog open={circleOpen} onClose={() => setCircleOpen(false)} fullWidth maxWidth="xs">
         <DialogTitle>Circle around a vehicle</DialogTitle>
         <DialogContent
@@ -218,8 +228,8 @@ const GeofencesPage = () => {
             onChange={(e) => setCircle({ ...circle, name: e.target.value })}
           />
           <Typography variant="caption" color="textSecondary">
-            Next: choose the vehicles, the schedule and the alerts. Other shapes: draw them on the
-            map with the tools at the top of the map.
+            Next: choose the vehicles, the schedule, engine cut-off and the alerts. A whole city:
+            use the city button. Other shapes: draw them with the tools at the top of the map.
           </Typography>
         </DialogContent>
         <DialogActions>

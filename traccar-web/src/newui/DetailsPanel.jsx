@@ -245,7 +245,7 @@ const StreetViewBox = ({ deviceId, position, googleKey, classes }) => {
     setPano(null);
     const ask = (radius) =>
       fetch(
-        `https://maps.googleapis.com/maps/api/streetview/metadata?location=${spot.lat},${spot.lon}&radius=${radius}&key=${googleKey}`,
+        `https://maps.googleapis.com/maps/api/streetview/metadata?location=${spot.lat},${spot.lon}&radius=${radius}&source=outdoor&key=${googleKey}`,
       ).then((r) => r.json());
     // first the street the vehicle is on, then the nearest Street View within 2.5 km
     ask(80)
@@ -281,7 +281,10 @@ const StreetViewBox = ({ deviceId, position, googleKey, classes }) => {
     );
   } else if (googleKey && state === 'ok' && !imageFailed) {
     const near = pano && pano.away > 120;
-    const where = pano?.id ? `pano=${pano.id}` : `location=${spot.lat},${spot.lon}&radius=80`;
+    // outdoor only: indoor photos (shops, offices) are left out
+    const where = pano?.id
+      ? `pano=${pano.id}`
+      : `location=${spot.lat},${spot.lon}&radius=80&source=outdoor`;
     // a nearby Street View looks towards the vehicle; on its own street it looks the way it drives
     const heading = near ? bearing(pano.lat, pano.lng, spot.lat, spot.lon) : spot.heading;
     const link = near

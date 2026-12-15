@@ -26,6 +26,7 @@ import usePersistedState from '../common/util/usePersistedState';
 import { ALERT_KINDS, alertKind, alertMessage, kindInfo, loadEvents } from './alerts';
 import { pkDayStart } from './useTodayKm';
 import { pkt } from './format';
+import useScopedDevices from '../common/util/useScopedDevices';
 
 const useStyles = makeStyles()((theme) => ({
   root: {
@@ -136,7 +137,7 @@ const RANGES = {
 const AlarmConsolePage = () => {
   const { classes } = useStyles();
   const navigate = useNavigate();
-  const devices = useSelector((state) => state.devices.items);
+  const devices = useScopedDevices();
   const geofences = useSelector((state) => state.geofences.items);
   const liveCount = useSelector((state) => state.events.items.length);
 

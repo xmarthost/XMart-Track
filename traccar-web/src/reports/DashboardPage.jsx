@@ -35,6 +35,7 @@ import { formatDistance, formatNumericHours } from '../common/util/formatter';
 import { speedFromKnots, speedUnitString } from '../common/util/converter';
 import { getDeviceState, stateColors } from '../common/util/xmartStatus';
 import TableShimmer from '../common/components/TableShimmer';
+import useScopedDevices from '../common/util/useScopedDevices';
 
 const useStyles = makeStyles()((theme) => ({
   container: {
@@ -90,7 +91,7 @@ const DashboardPage = () => {
   const navigate = useNavigate();
   const t = useTranslation();
 
-  const devices = useSelector((state) => state.devices.items);
+  const devices = useScopedDevices();
   const positions = useSelector((state) => state.session.positions);
   const speedUnit = useAttributePreference('speedUnit', 'kmh');
   const distanceUnit = useAttributePreference('distanceUnit', 'km');

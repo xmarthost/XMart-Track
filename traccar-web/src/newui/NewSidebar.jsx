@@ -15,6 +15,30 @@ import NotificationsIcon from '@mui/icons-material/NotificationsNoneOutlined';
 import BuildIcon from '@mui/icons-material/BuildOutlined';
 import SettingsIcon from '@mui/icons-material/SettingsOutlined';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
+import InsightsIcon from '@mui/icons-material/InsightsOutlined';
+import LayersIcon from '@mui/icons-material/LayersOutlined';
+import RouteIcon from '@mui/icons-material/RouteOutlined';
+import LocalParkingIcon from '@mui/icons-material/LocalParkingOutlined';
+import SummarizeIcon from '@mui/icons-material/SummarizeOutlined';
+import EventNoteIcon from '@mui/icons-material/EventNoteOutlined';
+import TimelineIcon from '@mui/icons-material/TimelineOutlined';
+import ShowChartIcon from '@mui/icons-material/ShowChartOutlined';
+import DirectionsCarIcon from '@mui/icons-material/DirectionsCarOutlined';
+import AddCircleIcon from '@mui/icons-material/AddCircleOutlineOutlined';
+import FolderIcon from '@mui/icons-material/FolderOutlined';
+import BadgeIcon from '@mui/icons-material/BadgeOutlined';
+import TerminalIcon from '@mui/icons-material/TerminalOutlined';
+import GroupIcon from '@mui/icons-material/GroupOutlined';
+import StorefrontIcon from '@mui/icons-material/StorefrontOutlined';
+import DashboardIcon from '@mui/icons-material/DashboardOutlined';
+import HistoryToggleOffIcon from '@mui/icons-material/HistoryToggleOffOutlined';
+import TuneIcon from '@mui/icons-material/TuneOutlined';
+import SmsIcon from '@mui/icons-material/SmsOutlined';
+import DisplaySettingsIcon from '@mui/icons-material/DisplaySettingsOutlined';
+import AccountCircleIcon from '@mui/icons-material/AccountCircleOutlined';
+import ApiIcon from '@mui/icons-material/ApiOutlined';
+import DnsIcon from '@mui/icons-material/DnsOutlined';
+import ManageSearchIcon from '@mui/icons-material/ManageSearchOutlined';
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import { useAdministrator, useManager, useRestriction } from '../common/util/permissions';
@@ -101,17 +125,24 @@ const useStyles = makeStyles()((theme) => ({
     width: '100%',
     display: 'flex',
     alignItems: 'center',
-    padding: theme.spacing(0.75, 1.25, 0.75, 5),
+    gap: theme.spacing(1.25),
+    padding: theme.spacing(0.8, 1.25, 0.8, 3.5),
     borderRadius: 8,
-    fontSize: '0.82rem',
+    fontFamily: '"Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
+    fontSize: '0.84rem',
     fontWeight: 500,
+    letterSpacing: '0.01em',
     color: theme.palette.text.secondary,
+    '& svg': { fontSize: 17, color: theme.palette.text.disabled },
     justifyContent: 'flex-start',
     '&:hover': { backgroundColor: theme.palette.action.hover },
   },
+  childIcon: { display: 'flex', alignItems: 'center' },
+  childLabel: { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
   childActive: {
     color: theme.palette.primary.main,
-    fontWeight: 700,
+    fontWeight: 650,
+    '& svg': { color: theme.palette.primary.main },
     backgroundColor: `${theme.palette.primary.main}14`,
   },
   collapse: {
@@ -172,14 +203,14 @@ const NewSidebar = () => {
       icon: <BarChartIcon />,
       active: here('/reports'),
       children: [
-        { label: 'Statistics', path: '/reports/dashboard' },
-        { label: 'Combined', path: '/reports/combined' },
-        { label: 'Trips', path: '/reports/trips' },
-        { label: 'Stops', path: '/reports/stops' },
-        { label: 'Summary', path: '/reports/summary' },
-        { label: 'Events', path: '/reports/events' },
-        { label: 'Route', path: '/reports/route' },
-        { label: 'Chart', path: '/reports/chart' },
+        { icon: <InsightsIcon />, label: 'Statistics', path: '/reports/dashboard' },
+        { icon: <LayersIcon />, label: 'Combined', path: '/reports/combined' },
+        { icon: <RouteIcon />, label: 'Trips', path: '/reports/trips' },
+        { icon: <LocalParkingIcon />, label: 'Stops', path: '/reports/stops' },
+        { icon: <SummarizeIcon />, label: 'Summary', path: '/reports/summary' },
+        { icon: <EventNoteIcon />, label: 'Events', path: '/reports/events' },
+        { icon: <TimelineIcon />, label: 'Route', path: '/reports/route' },
+        { icon: <ShowChartIcon />, label: 'Chart', path: '/reports/chart' },
       ],
     },
     !readonly &&
@@ -196,11 +227,11 @@ const NewSidebar = () => {
       icon: <NearMeIcon />,
       active: here('/objects') || here('/settings/device') || here('/settings/groups'),
       children: [
-        { label: 'All Devices', path: '/objects' },
-        { label: 'Add Device', path: '/objects?add=1' },
-        { label: 'Groups', path: '/settings/groups' },
-        { label: 'Drivers', path: '/settings/drivers' },
-        { label: 'Commands', path: '/settings/commands' },
+        { icon: <DirectionsCarIcon />, label: 'All Devices', path: '/objects' },
+        { icon: <AddCircleIcon />, label: 'Add Device', path: '/objects?add=1' },
+        { icon: <FolderIcon />, label: 'Groups', path: '/settings/groups' },
+        { icon: <BadgeIcon />, label: 'Drivers', path: '/settings/drivers' },
+        { icon: <TerminalIcon />, label: 'Commands', path: '/settings/commands' },
       ],
     },
     manager && {
@@ -210,9 +241,13 @@ const NewSidebar = () => {
       active:
         here('/settings/users') || here('/settings/user') || here('/dealer') || here('/dashboard'),
       children: [
-        { label: 'Users / Customers', path: '/settings/users' },
-        { label: admin ? 'Admin Portal' : 'Dealer Portal', path: '/dealer' },
-        { label: 'Dealer Dashboard', path: '/dashboard' },
+        { icon: <GroupIcon />, label: 'Users / Customers', path: '/settings/users' },
+        {
+          icon: <StorefrontIcon />,
+          label: admin ? 'Admin Portal' : 'Dealer Portal',
+          path: '/dealer',
+        },
+        { icon: <DashboardIcon />, label: 'Dealer Dashboard', path: '/dashboard' },
       ],
     },
     !readonly && {
@@ -225,9 +260,13 @@ const NewSidebar = () => {
         here('/settings/notification') ||
         here('/settings/sms-alerts'),
       children: [
-        { label: 'Alert History', path: '/events' },
-        { label: 'Alert Settings', path: '/settings/notifications' },
-        admin && { label: 'SMS / WhatsApp Alerts', path: '/settings/sms-alerts' },
+        { icon: <HistoryToggleOffIcon />, label: 'Alert History', path: '/events' },
+        { icon: <TuneIcon />, label: 'Alert Settings', path: '/settings/notifications' },
+        admin && {
+          icon: <SmsIcon />,
+          label: 'SMS / WhatsApp Alerts',
+          path: '/settings/sms-alerts',
+        },
       ].filter(Boolean),
     },
     !readonly && {
@@ -247,11 +286,15 @@ const NewSidebar = () => {
         here('/settings/server') ||
         here('/reports/audit'),
       children: [
-        { label: 'Preferences', path: '/settings/preferences' },
-        !readonly && { label: 'My Account', path: `/settings/user/${user.id}` },
-        admin && { label: 'API & Map Settings', path: '/settings/integrations' },
-        admin && { label: 'Server', path: '/settings/server' },
-        admin && { label: 'Activity Logs', path: '/reports/audit' },
+        { icon: <DisplaySettingsIcon />, label: 'Preferences', path: '/settings/preferences' },
+        !readonly && {
+          icon: <AccountCircleIcon />,
+          label: 'My Account',
+          path: `/settings/user/${user.id}`,
+        },
+        admin && { icon: <ApiIcon />, label: 'API & Map Settings', path: '/settings/integrations' },
+        admin && { icon: <DnsIcon />, label: 'Server', path: '/settings/server' },
+        admin && { icon: <ManageSearchIcon />, label: 'Activity Logs', path: '/reports/audit' },
       ].filter(Boolean),
     },
   ].filter(Boolean);
@@ -340,7 +383,8 @@ const NewSidebar = () => {
                       )}
                       onClick={() => navigate(child.path)}
                     >
-                      {child.label}
+                      {child.icon && <span className={classes.childIcon}>{child.icon}</span>}
+                      <span className={classes.childLabel}>{child.label}</span>
                     </ButtonBase>
                   ))}
                 </Collapse>

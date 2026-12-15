@@ -23,6 +23,8 @@ import PageLayout from '../common/components/PageLayout';
 import SettingsMenu from './components/SettingsMenu';
 import fetchOrThrow from '../common/util/fetchOrThrow';
 import { useAsyncTask, useCatch } from '../reactHelper';
+import { useRestriction } from '../common/util/permissions';
+import useScopedDevices from '../common/util/useScopedDevices';
 import { geofencesActions } from '../store';
 import {
   DAYS,
@@ -65,6 +67,8 @@ const XmGeofencePage = () => {
   const navigate = useNavigate();
   const dispatch = useDispatch();
   const devices = useSelector((state) => state.devices.items);
+  const limitCommands = useRestriction('limitCommands');
+  const scoped = useScopedDevices(); // the list: the customer chosen in the top bar
 
   const [geofence, setGeofence] = useState(null);
   const [name, setName] = useState('');
@@ -72,6 +76,7 @@ const XmGeofencePage = () => {
   const [linked, setLinked] = useState([]);
   const [schedule, setScheduleState] = useState(defaultSchedule());
   const [alerts, setAlerts] = useState({ enter: true, exit: true });
+  const [cutOnExit, setCutOnExit] = useState(false);
   const [notifications, setNotifications] = useState([]);
   const [notificators, setNotificators] = useState([]);
   const [query, setQuery] = useState('');
@@ -85,6 +90,7 @@ const XmGeofencePage = () => {
       setGeofence(g);
       setName(g.name || '');
       setScheduleState({ ...defaultSchedule(), ...(scheduleOf(g) || {}) });
+      setCutOnExit(Boolean(g.attributes?.xmCutOnExit));
       const [items, types] = await Promise.all([
         fetchOrThrow('api/notifications', { signal }).then((r) => r.json()),
         fetchOrThrow('api/notifications/notificators', { signal }).then((r) => r.json()),
@@ -115,12 +121,12 @@ const XmGeofencePage = () => {
   const setSchedule = (patch) => setScheduleState((s) => ({ ...s, ...patch }));
   const shown = useMemo(
     () =>
-      Object.values(devices)
+      Object.values(scoped)
         .filter(
           (d) => !query || `${d.name} ${d.uniqueId}`.toLowerCase().includes(query.toLowerCase()),
         )
         .sort((a, b) => a.name.localeCompare(b.name)),
-    [devices, query],
+    [scoped, query],
   );
 
   const linkDevices = async (geofenceId, wanted, current) => {
@@ -188,6 +194,9 @@ const XmGeofencePage = () => {
       }
       const attributes = { ...(geofence.attributes || {}), xmSchedule: JSON.stringify(schedule) };
       if (paused) attributes.xmDevices = JSON.stringify(deviceIds);
+      // engine cut-off when a vehicle leaves (the server does it, as in the app)
+      if (cutOnExit) attributes.xmCutOnExit = true;
+      else delete attributes.xmCutOnExit;
       const saved = await fetchOrThrow(
         `api/geofences/${geofence.id}`,
         json('PUT', { ...geofence, name: finalName, calendarId, attributes }),
@@ -447,6 +456,35 @@ const XmGeofencePage = () => {
                 )}
               </CardContent>
             </Card>
+
+            {!limitCommands && (
+              <Card variant="outlined">
+                <CardHeader
+                  title="Engine cut-off"
+                  subheader="Stop the engine when the vehicle leaves this geofence (while the schedule is active)."
+                />
+                <CardContent>
+                  <ToggleButtonGroup
+                    size="small"
+                    exclusive
+                    value={cutOnExit ? 'yes' : 'no'}
+                    onChange={(_, value) => value && setCutOnExit(value === 'yes')}
+                  >
+                    <ToggleButton value="no">No</ToggleButton>
+                    <ToggleButton value="yes" color="error">
+                      Yes, cut the engine
+                    </ToggleButton>
+                  </ToggleButtonGroup>
+                  {cutOnExit && (
+                    <Alert severity="warning" sx={{ mt: 2 }}>
+                      For safety the engine is cut only when the vehicle is at 20 km/h or slower. If
+                      the vehicle comes back inside first, nothing is cut. Use Engine Resume to
+                      start it again.
+                    </Alert>
+                  )}
+                </CardContent>
+              </Card>
+            )}
 
             <Card variant="outlined">
               <CardHeader

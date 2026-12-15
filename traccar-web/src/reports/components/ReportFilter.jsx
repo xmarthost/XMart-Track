@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   FormControl,
@@ -22,6 +22,7 @@ import SelectField from '../../common/components/SelectField';
 import { useRestriction } from '../../common/util/permissions';
 import { deviceEquality } from '../../common/util/deviceEquality';
 import { reportsActions } from '../../store';
+import useScopedDevices from '../../common/util/useScopedDevices';
 
 const getPeriodRange = (period) => {
   const now = dayjs();
@@ -49,7 +50,14 @@ const ReportFilter = ({ children, onShow, onExport, onSchedule, deviceType, load
 
   const readonly = useRestriction('readonly');
 
-  const devices = useSelector((state) => state.devices.items, deviceEquality(['id', 'name']));
+  const devices = useScopedDevices(deviceEquality(['id', 'name']));
+  const customer = useSelector((state) => state.devices.customer);
+  // "All" with a customer chosen in the top bar = all of that customer's vehicles
+  const chosen = useCallback(
+    (ids) =>
+      customer && ids.includes('all') ? customer.deviceIds : ids.filter((it) => it !== 'all'),
+    [customer],
+  );
   const groups = useSelector((state) => state.groups.items);
   const savedPeriod = useSelector((state) => state.reports.period);
   const savedRange = useSelector((state) => state.reports.range);
@@ -124,9 +132,9 @@ const ReportFilter = ({ children, onShow, onExport, onSchedule, deviceType, load
 
   useEffect(() => {
     if (from && to) {
-      onShow({ deviceIds: deviceIds.filter((it) => it !== 'all'), groupIds, from, to });
+      onShow({ deviceIds: chosen(deviceIds), groupIds, from, to });
     }
-  }, [deviceIds, groupIds, from, to, onShow]);
+  }, [deviceIds, groupIds, from, to, onShow, chosen]);
 
   const dateFormat = new Intl.DateTimeFormat(undefined, {
     year: 'numeric',
@@ -166,7 +174,7 @@ const ReportFilter = ({ children, onShow, onExport, onSchedule, deviceType, load
       case 'kml':
       case 'kmz':
         onExport({
-          deviceIds: deviceIds.filter((it) => it !== 'all'),
+          deviceIds: chosen(deviceIds),
           groupIds,
           from,
           to,
@@ -185,15 +193,11 @@ const ReportFilter = ({ children, onShow, onExport, onSchedule, deviceType, load
   const onClick = (type) => {
     switch (type) {
       case 'schedule':
-        onSchedule(
-          deviceIds.filter((it) => it !== 'all'),
-          groupIds,
-          {
-            description,
-            calendarId,
-            attributes: {},
-          },
-        );
+        onSchedule(chosen(deviceIds), groupIds, {
+          description,
+          calendarId,
+          attributes: {},
+        });
         break;
       case 'json':
       default:

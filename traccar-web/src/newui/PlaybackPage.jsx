@@ -54,6 +54,7 @@ import { SPEED_STEPS, SpeedRoute, StopPins } from './playbackLayers';
 import { vehicleImageKey, vehicleTypeOf } from './vehicleTypes';
 import { pkDayStart } from './useTodayKm';
 import { kmh, pkt, pktTime, span } from './format';
+import useScopedDevices from '../common/util/useScopedDevices';
 
 const useStyles = makeStyles()((theme) => ({
   root: { height: '100%', display: 'flex', minHeight: 0 },
@@ -308,11 +309,15 @@ const PlaybackPage = () => {
   const { classes, cx } = useStyles();
   const [searchParams, setSearchParams] = useSearchParams();
   const devices = useSelector((state) => state.devices.items);
+  const scoped = useScopedDevices(); // the vehicle list: the chosen customer's only
   const selectedId = useSelector((state) => state.devices.selectedId);
 
   const initialRange = searchParams.get('from') ? 'custom' : 'today';
   const [deviceId, setDeviceId] = useState(
-    Number(searchParams.get('deviceId')) || selectedId || Number(Object.keys(devices)[0]) || null,
+    Number(searchParams.get('deviceId')) ||
+      (scoped[selectedId] ? selectedId : Number(Object.keys(scoped)[0])) ||
+      selectedId ||
+      null,
   );
   const [range, setRange] = useState(initialRange);
   const [from, setFrom] = useState(
@@ -557,8 +562,8 @@ const PlaybackPage = () => {
 
   const device = devices[deviceId];
   const options = useMemo(
-    () => Object.values(devices).sort((a, b) => a.name.localeCompare(b.name)),
-    [devices],
+    () => Object.values(scoped).sort((a, b) => a.name.localeCompare(b.name)),
+    [scoped],
   );
 
   const exportCsv = () => {
