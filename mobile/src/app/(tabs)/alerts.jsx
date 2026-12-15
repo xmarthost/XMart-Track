@@ -43,13 +43,12 @@ function AlertDetails({ event, onClose }) {
         const point = found || current || null;
         if (!active) return;
         setPosition(point);
-        if (point?.address) setAddress(point.address);
-        else if (point) {
-          const text = await api(`api/server/geocode?latitude=${point.latitude}&longitude=${point.longitude}`, {
+        if (point) {
+          const text = await api(`api/server/geocode?latitude=${point.latitude}&longitude=${point.longitude}&local=true`, {
             raw: true,
             timeout: 12000,
           }).catch(() => null);
-          if (active && text) setAddress(String(text).trim());
+          if (active) setAddress(text ? String(text).trim().replace(/^"|"$/g, '') : point.address);
         }
       } finally {
         if (active) setLoading(false);

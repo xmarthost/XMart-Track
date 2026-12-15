@@ -6,6 +6,7 @@ import { api, apiJson, getBase } from '../api/server';
 import { useApp } from '../state/AppState';
 import { colors, formatDateTime } from '../state/status';
 import { ICON_COLOR_KEY, ICON_KEY, vehicleImages, vehicleTypes } from '../state/vehicleLook';
+import { CustomerField } from '../components/ParentPicker';
 import { Button, Card, Chips, Code, Empty, Field, SwitchRow, ui, useContentStyle } from '../components/ui';
 import ExpiryPicker, { expiryColor, expiryText } from '../components/ExpiryPicker';
 import ModelPicker from '../components/ModelPicker';
@@ -250,8 +251,12 @@ export default function Devices() {
         ) : null}
         {manager && !editing.id && (
           <Card title="Customer" subtitle="Give the new vehicle to a customer now, or keep it on your account and give it later.">
-            <Chips
-              options={[{ value: 0, label: 'On my account' }, ...customers.map((c) => ({ value: c.id, label: c.name }))]}
+            <CustomerField
+              me={user}
+              meName="On my account"
+              meText="Keep it on my account (stock)"
+              title="Give to customer"
+              customers={customers}
               value={giveTo || 0}
               onChange={(value) => setGiveTo(value || null)}
             />

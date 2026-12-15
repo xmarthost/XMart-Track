@@ -68,6 +68,8 @@ module.exports = {
         },
       ],
       'expo-secure-store',
+      // scanning the IMEI code printed on a tracker (Transfer Device)
+      ['expo-camera', { cameraPermission: 'The camera scans the IMEI code printed on a tracker.', recordAudioAndroid: false }],
       [
         'expo-splash-screen',
         {

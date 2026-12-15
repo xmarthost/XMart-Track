@@ -73,7 +73,7 @@ export default function Business() {
     ['person-add', 'Add Customer', 'teal', () => router.push('/customer?new=1')],
     ['add-circle', 'Add Device', 'blue', () => router.push('/devices?add=1')],
     ['autorenew', 'Renew', 'amber', () => router.push('/customers?tab=vehicles&filter=soon')],
-    ['swap-horiz', 'Transfer Device', 'purple', () => router.push('/customers?tab=vehicles')],
+    ['swap-horiz', 'Transfer Device', 'purple', () => router.push('/transfer')],
   ];
 
   const web = (path) => Linking.openURL(`${getBase()}/${path}`);

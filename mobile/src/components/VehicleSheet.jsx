@@ -3,12 +3,13 @@ import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-na
 import { router } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
+import * as Clipboard from 'expo-clipboard';
 import { api } from '../api/server';
 import ShareLinkModal from './ShareLinkModal';
 import ExpiredNote from './ExpiredNote';
 import { logWarn } from '../state/log';
 import { colors, duration, formatDateTime, getState, isExpired, kmh, since, stateInfo } from '../state/status';
-import { rightsOf } from '../state/role';
+import { isManager, rightsOf } from '../state/role';
 import { useApp } from '../state/AppState';
 import { prefetchPlayback } from '../state/prefetch';
 
@@ -31,7 +32,8 @@ const googleKey = Constants.expoConfig?.extra?.googleKey;
 // never answers, which used to block the server lookup.
 async function lookupAddress(latitude, longitude) {
   try {
-    const text = await api(`api/server/geocode?latitude=${latitude}&longitude=${longitude}`, { timeout: 12000, raw: true });
+    // local=true: place names in the local language (Urdu), as before; reports stay in English
+    const text = await api(`api/server/geocode?latitude=${latitude}&longitude=${longitude}&local=true`, { timeout: 12000, raw: true });
     let value = String(text || '').trim();
     if (value.startsWith('"') && value.endsWith('"')) {
       try {
@@ -50,7 +52,7 @@ async function lookupAddress(latitude, longitude) {
   const timer = setTimeout(() => controller.abort(), 8000);
   try {
     const response = await fetch(
-      `https://maps.googleapis.com/maps/api/geocode/json?latlng=${latitude},${longitude}&language=en&key=${googleKey}`,
+      `https://maps.googleapis.com/maps/api/geocode/json?latlng=${latitude},${longitude}&key=${googleKey}`,
       { signal: controller.signal },
     );
     const json = await response.json();
@@ -75,7 +77,9 @@ const metres = (a, b) => {
 };
 
 export function useAddress(position) {
-  const [address, setAddress] = useState(position?.address);
+  // the address saved with the position is in the server's report language (English): it is shown only
+  // when the local-language lookup fails
+  const [address, setAddress] = useState(undefined);
   const latest = useRef(position);
   latest.current = position;
   const state = useRef({ done: null, at: 0, busy: false }); // last looked-up point
@@ -83,11 +87,6 @@ export function useAddress(position) {
   const check = useCallback(() => {
     const p = latest.current;
     if (!p) return;
-    if (p.address) {
-      setAddress(p.address);
-      state.current.done = p;
-      return;
-    }
     const st = state.current;
     // another vehicle (or a long jump): do not keep showing the old address
     const jumped = st.done && metres(st.done, p) > 2000;
@@ -113,7 +112,10 @@ export function useAddress(position) {
         setAddress(text);
         st.done = p;
       })
-      .catch((error) => logWarn('address', 'lookup failed, trying again soon', error))
+      .catch((error) => {
+        logWarn('address', 'lookup failed, trying again soon', error);
+        if (latest.current?.address) setAddress(latest.current.address);
+      })
       .finally(() => {
         st.busy = false;
       });
@@ -190,7 +192,7 @@ export function useAccSince(deviceId, ignition) {
 }
 
 export default function VehicleSheet({ device, position, onClose, onHeight, variant = 'full', bottomOffset = 0 }) {
-  const { user } = useApp();
+  const { user, fleet } = useApp();
   const rights = rightsOf(user);
   // today's playback loads in the background, so Playback opens at once
   useEffect(() => {
@@ -396,17 +398,72 @@ export default function VehicleSheet({ device, position, onClose, onHeight, vari
             </View>
           </View>
         )}
-        <View style={styles.section}>
-          <Text style={styles.meta}>IMEI: {device.uniqueId}</Text>
-          {device.phone ? <Text style={styles.meta}>SIM: {device.phone}</Text> : null}
-          {attributes.totalDistance != null && (
-            <Text style={styles.meta}>Mileage: {(attributes.totalDistance / 1000).toFixed(1)} km</Text>
-          )}
-          {device.expirationTime && <Text style={styles.meta}>Expires: {formatDateTime(device.expirationTime, false)}</Text>}
-          <Text style={styles.meta}>{device.lastUpdate ? `Last update ${since(device.lastUpdate)} ago` : 'No data from the tracker yet'}</Text>
-        </View>
+        <DeviceInfo device={device} attributes={attributes} user={user} fleet={fleet} />
       </ScrollView>
       <ShareLinkModal device={device} visible={sharing} onClose={() => setSharing(false)} />
+    </View>
+  );
+}
+
+// Like WanWay, under the address: IMEI (copy), model, whose vehicle it is, activation and expiry dates,
+// total and today's mileage
+function DeviceInfo({ device, attributes, user, fleet }) {
+  const [today, setToday] = useState(null);
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    let active = true;
+    const from = new Date();
+    from.setHours(0, 0, 0, 0);
+    api(`api/reports/summary?deviceId=${device.id}&from=${from.toISOString()}&to=${new Date().toISOString()}`, { timeout: 15000 })
+      .then((rows) => active && setToday(rows?.[0]?.distance ?? null))
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [device.id]);
+  const owners = (fleet?.owners?.[device.id] || []).map((id) => fleet.names?.[id]).filter(Boolean);
+  const customer = owners.length ? owners.join(', ') : isManager(user) ? 'In stock (not given)' : user?.name;
+  const day = (time) => (time ? formatDateTime(time, false) : null);
+  const rows = [
+    ['Equipment model', device.model],
+    ['Customer', customer],
+    ['SIM', device.phone],
+    ['Activation date', device.attributes?.xmActivated],
+    ['Expire date', day(device.expirationTime)],
+  ].filter(([, value]) => value);
+  return (
+    <View style={styles.section}>
+      <View style={styles.infoTop}>
+        <View style={styles.infoIcon}>
+          <MaterialIcons name="directions-car" size={34} color={colors.teal} />
+        </View>
+        <View style={{ flex: 1, gap: 5 }}>
+          <Pressable
+            style={styles.imeiRow}
+            onPress={async () => {
+              await Clipboard.setStringAsync(device.uniqueId);
+              setCopied(true);
+              setTimeout(() => setCopied(false), 1500);
+            }}
+            hitSlop={6}
+          >
+            <Text style={styles.infoText}>{`IMEI: ${device.uniqueId}`}</Text>
+            <MaterialIcons name={copied ? 'check' : 'content-copy'} size={16} color={colors.teal} />
+          </Pressable>
+          {rows.map(([label, value]) => (
+            <Text key={label} style={styles.infoText} numberOfLines={2}>{`${label}: ${value}`}</Text>
+          ))}
+        </View>
+      </View>
+      <View style={styles.infoLine}>
+        <Text style={styles.infoLabel}>Total mileage</Text>
+        <Text style={styles.infoValue}>{attributes.totalDistance != null ? `${Math.round(attributes.totalDistance / 1000)} km` : '--'}</Text>
+      </View>
+      <View style={styles.infoLine}>
+        <Text style={styles.infoLabel}>Today mileage</Text>
+        <Text style={styles.infoValue}>{today != null ? `${(today / 1000).toFixed(2)} km` : '--'}</Text>
+      </View>
+      <Text style={[styles.meta, { marginTop: 8 }]}>{device.lastUpdate ? `Last update ${since(device.lastUpdate)} ago` : 'No data from the tracker yet'}</Text>
     </View>
   );
 }
@@ -414,6 +471,13 @@ export default function VehicleSheet({ device, position, onClose, onHeight, vari
 export const durationText = duration;
 
 const styles = StyleSheet.create({
+  infoTop: { flexDirection: 'row', gap: 14, alignItems: 'flex-start' },
+  infoIcon: { width: 72, height: 72, borderRadius: 10, backgroundColor: colors.subtle, alignItems: 'center', justifyContent: 'center' },
+  imeiRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  infoText: { fontSize: 14, color: colors.muted },
+  infoLine: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 10, borderTopWidth: 1, borderTopColor: colors.background, marginTop: 10 },
+  infoLabel: { fontSize: 15, color: colors.text },
+  infoValue: { fontSize: 15, color: colors.text, fontWeight: '600' },
   sheet: {
     position: 'absolute',
     left: 0,

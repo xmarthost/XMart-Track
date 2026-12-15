@@ -1,19 +1,13 @@
-import { Image, View } from 'react-native';
+import { View } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
-import { badgeImages } from './badgeImages';
+import { badgeColors } from './badgeImages';
 
-// A glossy round 3D badge (a picture drawn by scripts/gen-badges.py) with a white icon on it.
+// A flat, solid round button icon (no shine): white icon on the colour.
 export default function IconBadge({ icon, color = 'teal', size = 52 }) {
-  const source = badgeImages[color] || badgeImages.teal;
+  const background = badgeColors[color] || badgeColors.teal;
   return (
-    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
-      <Image source={source} style={{ position: 'absolute', width: size, height: size }} />
-      <MaterialIcons
-        name={icon}
-        size={Math.round(size * 0.44)}
-        color="#FFF"
-        style={{ marginTop: -Math.round(size * 0.04), textShadowColor: 'rgba(0,0,0,0.35)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 2 }}
-      />
+    <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: background, alignItems: 'center', justifyContent: 'center' }}>
+      <MaterialIcons name={icon} size={Math.round(size * 0.46)} color="#FFF" />
     </View>
   );
 }
