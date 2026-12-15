@@ -62,10 +62,11 @@ const SOON_DAYS = 30;
 const FOLLOW_KEY = 'xm.following';
 const ALIAS_KEY = 'xm.modelAlias';
 const TAB_KEY = 'xmDashboardTab';
-const APP_URL =
-  'https://github.com/xmarthost/XMart-Track/releases/download/android-latest/XMartTrack.apk';
+// the QR code on the dashboard opens the app on Google Play
+const APP_URL = 'https://play.google.com/store/apps/details?id=site.xmarttrack.app';
 
-const tile = (from, to) => `linear-gradient(135deg, ${from} 0%, ${to} 100%)`;
+// flat design: each tile keeps one accent colour (icon chip and number); no gradients or shine
+const tile = (from) => from;
 
 const useStyles = makeStyles()((theme) => ({
   page: {
@@ -96,11 +97,11 @@ const useStyles = makeStyles()((theme) => ({
     '&:hover': { background: theme.palette.action.hover },
   },
   sideActive: {
-    color: '#FFFFFF',
     fontWeight: 700,
-    background: 'linear-gradient(90deg, #0A4A55 0%, #0EA5A4 100%)',
-    borderLeftColor: '#4ADE80',
-    '&:hover': { background: 'linear-gradient(90deg, #0A4A55 0%, #0EA5A4 100%)' },
+    color: theme.palette.primary.main,
+    background: `${theme.palette.primary.main}14`,
+    borderLeftColor: theme.palette.primary.main,
+    '&:hover': { background: `${theme.palette.primary.main}1F` },
   },
   main: { flex: 1, minWidth: 0, padding: theme.spacing(2, 3, 4) },
   bar: {
@@ -129,49 +130,58 @@ const useStyles = makeStyles()((theme) => ({
   },
   card: {
     position: 'relative',
-    borderRadius: 18,
-    color: '#FFFFFF',
+    borderRadius: 14,
+    color: theme.palette.text.primary,
+    background: theme.palette.background.paper,
+    border: `1px solid ${theme.palette.divider}`,
     padding: theme.spacing(2),
     minHeight: 104,
     cursor: 'pointer',
-    overflow: 'hidden',
-    boxShadow: '0 10px 24px -14px rgba(15, 23, 42, 0.55)',
-    transition: 'transform 140ms ease, box-shadow 140ms ease',
+    transition: 'border-color 120ms ease, background 120ms ease',
     display: 'flex',
     flexDirection: 'column',
-    alignItems: 'center',
-    justifyContent: 'center',
-    textAlign: 'center',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: theme.spacing(1),
     '&:hover': {
-      transform: 'translateY(-3px)',
-      boxShadow: '0 18px 30px -16px rgba(15, 23, 42, 0.6)',
-    },
-    '&::after': {
-      content: '""',
-      position: 'absolute',
-      width: 140,
-      height: 140,
-      right: -40,
-      top: -60,
-      borderRadius: '50%',
-      background: 'rgba(255, 255, 255, 0.12)',
+      borderColor: 'var(--accent)',
+      background: theme.palette.mode === 'dark' ? theme.palette.action.hover : '#FAFCFD',
     },
   },
-  value: { fontSize: '2.1rem', fontWeight: 800, lineHeight: 1.1 },
+  chip: {
+    width: 34,
+    height: 34,
+    flexShrink: 0,
+    borderRadius: 10,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    color: 'var(--accent)',
+    background: 'color-mix(in srgb, var(--accent) 12%, transparent)',
+    '& svg': { fontSize: 22 },
+  },
+  cardTop: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    width: '100%',
+  },
+  value: {
+    fontSize: '1.9rem',
+    fontWeight: 800,
+    lineHeight: 1.1,
+    color: theme.palette.text.primary,
+  },
   label: {
     display: 'flex',
     alignItems: 'center',
     gap: 6,
-    fontSize: '0.92rem',
+    fontSize: '0.9rem',
     fontWeight: 600,
-    opacity: 0.95,
+    color: theme.palette.text.secondary,
   },
   link: {
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    textAlign: 'left',
-    minHeight: 104,
-    '& svg': { fontSize: 38 },
+    minHeight: 96,
   },
   linkWide: { gridColumn: 'span 2', [theme.breakpoints.down('sm')]: { gridColumn: 'span 3' } },
   info: {
@@ -182,21 +192,22 @@ const useStyles = makeStyles()((theme) => ({
     [theme.breakpoints.down('lg')]: { gridTemplateColumns: 'minmax(0, 1fr)' },
   },
   infoCard: {
-    borderRadius: 18,
+    borderRadius: 14,
     padding: theme.spacing(2, 2.5),
-    color: '#FFFFFF',
-    background: tile('#0A4A55', '#0E7490'),
+    color: theme.palette.text.primary,
+    background: theme.palette.background.paper,
+    border: `1px solid ${theme.palette.divider}`,
     display: 'flex',
     gap: theme.spacing(2),
     alignItems: 'flex-start',
-    boxShadow: '0 10px 24px -14px rgba(15, 23, 42, 0.55)',
     '& b': { fontWeight: 700 },
   },
   avatar: {
     width: 46,
     height: 46,
     borderRadius: 23,
-    background: '#F59E0B',
+    color: theme.palette.primary.main,
+    background: `${theme.palette.primary.main}1A`,
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
@@ -204,9 +215,9 @@ const useStyles = makeStyles()((theme) => ({
   },
   panel: {
     background: theme.palette.background.paper,
-    borderRadius: 18,
+    borderRadius: 14,
     padding: theme.spacing(2.5),
-    boxShadow: '0 10px 24px -18px rgba(15, 23, 42, 0.5)',
+    border: `1px solid ${theme.palette.divider}`,
   },
 }));
 
@@ -305,59 +316,32 @@ const XmDashboardPage = () => {
   };
 
   const counters = [
-    ['stock', 'Stock', <Inventory2Icon key="i" />, tile('#7C3AED', '#5B21B6'), true],
-    ['total', 'Total', <ShoppingCartIcon key="i" />, tile('#9D174D', '#6D28D9'), true],
-    ['online', 'Online', <DirectionsCarIcon key="i" />, tile('#0EA5E9', '#0369A1')],
-    ['offline', 'Offline', <CloudOffIcon key="i" />, tile('#14B8A6', '#0F766E')],
-    ['soon', 'Expiring Soon', <HourglassTopIcon key="i" />, tile('#22C55E', '#15803D')],
-    ['expired', 'Expired', <HourglassEmptyIcon key="i" />, tile('#334155', '#1E3A8A')],
-    ['activated', 'Activated', <AutoAwesomeIcon key="i" />, tile('#16A34A', '#166534')],
-    ['inactive', 'Inactive', <TouchAppIcon key="i" />, tile('#1D4ED8', '#1E3A8A')],
-    ['alerting', 'Alerting Devices', <WarningAmberIcon key="i" />, tile('#F97316', '#DC2626')],
-    ['following', 'Following', <FavoriteBorderIcon key="i" />, tile('#38BDF8', '#2563EB')],
+    ['stock', 'Stock', <Inventory2Icon key="i" />, tile('#7C3AED'), true],
+    ['total', 'Total', <ShoppingCartIcon key="i" />, tile('#9D174D'), true],
+    ['online', 'Online', <DirectionsCarIcon key="i" />, tile('#0EA5E9')],
+    ['offline', 'Offline', <CloudOffIcon key="i" />, tile('#14B8A6')],
+    ['soon', 'Expiring Soon', <HourglassTopIcon key="i" />, tile('#22C55E')],
+    ['expired', 'Expired', <HourglassEmptyIcon key="i" />, tile('#334155')],
+    ['activated', 'Activated', <AutoAwesomeIcon key="i" />, tile('#16A34A')],
+    ['inactive', 'Inactive', <TouchAppIcon key="i" />, tile('#1D4ED8')],
+    ['alerting', 'Alerting Devices', <WarningAmberIcon key="i" />, tile('#F97316')],
+    ['following', 'Following', <FavoriteBorderIcon key="i" />, tile('#38BDF8')],
   ];
 
   const links = [
-    [
-      'Monitor',
-      <DesktopWindowsIcon key="i" />,
-      tile('#06B6D4', '#0284C7'),
-      () => navigate('/'),
-      false,
-    ],
-    [
-      'Report',
-      <BarChartIcon key="i" />,
-      tile('#475569', '#1E293B'),
-      () => setSection('report'),
-      true,
-    ],
-    ['Geo Fence', <FenceIcon key="i" />, tile('#0284C7', '#075985'), () => navigate('/geofences')],
-    [
-      'Account',
-      <ManageAccountsIcon key="i" />,
-      tile('#7E22CE', '#581C87'),
-      () => navigate('/dealer'),
-    ],
+    ['Monitor', <DesktopWindowsIcon key="i" />, tile('#06B6D4'), () => navigate('/'), false],
+    ['Report', <BarChartIcon key="i" />, tile('#475569'), () => setSection('report'), true],
+    ['Geo Fence', <FenceIcon key="i" />, tile('#0284C7'), () => navigate('/geofences')],
+    ['Account', <ManageAccountsIcon key="i" />, tile('#7E22CE'), () => navigate('/dealer')],
     [
       'Device Management',
       <RouterIcon key="i" />,
-      tile('#0D9488', '#115E59'),
+      tile('#0D9488'),
       () => navigate('/settings/devices'),
     ],
-    [
-      'Command',
-      <TerminalIcon key="i" />,
-      tile('#2563EB', '#1E40AF'),
-      () => navigate('/settings/commands'),
-    ],
-    ['POI', <FlagIcon key="i" />, tile('#15803D', '#14532D'), () => navigate('/geofences')],
-    [
-      'Alerts',
-      <NotificationsActiveIcon key="i" />,
-      tile('#B91C1C', '#7F1D1D'),
-      () => navigate('/events'),
-    ],
+    ['Command', <TerminalIcon key="i" />, tile('#2563EB'), () => navigate('/settings/commands')],
+    ['POI', <FlagIcon key="i" />, tile('#15803D'), () => navigate('/geofences')],
+    ['Alerts', <NotificationsActiveIcon key="i" />, tile('#B91C1C'), () => navigate('/events')],
   ];
 
   const type = admin ? 'Administrator' : (user.userLimit || 0) !== 0 ? 'Distributor' : 'User';
@@ -366,7 +350,7 @@ const XmDashboardPage = () => {
     contact: server.attributes?.['xm.provider.contact'] || '',
     phone: server.attributes?.['xm.provider.phone'] || '',
   };
-  const appUrl = server.attributes?.['xm.appUrl'] || APP_URL;
+  const appUrl = APP_URL;
 
   const overview = (
     <>
@@ -376,14 +360,14 @@ const XmDashboardPage = () => {
             <div
               key={key}
               className={cx(classes.card, big && classes.big)}
-              style={{ background }}
+              style={{ '--accent': background }}
               onClick={() => setList({ key, title: label, vehicles: groups[key] })}
             >
+              <div className={classes.cardTop}>
+                <span className={classes.label}>{label}</span>
+                <span className={classes.chip}>{icon}</span>
+              </div>
               <span className={classes.value}>{data ? groups[key].length : '…'}</span>
-              <span className={classes.label}>
-                {icon}
-                {label}
-              </span>
             </div>
           ))}
         </div>
@@ -392,11 +376,14 @@ const XmDashboardPage = () => {
             <div
               key={label}
               className={cx(classes.card, classes.link, wide && classes.linkWide)}
-              style={{ background }}
+              style={{ '--accent': background }}
               onClick={onClick}
             >
-              {icon}
-              <span className={classes.label} style={{ fontSize: '1rem', fontWeight: 700 }}>
+              <span className={classes.chip}>{icon}</span>
+              <span
+                className={classes.label}
+                style={{ fontSize: '0.98rem', fontWeight: 700, color: 'inherit' }}
+              >
                 {label}
               </span>
             </div>
@@ -443,19 +430,31 @@ const XmDashboardPage = () => {
           style={{ alignItems: 'center', justifyContent: 'space-between' }}
         >
           <Box>
-            <Typography fontWeight={800}>Scan QR code to download App</Typography>
+            <Typography fontWeight={800}>Scan to get the app</Typography>
+            <Typography variant="body2" color="textSecondary">
+              Opens XMart Track on Google Play
+            </Typography>
             <Button
               size="small"
               variant="contained"
-              color="inherit"
-              sx={{ mt: 1, color: '#0A4A55' }}
+              disableElevation
               startIcon={<NotificationsActiveIcon />}
+              sx={{ mt: 1, whiteSpace: 'nowrap' }}
               onClick={() => navigate('/events')}
             >
               {`Alerts (${events.length})`}
             </Button>
           </Box>
-          <Box sx={{ background: '#FFFFFF', p: 0.75, borderRadius: 2, lineHeight: 0 }}>
+          <Box
+            sx={{
+              background: '#FFFFFF',
+              p: 0.75,
+              borderRadius: 2,
+              lineHeight: 0,
+              border: 1,
+              borderColor: 'divider',
+            }}
+          >
             <QRCode value={appUrl} size={92} />
           </Box>
         </div>
