@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
+import ViewQuiltIcon from '@mui/icons-material/ViewQuiltOutlined';
+import LanguageIcon from '@mui/icons-material/Language';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -296,7 +298,7 @@ export const DeviceSearch = () => {
   );
 };
 
-export const LanguageSelector = () => {
+export const LanguageSelector = ({ globe }) => {
   const dispatch = useDispatch();
   const { languages, language, setLocalLanguage } = useLocalization();
   const user = useSelector((state) => state.session.user);
@@ -320,7 +322,21 @@ export const LanguageSelector = () => {
       size="small"
       value={language}
       onChange={(e) => changeLanguage(e.target.value)}
-      sx={{ minWidth: 130 }}
+      startAdornment={
+        globe ? (
+          <LanguageIcon fontSize="small" sx={{ mr: 1, color: 'text.secondary' }} />
+        ) : undefined
+      }
+      sx={
+        globe
+          ? {
+              minWidth: 130,
+              borderRadius: 999,
+              fontWeight: 600,
+              '& fieldset': { borderColor: 'divider' },
+            }
+          : { minWidth: 130 }
+      }
     >
       {Object.entries(languages).map(([code, { name }]) => (
         <MenuItem key={code} value={code}>
@@ -331,7 +347,7 @@ export const LanguageSelector = () => {
   );
 };
 
-export const UserMenu = () => {
+export const UserMenu = ({ onClassic }) => {
   const { classes } = useStyles();
   const navigate = useNavigate();
   const t = useTranslation();
@@ -365,6 +381,19 @@ export const UserMenu = () => {
         anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
         transformOrigin={{ vertical: 'top', horizontal: 'right' }}
       >
+        {onClassic && (
+          <MenuItem
+            onClick={() => {
+              setAnchorEl(null);
+              onClassic();
+            }}
+          >
+            <ListItemIcon>
+              <ViewQuiltIcon fontSize="small" />
+            </ListItemIcon>
+            Classic design
+          </MenuItem>
+        )}
         {!readonly && (
           <MenuItem onClick={() => go(`/settings/user/${user.id}`)}>
             <ListItemIcon>

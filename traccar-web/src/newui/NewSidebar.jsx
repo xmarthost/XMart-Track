@@ -1,20 +1,21 @@
 import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useSelector } from 'react-redux';
-import { Badge, ButtonBase, Collapse, Tooltip, Typography } from '@mui/material';
+import { Badge, Button, ButtonBase, Collapse, Tooltip, Typography } from '@mui/material';
 import { makeStyles } from 'tss-react/mui';
+import HomeIcon from '@mui/icons-material/HomeOutlined';
 import SpaceDashboardIcon from '@mui/icons-material/SpaceDashboardOutlined';
+import SupportAgentIcon from '@mui/icons-material/SupportAgentOutlined';
+import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
 import PlaceIcon from '@mui/icons-material/PlaceOutlined';
 import NotificationsActiveIcon from '@mui/icons-material/NotificationsActiveOutlined';
 import HistoryIcon from '@mui/icons-material/History';
 import BarChartIcon from '@mui/icons-material/BarChart';
 import HexagonOutlinedIcon from '@mui/icons-material/HexagonOutlined';
-import NearMeIcon from '@mui/icons-material/NearMeOutlined';
 import PeopleIcon from '@mui/icons-material/PeopleOutlined';
 import NotificationsIcon from '@mui/icons-material/NotificationsNoneOutlined';
 import BuildIcon from '@mui/icons-material/BuildOutlined';
 import SettingsIcon from '@mui/icons-material/SettingsOutlined';
-import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import InsightsIcon from '@mui/icons-material/InsightsOutlined';
 import LayersIcon from '@mui/icons-material/LayersOutlined';
 import RouteIcon from '@mui/icons-material/RouteOutlined';
@@ -44,15 +45,16 @@ import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import { useAdministrator, useManager, useRestriction } from '../common/util/permissions';
 import usePersistedState from '../common/util/usePersistedState';
 import xmartIcon from '../resources/images/xmart-icon.png';
+import sidebarCar from '../resources/images/sidebar-car.webp';
 
-export const SIDEBAR_WIDTH = 228;
+export const SIDEBAR_WIDTH = 252;
 export const SIDEBAR_COLLAPSED = 68;
 
 const useStyles = makeStyles()((theme) => ({
   root: {
     display: 'flex',
     flexDirection: 'column',
-    backgroundColor: theme.palette.background.paper,
+    backgroundColor: theme.palette.mode === 'dark' ? theme.palette.background.paper : '#F7F9FD',
     borderRight: `1px solid ${theme.palette.divider}`,
     transition: 'width 160ms ease',
     overflow: 'hidden',
@@ -98,6 +100,7 @@ const useStyles = makeStyles()((theme) => ({
     padding: theme.spacing(1, 1.25),
     margin: theme.spacing(0.25, 0),
     borderRadius: 10,
+    minHeight: 44,
     color: theme.palette.text.primary,
     transition: 'background-color 120ms',
     '&:hover': { backgroundColor: theme.palette.action.hover },
@@ -106,8 +109,8 @@ const useStyles = makeStyles()((theme) => ({
   active: {
     backgroundColor: theme.palette.primary.main,
     color: theme.palette.primary.contrastText,
-    boxShadow: `0 6px 14px ${theme.palette.primary.main}40`,
     '& svg': { color: theme.palette.primary.contrastText },
+    '& span': { fontWeight: 600 },
     '&:hover': { backgroundColor: theme.palette.primary.dark },
   },
   parentActive: {
@@ -117,8 +120,8 @@ const useStyles = makeStyles()((theme) => ({
   label: {
     flex: 1,
     textAlign: 'left',
-    fontSize: '0.86rem',
-    fontWeight: 600,
+    fontSize: '0.9rem',
+    fontWeight: 500,
     whiteSpace: 'nowrap',
   },
   child: {
@@ -145,6 +148,46 @@ const useStyles = makeStyles()((theme) => ({
     '& svg': { color: theme.palette.primary.main },
     backgroundColor: `${theme.palette.primary.main}14`,
   },
+  count: {
+    minWidth: 22,
+    height: 22,
+    padding: '0 6px',
+    borderRadius: 11,
+    backgroundColor: theme.palette.error.main,
+    color: '#fff',
+    fontSize: '0.72rem',
+    fontWeight: 700,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  chevron: { fontSize: '18px !important' },
+  support: {
+    margin: theme.spacing(1, 1.75, 0),
+    padding: theme.spacing(1.5),
+    borderRadius: 12,
+    backgroundColor: theme.palette.mode === 'dark' ? theme.palette.action.hover : '#EAF6F6',
+  },
+  supportHead: { display: 'flex', alignItems: 'center', gap: theme.spacing(1.25) },
+  supportIcon: { fontSize: '34px !important', color: theme.palette.primary.main },
+  supportTitle: { fontWeight: 800, fontSize: '0.9rem', lineHeight: 1.2 },
+  supportSub: { fontSize: '0.74rem', color: theme.palette.text.secondary, lineHeight: 1.3 },
+  supportButton: {
+    marginTop: theme.spacing(1.25),
+    borderRadius: 999,
+    textTransform: 'none',
+    fontWeight: 700,
+    backgroundColor: theme.palette.background.paper,
+  },
+  car: {
+    display: 'block',
+    width: '100%',
+    height: 'auto',
+    marginTop: theme.spacing(-1),
+    pointerEvents: 'none',
+    flexShrink: 0,
+    '@media (max-height: 760px)': { display: 'none' },
+  },
   collapse: {
     display: 'flex',
     justifyContent: 'center',
@@ -163,7 +206,8 @@ const NewSidebar = () => {
   const readonly = useRestriction('readonly');
   const disableReports = useRestriction('disableReports');
   const user = useSelector((state) => state.session.user);
-  const title = useSelector((state) => state.session.server.attributes.title);
+  const serverAttributes = useSelector((state) => state.session.server.attributes);
+  const title = serverAttributes.title;
   const socket = useSelector((state) => state.session.socket);
   const eventCount = useSelector((state) => state.events.items.length);
   const [collapsed, setCollapsed] = usePersistedState('xmSidebarCollapsed', false);
@@ -174,7 +218,14 @@ const NewSidebar = () => {
   const full = pathname + search;
 
   const items = [
-    { key: 'fleet', label: 'Dashboard', icon: <SpaceDashboardIcon />, path: '/fleet' },
+    {
+      key: 'home',
+      label: 'Dashboard',
+      icon: <HomeIcon />,
+      path: '/fleet',
+      active: here('/fleet') || here('/dashboard'),
+      plain: true,
+    },
     {
       key: 'live',
       label: 'Live Tracking',
@@ -187,22 +238,26 @@ const NewSidebar = () => {
       active: pathname === '/' || here('/position') || here('/tracking'),
     },
     !readonly && {
-      key: 'alarms',
-      label: 'Alarm Console',
-      icon: (
-        <Badge color="error" badgeContent={eventCount} max={99}>
-          <NotificationsActiveIcon />
-        </Badge>
-      ),
-      path: '/alarm-console',
+      key: 'objects',
+      label: 'Vehicles / Objects',
+      icon: <DirectionsCarIcon />,
+      active: here('/objects') || here('/settings/device') || here('/settings/groups'),
+      children: [
+        { icon: <DirectionsCarIcon />, label: 'All Devices', path: '/objects' },
+        { icon: <AddCircleIcon />, label: 'Add Device', path: '/objects?add=1' },
+        { icon: <FolderIcon />, label: 'Groups', path: '/settings/groups' },
+        { icon: <BadgeIcon />, label: 'Drivers', path: '/settings/drivers' },
+        { icon: <TerminalIcon />, label: 'Commands', path: '/settings/commands' },
+      ],
     },
     { key: 'replay', label: 'Playback', icon: <HistoryIcon />, path: '/replay' },
     !disableReports && {
       key: 'reports',
       label: 'Reports',
       icon: <BarChartIcon />,
-      active: here('/reports'),
+      active: (here('/reports') && !here('/reports/audit')) || here('/fleet-stats'),
       children: [
+        { icon: <SpaceDashboardIcon />, label: 'Fleet Overview', path: '/fleet-stats' },
         { icon: <InsightsIcon />, label: 'Statistics', path: '/reports/dashboard' },
         { icon: <LayersIcon />, label: 'Combined', path: '/reports/combined' },
         { icon: <RouteIcon />, label: 'Trips', path: '/reports/trips' },
@@ -222,44 +277,18 @@ const NewSidebar = () => {
         active: here('/geofences') || here('/settings/geofence'),
       },
     !readonly && {
-      key: 'objects',
-      label: 'Objects',
-      icon: <NearMeIcon />,
-      active: here('/objects') || here('/settings/device') || here('/settings/groups'),
-      children: [
-        { icon: <DirectionsCarIcon />, label: 'All Devices', path: '/objects' },
-        { icon: <AddCircleIcon />, label: 'Add Device', path: '/objects?add=1' },
-        { icon: <FolderIcon />, label: 'Groups', path: '/settings/groups' },
-        { icon: <BadgeIcon />, label: 'Drivers', path: '/settings/drivers' },
-        { icon: <TerminalIcon />, label: 'Commands', path: '/settings/commands' },
-      ],
-    },
-    manager && {
-      key: 'management',
-      label: 'Management',
-      icon: <PeopleIcon />,
-      active:
-        here('/settings/users') || here('/settings/user') || here('/dealer') || here('/dashboard'),
-      children: [
-        { icon: <GroupIcon />, label: 'Users / Customers', path: '/settings/users' },
-        {
-          icon: <StorefrontIcon />,
-          label: admin ? 'Admin Portal' : 'Dealer Portal',
-          path: '/dealer',
-        },
-        { icon: <DashboardIcon />, label: 'Dealer Dashboard', path: '/dashboard' },
-      ],
-    },
-    !readonly && {
       key: 'alerts',
       label: 'Alerts',
       icon: <NotificationsIcon />,
+      badge: eventCount,
       active:
+        here('/alarm-console') ||
         here('/events') ||
         here('/event') ||
         here('/settings/notification') ||
         here('/settings/sms-alerts'),
       children: [
+        { icon: <NotificationsActiveIcon />, label: 'Alarm Console', path: '/alarm-console' },
         { icon: <HistoryToggleOffIcon />, label: 'Alert History', path: '/events' },
         { icon: <TuneIcon />, label: 'Alert Settings', path: '/settings/notifications' },
         admin && {
@@ -276,10 +305,26 @@ const NewSidebar = () => {
       path: '/settings/maintenances',
       active: here('/settings/maintenance'),
     },
+    manager && {
+      key: 'management',
+      label: 'Management',
+      icon: <PeopleIcon />,
+      active: here('/settings/users') || here('/settings/user') || here('/dealer'),
+      children: [
+        { icon: <GroupIcon />, label: 'Users / Customers', path: '/settings/users' },
+        {
+          icon: <StorefrontIcon />,
+          label: admin ? 'Admin Portal' : 'Dealer Portal',
+          path: '/dealer',
+        },
+        { icon: <DashboardIcon />, label: 'Dealer Dashboard', path: '/dashboard' },
+      ],
+    },
     {
       key: 'setup',
-      label: 'Setup',
+      label: 'Settings',
       icon: <SettingsIcon />,
+      plain: true,
       active:
         here('/settings/preferences') ||
         here('/settings/integrations') ||
@@ -299,6 +344,12 @@ const NewSidebar = () => {
     },
   ].filter(Boolean);
 
+  // the dealer's (or the server's) support number: WhatsApp chat when it is a mobile number
+  const phone = String(serverAttributes?.['xm.provider.phone'] || '').replace(/[^0-9+]/g, '');
+  const supportLink = phone
+    ? `https://wa.me/${phone.replace(/^\+/, '').replace(/^0/, '92')}`
+    : null;
+
   const isActive = (item) => (item.active !== undefined ? item.active : here(item.path));
 
   return (
@@ -316,9 +367,7 @@ const NewSidebar = () => {
             {title ? (
               <Typography className={classes.brandText}>{title}</Typography>
             ) : (
-              <Typography className={classes.brandText}>
-                XMart <span>Track</span>
-              </Typography>
+              <Typography className={classes.brandText}>XMart Track</Typography>
             )}
             <Typography className={classes.brandSub}>GPS FLEET TRACKING</Typography>
           </div>
@@ -351,10 +400,14 @@ const NewSidebar = () => {
             >
               {item.icon}
               {!collapsed && <span className={classes.label}>{item.label}</span>}
-              {!collapsed && item.children && (
-                <ExpandMoreIcon
+              {!collapsed && item.badge > 0 && (
+                <span className={classes.count}>{item.badge > 99 ? '99+' : item.badge}</span>
+              )}
+              {!collapsed && !item.plain && !item.badge && (
+                <ChevronRightIcon
+                  className={classes.chevron}
                   style={{
-                    transform: expanded ? 'rotate(180deg)' : 'none',
+                    transform: expanded ? 'rotate(90deg)' : 'none',
                     transition: 'transform 150ms',
                   }}
                 />
@@ -393,6 +446,31 @@ const NewSidebar = () => {
           );
         })}
       </div>
+      {!collapsed && (
+        <div className={classes.support}>
+          <div className={classes.supportHead}>
+            <SupportAgentIcon className={classes.supportIcon} />
+            <div>
+              <Typography className={classes.supportTitle}>24/7 Support</Typography>
+              <Typography className={classes.supportSub}>We are here to help you</Typography>
+            </div>
+          </div>
+          <Button
+            fullWidth
+            variant="outlined"
+            size="small"
+            endIcon={<ArrowForwardIcon />}
+            className={classes.supportButton}
+            href={supportLink || undefined}
+            target={supportLink ? '_blank' : undefined}
+            rel="noreferrer"
+            onClick={supportLink ? undefined : () => navigate('/settings/preferences')}
+          >
+            Contact Support
+          </Button>
+        </div>
+      )}
+      {!collapsed && <img src={sidebarCar} alt="" className={classes.car} />}
       <ButtonBase className={classes.collapse} onClick={() => setCollapsed(!collapsed)}>
         {collapsed ? <ChevronRightIcon /> : <ChevronLeftIcon />}
       </ButtonBase>

@@ -73,6 +73,7 @@ const XmPlaybackPage = lazy(() => import('./other/XmPlaybackPage'));
 const LiveTrackingPage = lazy(() => import('./newui/LiveTrackingPage'));
 const NewPlaybackPage = lazy(() => import('./newui/PlaybackPage'));
 const AlarmConsolePage = lazy(() => import('./newui/AlarmConsolePage'));
+const HomeDashboardPage = lazy(() => import('./newui/HomeDashboardPage'));
 const FleetDashboardPage = lazy(() => import('./newui/FleetDashboardPage'));
 const ObjectsPage = lazy(() => import('./newui/ObjectsPage'));
 const MePage = lazy(() => import('./mobile/MePage'));
@@ -158,13 +159,15 @@ const Navigation = () => {
             element={<UiRoute classic={<XmPlaybackPage />} modern={<NewPlaybackPage />} />}
           />
           <Route path="alarm-console" element={<AlarmConsolePage />} />
-          <Route path="fleet" element={<FleetDashboardPage />} />
+          <Route path="fleet" element={<HomeDashboardPage />} />
+          <Route path="fleet-stats" element={<FleetDashboardPage />} />
           <Route path="objects" element={<ObjectsPage />} />
           <Route path="replay-classic" element={<ReplayPage />} />
           <Route path="tracking/:id" element={<TrackingPage />} />
           <Route path="me" element={<MePage />} />
           <Route path="dealer" element={<DealerPage />} />
-          <Route path="dashboard" element={<XmDashboardPage />} />
+          <Route path="dashboard" element={<HomeDashboardPage />} />
+          <Route path="dealer-tools" element={<XmDashboardPage />} />
           <Route path="device-commands/:id" element={<DeviceCommandsPage />} />
           <Route path="device-more/:id" element={<DeviceMorePage />} />
           <Route path="events" element={<EventsPage />} />

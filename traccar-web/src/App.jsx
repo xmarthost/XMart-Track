@@ -19,6 +19,7 @@ import EventNotifier from './common/components/xmart/EventNotifier';
 import NewHeader from './newui/NewHeader';
 import NewSidebar from './newui/NewSidebar';
 import { useUiMode } from './newui/uiMode';
+import { homeTab } from './newui/homeTab';
 
 const useStyles = makeStyles()(() => ({
   page: {
@@ -96,17 +97,18 @@ const App = () => {
   if (user == null) {
     return <Loader />;
   }
-  // dealers start on their dashboard (once per browser session; Monitor stays one click away).
-  // Redirected before the map page renders, so its own URL update cannot send the dealer back.
-  const dealer = !user.administrator && (user.userLimit || 0) !== 0;
+  // everyone starts on the dashboard (once per browser session; the live map stays one click away),
+  // unless "Live Tracking" was chosen under "Display this tab by default".
+  // Redirected before the map page renders, so its own URL update cannot send the user back.
   if (
-    dealer &&
     location.pathname === '/' &&
     !location.search &&
     !window.sessionStorage.getItem('xmDealerHome')
   ) {
     window.sessionStorage.setItem('xmDealerHome', '1');
-    return <Navigate to="/dashboard" replace />;
+    if (homeTab() !== 'live') {
+      return <Navigate to="/fleet" replace />;
+    }
   }
   if (termsUrl && !user.attributes.termsAccepted) {
     return <TermsDialog open onCancel={() => navigate('/login')} onAccept={() => acceptTerms()} />;

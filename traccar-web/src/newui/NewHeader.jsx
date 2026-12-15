@@ -1,7 +1,7 @@
 import { createElement, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useSelector } from 'react-redux';
-import { Badge, Box, Button, ButtonBase, IconButton, Tooltip, Typography } from '@mui/material';
+import { Badge, Box, ButtonBase, IconButton, Tooltip, Typography } from '@mui/material';
 import { makeStyles } from 'tss-react/mui';
 import WbSunnyIcon from '@mui/icons-material/WbSunnyOutlined';
 import CloudIcon from '@mui/icons-material/CloudOutlined';
@@ -9,10 +9,7 @@ import ThunderstormIcon from '@mui/icons-material/ThunderstormOutlined';
 import WaterDropIcon from '@mui/icons-material/WaterDropOutlined';
 import PlaceIcon from '@mui/icons-material/Place';
 import RouteIcon from '@mui/icons-material/Route';
-import SpeedIcon from '@mui/icons-material/Speed';
-import EventBusyIcon from '@mui/icons-material/EventBusyOutlined';
 import NotificationsIcon from '@mui/icons-material/NotificationsNone';
-import ViewQuiltIcon from '@mui/icons-material/ViewQuiltOutlined';
 import { LanguageSelector, UserMenu } from '../common/components/xmart/AppHeader';
 import UnifiedSearch from './UnifiedSearch';
 import useTodayKm from './useTodayKm';
@@ -42,7 +39,7 @@ const useStyles = makeStyles()((theme) => ({
     alignItems: 'center',
     gap: theme.spacing(1.5),
     padding: theme.spacing(0.75, 1.5),
-    borderRadius: 12,
+    borderRadius: 999,
     border: `1px solid ${theme.palette.divider}`,
     backgroundColor: theme.palette.background.default,
     whiteSpace: 'nowrap',
@@ -63,7 +60,8 @@ const useStyles = makeStyles()((theme) => ({
   },
   divider: {
     width: 1,
-    alignSelf: 'stretch',
+    height: 28,
+    flexShrink: 0,
     backgroundColor: theme.palette.divider,
   },
   spacer: { flex: 1 },
@@ -144,94 +142,43 @@ const WeatherGlyph = ({ code }) => {
   return createElement(weatherIcon(code), { fontSize: 'small', sx: { color: '#F59E0B' } });
 };
 
-// next to the search: what the status box on the map does not show. Km driven today by the vehicles
-// (own, or the chosen customer's), the top speed today, and vehicles whose subscription ends soon.
-const DAY = 24 * 3600 * 1000;
-const HeaderStats = ({ navigate }) => {
+// "Today / n km": km driven today by the vehicles (own, or the chosen customer's), Pakistan time
+const TodayKm = ({ navigate }) => {
   const devices = useSelector((state) => state.devices.items);
   const customer = useSelector((state) => state.devices.customer);
-  const scoped = useMemo(() => {
-    const ids = customer ? new Set(customer.deviceIds) : null;
-    return Object.values(devices).filter((d) => !ids || ids.has(d.id));
+  const ids = useMemo(() => {
+    const only = customer ? new Set(customer.deviceIds) : null;
+    return Object.values(devices)
+      .filter((d) => !only || only.has(d.id))
+      .map((d) => d.id);
   }, [devices, customer]);
-  const today = useTodayKm(useMemo(() => scoped.map((d) => d.id), [scoped]));
-  const { km, top, topName } = useMemo(() => {
-    let meters = 0;
-    let best = 0;
-    let name = '';
-    scoped.forEach((d) => {
-      const row = today[d.id];
-      if (!row) return;
-      meters += row.distance || 0;
-      if ((row.maxSpeed || 0) > best) {
-        best = row.maxSpeed;
-        name = d.name;
-      }
-    });
-    return { km: meters / 1000, top: Math.round(best * 1.852), topName: name };
-  }, [scoped, today]);
-  const expiring = useMemo(() => {
-    const now = Date.now();
-    return scoped.filter((d) => {
-      const t = d.expirationTime ? new Date(d.expirationTime).getTime() : null;
-      return t && t > now && t < now + 30 * DAY;
-    }).length;
-  }, [scoped]);
+  const today = useTodayKm(ids);
+  const km = useMemo(
+    () => Object.values(today).reduce((sum, row) => sum + (row?.distance || 0), 0) / 1000,
+    [today],
+  );
   const loaded = Object.keys(today).length > 0;
   return (
-    <Box sx={{ display: 'flex', gap: 0.75, flexShrink: 0 }}>
-      <Tooltip title="Distance driven today by all vehicles (Pakistan time) — open the fleet dashboard">
-        <ButtonBase onClick={() => navigate('/fleet')} sx={pillSx('#0F766E')}>
-          <RouteIcon sx={{ fontSize: 16 }} />
-          <span style={{ fontWeight: 600 }}>Today</span>
-          {loaded
-            ? `${km.toLocaleString('en-US', { maximumFractionDigits: km < 100 ? 1 : 0 })} km`
-            : '…'}
-        </ButtonBase>
-      </Tooltip>
-      {loaded && top > 0 && (
-        <Tooltip title={`Highest speed today: ${topName}`}>
-          <ButtonBase
-            onClick={() => navigate('/fleet')}
-            sx={pillSx(top > 100 ? '#DC2626' : '#2563EB')}
-          >
-            <SpeedIcon sx={{ fontSize: 16 }} />
-            <span style={{ fontWeight: 600 }}>Top</span>
-            {`${top} km/h`}
-          </ButtonBase>
-        </Tooltip>
-      )}
-      {expiring > 0 && (
-        <Tooltip title="Vehicles whose subscription ends in the next 30 days — open the list">
-          <ButtonBase
-            onClick={() => navigate('/objects', { state: { status: 'all', sort: 'expiry' } })}
-            sx={pillSx('#D97706')}
-          >
-            <EventBusyIcon sx={{ fontSize: 16 }} />
-            <span style={{ fontWeight: 600 }}>Expiring</span>
-            {expiring}
-          </ButtonBase>
-        </Tooltip>
-      )}
-    </Box>
+    <Tooltip title="Distance driven today by all vehicles (Pakistan time)">
+      <ButtonBase
+        onClick={() => navigate('/reports/summary')}
+        sx={{ display: 'flex', alignItems: 'center', gap: 1.2, px: 0.5, borderRadius: 2 }}
+      >
+        <RouteIcon sx={{ color: 'primary.main' }} />
+        <Box sx={{ textAlign: 'left', lineHeight: 1.15 }}>
+          <Typography sx={{ fontSize: '0.72rem', color: 'text.secondary', lineHeight: 1.2 }}>
+            Today
+          </Typography>
+          <Typography sx={{ fontSize: '0.92rem', fontWeight: 800, lineHeight: 1.2 }}>
+            {loaded
+              ? `${km.toLocaleString('en-US', { maximumFractionDigits: km < 100 ? 1 : 0 })} km`
+              : '0 km'}
+          </Typography>
+        </Box>
+      </ButtonBase>
+    </Tooltip>
   );
 };
-
-const pillSx = (color) => ({
-  display: 'flex',
-  alignItems: 'center',
-  gap: 0.6,
-  px: 1.1,
-  py: 0.6,
-  borderRadius: 2.5,
-  fontSize: '0.8rem',
-  fontWeight: 800,
-  color,
-  border: '1px solid',
-  borderColor: `${color}33`,
-  backgroundColor: `${color}0F`,
-  whiteSpace: 'nowrap',
-});
 
 const NewHeader = () => {
   const { classes } = useStyles();
@@ -249,7 +196,7 @@ const NewHeader = () => {
     const timer = setTimeout(() => {
       import('./PlaybackPage');
       import('./AlarmConsolePage');
-      import('./FleetDashboardPage');
+      import('./HomeDashboardPage');
       import('./ObjectsPage');
     }, 4000);
     return () => clearTimeout(timer);
@@ -257,6 +204,17 @@ const NewHeader = () => {
 
   return (
     <header className={classes.root}>
+      <Box
+        sx={{
+          flex: '1 1 340px',
+          minWidth: 200,
+          maxWidth: 520,
+          '& .MuiOutlinedInput-root': { borderRadius: 999, backgroundColor: 'background.default' },
+        }}
+      >
+        <UnifiedSearch manager={manager} />
+      </Box>
+      <div className={classes.spacer} />
       {weather?.temperature != null && (
         <Tooltip
           title={weather.pressure != null ? `Pressure ${Math.round(weather.pressure)} hPa` : ''}
@@ -275,31 +233,23 @@ const NewHeader = () => {
           </div>
         </Tooltip>
       )}
-      <Box sx={{ flex: '1 1 300px', minWidth: 200, maxWidth: 480 }}>
-        <UnifiedSearch manager={manager} />
-      </Box>
-      <HeaderStats navigate={navigate} />
-      <div className={classes.spacer} />
-      <Tooltip title="Go back to the classic XMart design">
-        <Button
-          variant="text"
-          color="inherit"
-          className={classes.classic}
-          startIcon={<ViewQuiltIcon />}
-          onClick={() => setUi('classic')}
-        >
-          Classic
-        </Button>
-      </Tooltip>
+      <div className={classes.divider} />
+      <TodayKm navigate={navigate} />
       {!readonly && (
-        <IconButton onClick={() => navigate('/alarm-console')}>
-          <Badge color="error" badgeContent={eventCount} max={99}>
-            <NotificationsIcon />
-          </Badge>
-        </IconButton>
+        <>
+          <div className={classes.divider} />
+          <Tooltip title="Alerts">
+            <IconButton onClick={() => navigate('/alarm-console')}>
+              <Badge color="error" badgeContent={eventCount} max={99}>
+                <NotificationsIcon />
+              </Badge>
+            </IconButton>
+          </Tooltip>
+        </>
       )}
-      <Box sx={{ flexShrink: 0, '& .MuiInputBase-root': { minWidth: '112px !important' } }}>
-        <LanguageSelector />
+      <div className={classes.divider} />
+      <Box sx={{ flexShrink: 0, '& .MuiInputBase-root': { minWidth: '128px !important' } }}>
+        <LanguageSelector globe />
       </Box>
       <Box
         sx={{
@@ -312,7 +262,7 @@ const NewHeader = () => {
           },
         }}
       >
-        <UserMenu />
+        <UserMenu onClassic={() => setUi('classic')} />
       </Box>
     </header>
   );

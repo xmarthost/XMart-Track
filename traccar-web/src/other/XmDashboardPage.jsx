@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import dayjs from 'dayjs';
 import QRCode from 'react-qr-code';
 import {
@@ -238,11 +238,15 @@ const XmDashboardPage = () => {
   const [data, setData] = useState(null);
   const [fleet, setFleet] = useState(null);
   const [version, setVersion] = useState(0);
-  const [section, setSection] = useState('account');
+  // opened from the dashboard's "Dealer tools" menu: /dealer-tools?section=sale
+  const asked = new URLSearchParams(useLocation().search).get('section');
+  const [section, setSection] = useState(
+    ['messages', 'virtual', 'alias', 'report'].includes(asked) ? asked : 'account',
+  );
   const [defaultTab, setDefaultTab] = useState(
     () => window.localStorage.getItem(TAB_KEY) || 'overview',
   );
-  const [tab, setTab] = useState(defaultTab);
+  const [tab, setTab] = useState(['sale', 'coins'].includes(asked) ? asked : defaultTab);
   const [list, setList] = useState(null); // { title, vehicles } shown in a dialog
 
   useAsyncTask(
