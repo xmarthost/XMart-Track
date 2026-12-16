@@ -8,6 +8,7 @@ import RemoveIcon from '@mui/icons-material/Remove';
 import LabelIcon from '@mui/icons-material/LabelOutlined';
 import BubbleChartIcon from '@mui/icons-material/BubbleChartOutlined';
 import MyLocationIcon from '@mui/icons-material/MyLocation';
+import TvIcon from '@mui/icons-material/Tv';
 import FullscreenIcon from '@mui/icons-material/Fullscreen';
 import ExpandLessIcon from '@mui/icons-material/ExpandLess';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
@@ -135,6 +136,7 @@ export const MapToolbar = ({
   follow,
   setFollow,
   onFullscreen,
+  onTv,
 }) => {
   const { classes } = useStyles();
   return (
@@ -163,6 +165,14 @@ export const MapToolbar = ({
         onClick={() => setFollow(!follow)}
       />
       <Tool icon={<FullscreenIcon />} label="Fullscreen" onClick={onFullscreen} />
+      {onTv && (
+        <Tool
+          icon={<TvIcon />}
+          label="TV Mode"
+          title="Full screen show of the moving vehicles, one after another"
+          onClick={onTv}
+        />
+      )}
     </div>
   );
 };

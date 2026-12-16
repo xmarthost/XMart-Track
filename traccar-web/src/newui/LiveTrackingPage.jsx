@@ -23,6 +23,7 @@ import VehicleList from './VehicleList';
 import DetailsPanel from './DetailsPanel';
 import { MapToolbar, StatusBox } from './MapOverlays';
 import { LiveCamera, LiveMarkers } from './LiveMapLayers';
+import TvMode from './TvMode';
 import useGlide from './useGlide';
 import useMapResize from './useMapResize';
 import { prefetchToday } from './playbackData';
@@ -86,6 +87,7 @@ const LiveTrackingPage = () => {
   const [follow, setFollow] = useState(true);
   const [listOpen, setListOpen] = useState(true);
   const [addOpen, setAddOpen] = useState(false);
+  const [tv, setTv] = useState(false);
   const [, setNow] = useState(0);
 
   // fresh vehicle list on open (like the classic Monitor)
@@ -198,6 +200,26 @@ const LiveTrackingPage = () => {
     else element?.requestFullscreen?.();
   };
 
+  // TV Mode starts in full screen (a browser allows full screen only from a click)
+  const startTv = () => {
+    document
+      .getElementById('xm-live-map')
+      ?.requestFullscreen?.()
+      ?.catch?.(() => {});
+    setTv(true);
+  };
+  const stopTv = useCallback(() => {
+    setTv(false);
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  }, []);
+  const movingRows = useMemo(
+    () =>
+      scoped
+        .filter((r) => r.status === 'moving' && positions[r.device.id])
+        .map((r) => ({ device: r.device, position: positions[r.device.id] })),
+    [scoped, positions],
+  );
+
   return (
     <div className={classes.root}>
       {listOpen && (
@@ -226,26 +248,39 @@ const LiveTrackingPage = () => {
           </MapView>
           <MapScale />
           <MapGeocoder />
-          <StatusBox counts={counts} value={status} onChange={setStatus} />
-          {!listOpen && (
+          {!tv && <StatusBox counts={counts} value={status} onChange={setStatus} />}
+          {!listOpen && !tv && (
             <Tooltip title="Show the vehicle list">
               <IconButton className={classes.open} onClick={() => setListOpen(true)}>
                 <ChevronRightIcon />
               </IconButton>
             </Tooltip>
           )}
-          <MapToolbar
-            onCenter={fitAll}
-            onZoomIn={() => map.zoomIn()}
-            onZoomOut={() => map.zoomOut()}
-            labels={labels}
-            setLabels={setLabels}
-            cluster={cluster}
-            setCluster={setCluster}
-            follow={follow}
-            setFollow={setFollow}
-            onFullscreen={fullscreen}
-          />
+          {tv && (
+            <TvMode
+              moving={movingRows}
+              allPositions={Object.values(positions)}
+              positions={positions}
+              devices={devices}
+              todayKm={todayKm}
+              onStop={stopTv}
+            />
+          )}
+          {!tv && (
+            <MapToolbar
+              onCenter={fitAll}
+              onZoomIn={() => map.zoomIn()}
+              onZoomOut={() => map.zoomOut()}
+              labels={labels}
+              setLabels={setLabels}
+              cluster={cluster}
+              setCluster={setCluster}
+              follow={follow}
+              setFollow={setFollow}
+              onFullscreen={fullscreen}
+              onTv={startTv}
+            />
+          )}
         </div>
         {selectedId && devices[selectedId] && (
           <DetailsPanel
