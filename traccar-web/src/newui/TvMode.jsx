@@ -45,7 +45,14 @@ const useStyles = makeStyles()((theme) => ({
     backgroundColor: 'rgba(15, 23, 42, 0.86)',
     boxShadow: '0 10px 30px rgba(0,0,0,0.35)',
   },
-  compact: { width: 300, bottom: 70, padding: theme.spacing(1, 1.5) },
+  // the live page: a small player, the page itself stays in view
+  compact: {
+    width: 230,
+    bottom: 40,
+    padding: theme.spacing(0.75, 1.25),
+    borderRadius: 12,
+  },
+  compactHead: { gap: 4 },
   head: { display: 'flex', alignItems: 'center', gap: theme.spacing(1) },
   badge: {
     display: 'flex',
@@ -84,13 +91,13 @@ const useStyles = makeStyles()((theme) => ({
     overflow: 'hidden',
     textOverflow: 'ellipsis',
   },
-  nameSmall: { fontSize: '1.05rem' },
+  nameSmall: { fontSize: '0.9rem', marginTop: 2 },
   sub: { fontSize: '0.85rem', opacity: 0.75 },
   facts: { display: 'flex', gap: theme.spacing(3), marginTop: theme.spacing(1) },
   big: { fontSize: '1.5rem', fontWeight: 800, lineHeight: 1.1 },
   small: { fontSize: '0.7rem', opacity: 0.7, textTransform: 'uppercase', letterSpacing: '0.06em' },
   track: {
-    marginTop: theme.spacing(1.25),
+    marginTop: theme.spacing(1),
     height: 5,
     borderRadius: 3,
     overflow: 'hidden',
@@ -126,6 +133,22 @@ const fitTo = (positions) => {
     new maplibregl.LngLatBounds(coords[0], coords[0]),
   );
   map.fitBounds(bounds, { padding: 90, maxZoom: 13, pitch: 0, bearing: 0, duration: 2000 });
+};
+
+// the bar of one step: its start is fixed when the step begins (later re-renders, e.g. on each new
+// position, must not move it), so it is full exactly when the next view comes
+const Progress = ({ className, ms, at, paused }) => {
+  const [delay] = useState(() => at - Date.now());
+  return (
+    <div
+      className={className}
+      style={{
+        animationDuration: `${ms}ms`,
+        animationDelay: `${delay}ms`,
+        animationPlayState: paused ? 'paused' : 'running',
+      }}
+    />
+  );
 };
 
 const TvMode = ({ moving, allPositions, positions, devices, todayKm, onStop, setView }) => {
@@ -284,25 +307,32 @@ const TvMode = ({ moving, allPositions, positions, devices, todayKm, onStop, set
 
   return (
     <div className={cx(classes.card, pageView && classes.compact)}>
-      <div className={classes.head}>
+      <div className={cx(classes.head, pageView && classes.compactHead)}>
         <span className={classes.badge}>
           <span className={classes.live} />
           TV
         </span>
-        <span className={classes.count}>{`${moving.length} moving · ${viewName}`}</span>
+        <span className={classes.count} style={pageView ? { display: 'none' } : undefined}>
+          {`${moving.length} moving · ${viewName}`}
+        </span>
+        {pageView && <span style={{ flex: 1 }} />}
         <Tooltip title={paused ? 'Play' : 'Pause'}>
           <IconButton className={classes.button} size="small" onClick={togglePause}>
-            {paused ? <PlayArrowIcon /> : <PauseIcon />}
+            {paused ? (
+              <PlayArrowIcon fontSize={pageView ? 'small' : 'medium'} />
+            ) : (
+              <PauseIcon fontSize={pageView ? 'small' : 'medium'} />
+            )}
           </IconButton>
         </Tooltip>
         <Tooltip title="Next">
           <IconButton className={classes.button} size="small" onClick={() => go(phase)}>
-            <SkipNextIcon />
+            <SkipNextIcon fontSize={pageView ? 'small' : 'medium'} />
           </IconButton>
         </Tooltip>
         <Tooltip title="Stop TV Mode (Esc)">
           <IconButton className={classes.button} size="small" onClick={onStop}>
-            <CloseIcon />
+            <CloseIcon fontSize={pageView ? 'small' : 'medium'} />
           </IconButton>
         </Tooltip>
       </div>
@@ -344,14 +374,12 @@ const TvMode = ({ moving, allPositions, positions, devices, todayKm, onStop, set
       )}
 
       <div className={classes.track}>
-        <div
+        <Progress
           key={`${phase.kind}:${phase.id}:${phase.at}`}
           className={classes.bar}
-          style={{
-            animationDuration: `${phase.ms}ms`,
-            animationDelay: `${phase.at - Date.now()}ms`,
-            animationPlayState: paused ? 'paused' : 'running',
-          }}
+          ms={phase.ms}
+          at={phase.at}
+          paused={paused}
         />
       </div>
     </div>
