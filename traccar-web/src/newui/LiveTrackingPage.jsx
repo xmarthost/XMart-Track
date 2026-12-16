@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useSearchParams } from 'react-router-dom';
 import * as maplibregl from 'maplibre-gl';
@@ -47,6 +47,12 @@ const useStyles = makeStyles()((theme) => ({
     flex: 1,
     minHeight: 0,
   },
+  // TV Mode, map alone: over the whole (full screen) page
+  tvMap: {
+    position: 'fixed',
+    inset: 0,
+    zIndex: 1250,
+  },
   open: {
     position: 'absolute',
     top: 12,
@@ -67,7 +73,7 @@ const matches = (device, keyword) => {
 };
 
 const LiveTrackingPage = () => {
-  const { classes } = useStyles();
+  const { classes, cx } = useStyles();
   const dispatch = useDispatch();
   const [searchParams] = useSearchParams();
   const deviceReadonly = useDeviceReadonly();
@@ -200,18 +206,50 @@ const LiveTrackingPage = () => {
     else element?.requestFullscreen?.();
   };
 
-  // TV Mode starts in full screen (a browser allows full screen only from a click)
+  // TV Mode: the whole website goes full screen once (a browser allows it only after a click); the
+  // switch between the live page and the map alone happens inside, so it never asks again. The list
+  // shows the moving vehicles while it runs; Esc (leaving full screen) ends it.
+  const [tvView, setTvView] = useState(null);
+  const statusBeforeTv = useRef(null);
   const startTv = () => {
-    document
-      .getElementById('xm-live-map')
-      ?.requestFullscreen?.()
-      ?.catch?.(() => {});
+    document.documentElement.requestFullscreen?.()?.catch?.(() => {});
+    statusBeforeTv.current = status;
+    setStatus('moving');
+    setListOpen(true);
     setTv(true);
   };
   const stopTv = useCallback(() => {
     setTv(false);
+    setTvView(null);
+    if (statusBeforeTv.current) setStatus(statusBeforeTv.current);
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-  }, []);
+  }, [setStatus]);
+  // the page content has a transform (it keeps fixed panels inside it); for the map alone it is
+  // lifted, so the map covers the whole screen, and put back afterwards
+  useEffect(() => {
+    if (tvView !== 'map') return undefined;
+    const changed = [];
+    let element = document.getElementById('xm-live-map')?.parentElement;
+    while (element && element !== document.body) {
+      if (getComputedStyle(element).transform !== 'none') {
+        changed.push([element, element.style.transform]);
+        element.style.transform = 'none';
+      }
+      element = element.parentElement;
+    }
+    return () =>
+      changed.forEach(([el, value]) => {
+        el.style.transform = value;
+      });
+  }, [tvView]);
+  useEffect(() => {
+    if (!tv) return undefined;
+    const onChange = () => {
+      if (!document.fullscreenElement) stopTv();
+    };
+    document.addEventListener('fullscreenchange', onChange);
+    return () => document.removeEventListener('fullscreenchange', onChange);
+  }, [tv, stopTv]);
   const movingRows = useMemo(
     () =>
       scoped
@@ -237,7 +275,7 @@ const LiveTrackingPage = () => {
         />
       )}
       <div className={classes.main}>
-        <div className={classes.map} id="xm-live-map">
+        <div className={cx(classes.map, tvView === 'map' && classes.tvMap)} id="xm-live-map">
           <MapView>
             <MapOverlay />
             <MapGeofence />
@@ -248,7 +286,7 @@ const LiveTrackingPage = () => {
           </MapView>
           <MapScale />
           <MapGeocoder />
-          {!tv && <StatusBox counts={counts} value={status} onChange={setStatus} />}
+          {tvView !== 'map' && <StatusBox counts={counts} value={status} onChange={setStatus} />}
           {!listOpen && !tv && (
             <Tooltip title="Show the vehicle list">
               <IconButton className={classes.open} onClick={() => setListOpen(true)}>
@@ -264,6 +302,7 @@ const LiveTrackingPage = () => {
               devices={devices}
               todayKm={todayKm}
               onStop={stopTv}
+              setView={setTvView}
             />
           )}
           {!tv && (

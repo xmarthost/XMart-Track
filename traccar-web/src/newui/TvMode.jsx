@@ -1,33 +1,35 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useDispatch } from 'react-redux';
 import * as maplibregl from 'maplibre-gl';
-import { IconButton, LinearProgress, MenuItem, Select, Tooltip, Typography } from '@mui/material';
+import { IconButton, Tooltip, Typography } from '@mui/material';
 import { makeStyles } from 'tss-react/mui';
 import CloseIcon from '@mui/icons-material/Close';
 import SkipNextIcon from '@mui/icons-material/SkipNext';
 import PauseIcon from '@mui/icons-material/Pause';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
-import FullscreenIcon from '@mui/icons-material/Fullscreen';
-import FullscreenExitIcon from '@mui/icons-material/FullscreenExit';
 import { map } from '../map/core/MapView';
 import { toMapCoordinates } from '../map/core/mapUtil';
-import usePersistedState from '../common/util/usePersistedState';
 import { devicesActions } from '../store';
 import { kmh } from './format';
 
-// TV Mode: the map shows the moving vehicles one after another, each for a minute or more, with a
-// different camera each time (street, city, 3D chase, drone). Between two vehicles the map zooms out
-// to all moving vehicles and names the next one. Made for a TV or a laptop on the office wall.
+// TV Mode, all automatic. Each moving vehicle is shown twice: first on the normal live page (list,
+// map and details of the vehicle), then on the map alone over the whole screen with a cinema camera
+// (street, city, 3D chase or drone, chosen at random). Then the map zooms out to all moving vehicles,
+// names the next one, and the next vehicle starts. The browser goes full screen once, at the start;
+// the page / map-only switch happens inside it (a browser allows full screen only after a click).
 
-const OVERVIEW_MS = 7000;
+const OVERVIEW_MS = 6000;
 const WAIT_MS = 15000;
 
-export const CAMERAS = {
-  street: { label: 'Street', zoom: 17.2, pitch: 0 },
+const CAMERAS = {
+  street: { label: 'Street', zoom: 17, pitch: 0 },
   city: { label: 'City', zoom: 14.6, pitch: 0 },
-  chase: { label: '3D Chase', zoom: 16.6, pitch: 58, heading: true },
-  drone: { label: 'Drone', zoom: 15.4, pitch: 62, spin: true },
+  chase: { label: '3D Chase', zoom: 16.4, pitch: 50, heading: true },
+  drone: { label: 'Drone', zoom: 15.4, pitch: 55, spin: true },
 };
+
+// time per view: a minute, shorter when many vehicles move so that every one gets its turn
+const stepMs = (count) => (count > 10 ? 40000 : count > 5 ? 50000 : 60000);
 
 const useStyles = makeStyles()((theme) => ({
   card: {
@@ -35,15 +37,15 @@ const useStyles = makeStyles()((theme) => ({
     left: 16,
     bottom: 16,
     zIndex: 6,
-    width: 400,
+    width: 380,
     maxWidth: 'calc(100% - 32px)',
-    padding: theme.spacing(1.75, 2),
+    padding: theme.spacing(1.5, 2),
     borderRadius: 16,
     color: '#fff',
-    backgroundColor: 'rgba(15, 23, 42, 0.82)',
-    backdropFilter: 'blur(6px)',
+    backgroundColor: 'rgba(15, 23, 42, 0.86)',
     boxShadow: '0 10px 30px rgba(0,0,0,0.35)',
   },
+  compact: { width: 300, bottom: 70, padding: theme.spacing(1, 1.5) },
   head: { display: 'flex', alignItems: 'center', gap: theme.spacing(1) },
   badge: {
     display: 'flex',
@@ -61,36 +63,49 @@ const useStyles = makeStyles()((theme) => ({
     height: 7,
     borderRadius: 4,
     backgroundColor: '#fff',
-    animation: 'xmTvBlink 1.2s infinite',
+    animation: 'xmTvBlink 1.2s steps(2) infinite',
     '@keyframes xmTvBlink': { '50%': { opacity: 0.2 } },
   },
-  count: { fontSize: '0.78rem', opacity: 0.75, flex: 1 },
-  button: { color: '#fff', padding: 6 },
-  name: { fontSize: '1.7rem', fontWeight: 800, lineHeight: 1.15, marginTop: theme.spacing(1) },
+  count: {
+    fontSize: '0.78rem',
+    opacity: 0.8,
+    flex: 1,
+    whiteSpace: 'nowrap',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+  },
+  button: { color: '#fff', padding: 5 },
+  name: {
+    fontSize: '1.6rem',
+    fontWeight: 800,
+    lineHeight: 1.15,
+    marginTop: theme.spacing(0.75),
+    whiteSpace: 'nowrap',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+  },
+  nameSmall: { fontSize: '1.05rem' },
   sub: { fontSize: '0.85rem', opacity: 0.75 },
-  facts: { display: 'flex', gap: theme.spacing(3), marginTop: theme.spacing(1.25) },
-  big: { fontSize: '1.6rem', fontWeight: 800, lineHeight: 1.1 },
-  small: { fontSize: '0.72rem', opacity: 0.7, textTransform: 'uppercase', letterSpacing: '0.06em' },
-  progress: {
-    marginTop: theme.spacing(1.5),
+  facts: { display: 'flex', gap: theme.spacing(3), marginTop: theme.spacing(1) },
+  big: { fontSize: '1.5rem', fontWeight: 800, lineHeight: 1.1 },
+  small: { fontSize: '0.7rem', opacity: 0.7, textTransform: 'uppercase', letterSpacing: '0.06em' },
+  track: {
+    marginTop: theme.spacing(1.25),
     height: 5,
     borderRadius: 3,
+    overflow: 'hidden',
     backgroundColor: 'rgba(255,255,255,0.18)',
-    '& .MuiLinearProgress-bar': { backgroundColor: '#2DD4BF' },
   },
-  settings: {
-    display: 'flex',
-    gap: theme.spacing(1),
-    marginTop: theme.spacing(1.25),
-    '& .MuiInputBase-root': {
-      color: '#fff',
-      fontSize: '0.78rem',
-      backgroundColor: 'rgba(255,255,255,0.1)',
-      borderRadius: 8,
-    },
-    '& .MuiSelect-icon': { color: '#fff' },
-    '& fieldset': { border: 'none' },
-    '& .MuiSelect-select': { padding: '5px 28px 5px 10px !important' },
+  // the bar is drawn by the browser (one CSS animation per step), not re-rendered every tick
+  bar: {
+    height: '100%',
+    width: '100%',
+    backgroundColor: '#2DD4BF',
+    transformOrigin: 'left',
+    animationName: 'xmTvBar',
+    animationTimingFunction: 'linear',
+    animationFillMode: 'forwards',
+    '@keyframes xmTvBar': { from: { transform: 'scaleX(0)' }, to: { transform: 'scaleX(1)' } },
   },
 }));
 
@@ -110,86 +125,94 @@ const fitTo = (positions) => {
     (b, c) => b.extend(c),
     new maplibregl.LngLatBounds(coords[0], coords[0]),
   );
-  map.fitBounds(bounds, { padding: 90, maxZoom: 13, pitch: 0, bearing: 0, duration: 2200 });
+  map.fitBounds(bounds, { padding: 90, maxZoom: 13, pitch: 0, bearing: 0, duration: 2000 });
 };
 
-const TvMode = ({ moving, allPositions, positions, devices, todayKm, onStop }) => {
-  const { classes } = useStyles();
+const TvMode = ({ moving, allPositions, positions, devices, todayKm, onStop, setView }) => {
+  const { classes, cx } = useStyles();
   const dispatch = useDispatch();
-  const [seconds, setSeconds] = usePersistedState('xmTvSeconds', 60);
-  const [order, setOrder] = usePersistedState('xmTvOrder', 'random');
-  const [camera, setCamera] = usePersistedState('xmTvCamera', 'mix');
 
-  const [phase, setPhase] = useState({ kind: 'overview', id: null, style: null, endsAt: 0 });
+  const [phase, setPhase] = useState({ kind: 'overview', id: null, style: null, ms: 0, at: 0 });
   const [paused, setPaused] = useState(false);
-  const [now, setNow] = useState(Date.now());
-  const [fullscreen, setFullscreen] = useState(Boolean(document.fullscreenElement));
 
   const movingRef = useRef(moving);
   movingRef.current = moving;
   const queueRef = useRef([]);
   const shownRef = useRef(0);
   const lastStyleRef = useRef(null);
+  const timerRef = useRef(null);
+  const leftRef = useRef(0);
 
-  // the next vehicle: from the queue, refilled from the vehicles moving right now
+  // the next vehicle: from the queue, refilled (random order) from the vehicles moving right now
   const nextId = useCallback(() => {
     const ids = new Set(movingRef.current.map((r) => r.device.id));
     queueRef.current = queueRef.current.filter((id) => ids.has(id));
     if (!queueRef.current.length) {
-      const list = movingRef.current;
-      if (order === 'fastest') {
-        queueRef.current = [...list]
-          .sort((a, b) => (b.position?.speed || 0) - (a.position?.speed || 0))
-          .map((r) => r.device.id);
-      } else if (order === 'name') {
-        queueRef.current = [...list]
-          .sort((a, b) => a.device.name.localeCompare(b.device.name))
-          .map((r) => r.device.id);
-      } else {
-        queueRef.current = shuffle(list.map((r) => r.device.id));
-      }
+      queueRef.current = shuffle([...ids]);
     }
     return queueRef.current.shift() || null;
-  }, [order]);
+  }, []);
 
-  const pickStyle = useCallback(() => {
-    if (camera !== 'mix') return camera;
+  const pickStyle = () => {
     const keys = Object.keys(CAMERAS).filter((k) => k !== lastStyleRef.current);
     const style = keys[Math.floor(Math.random() * keys.length)];
     lastStyleRef.current = style;
     return style;
-  }, [camera]);
+  };
 
-  const showOverview = useCallback(() => {
-    const upcoming = nextId();
-    dispatch(devicesActions.selectId(null));
-    const list = movingRef.current.map((r) => r.position).filter(Boolean);
-    fitTo(list.length ? list : allPositions);
-    setPhase({
-      kind: 'overview',
-      id: upcoming,
-      style: null,
-      endsAt: Date.now() + (upcoming ? OVERVIEW_MS : WAIT_MS),
-    });
-  }, [nextId, dispatch, allPositions]);
-
-  const showCar = useCallback(
-    (id) => {
-      shownRef.current += 1;
-      dispatch(devicesActions.selectId(id));
-      setPhase({ kind: 'car', id, style: pickStyle(), endsAt: Date.now() + seconds * 1000 });
+  // one step after the other: overview -> page -> map -> overview (next vehicle) ...
+  const go = useCallback(
+    (from) => {
+      const count = movingRef.current.length;
+      if (from.kind === 'overview' && from.id) {
+        shownRef.current += 1;
+        setView('page');
+        dispatch(devicesActions.selectId(from.id));
+        setPhase({ kind: 'page', id: from.id, style: null, ms: stepMs(count), at: Date.now() });
+      } else if (from.kind === 'page' && devices[from.id]) {
+        setView('map');
+        setPhase({
+          kind: 'map',
+          id: from.id,
+          style: pickStyle(),
+          ms: stepMs(count),
+          at: Date.now(),
+        });
+      } else {
+        const upcoming = nextId();
+        setView('map');
+        dispatch(devicesActions.selectId(null));
+        const list = movingRef.current.map((r) => r.position).filter(Boolean);
+        // after the map has grown to the whole screen
+        setTimeout(() => fitTo(list.length ? list : allPositions), 150);
+        setPhase({
+          kind: 'overview',
+          id: upcoming,
+          style: null,
+          ms: upcoming ? OVERVIEW_MS : WAIT_MS,
+          at: Date.now(),
+        });
+      }
     },
-    [dispatch, pickStyle, seconds],
+
+    [dispatch, nextId, setView, allPositions, devices],
   );
+  const goRef = useRef(go);
+  goRef.current = go;
 
-  const advance = useCallback(() => {
-    if (phase.kind === 'overview' && phase.id) showCar(phase.id);
-    else showOverview();
-  }, [phase, showCar, showOverview]);
-
-  // start: a short look at all moving vehicles, then the first one
+  // one timer per step (no ticking clock: lighter while the screen is cast)
   useEffect(() => {
-    showOverview();
+    if (paused || !phase.ms) return undefined;
+    const left = Math.max(0, phase.at + phase.ms - Date.now());
+    timerRef.current = setTimeout(() => goRef.current(phase), left);
+    return () => clearTimeout(timerRef.current);
+  }, [phase, paused]);
+
+  // start; lighter map drawing while TV Mode runs (fewer pixels to draw and to send to the TV)
+  useEffect(() => {
+    const ratio = window.devicePixelRatio || 1;
+    if (ratio > 1.25) map.setPixelRatio(1.25);
+    goRef.current({ kind: 'start' });
     let lock = null;
     navigator.wakeLock
       ?.request?.('screen')
@@ -199,35 +222,26 @@ const TvMode = ({ moving, allPositions, positions, devices, todayKm, onStop }) =
       .catch(() => {});
     return () => {
       lock?.release?.().catch(() => {});
-      map.easeTo({ pitch: 0, bearing: 0, duration: 800 });
+      map.setPixelRatio(ratio);
+      setView(null);
+      map.easeTo({ pitch: 0, bearing: 0, duration: 600 });
     };
     // eslint-disable-next-line @eslint-react/exhaustive-deps
   }, []);
 
-  // the clock: moves on when the time of the current step is over (not while paused)
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 250);
-    return () => clearInterval(timer);
-  }, []);
-  useEffect(() => {
-    if (!paused && phase.endsAt && now >= phase.endsAt) advance();
-  }, [now, paused, phase, advance]);
-
-  // pause keeps the time that was left
-  const pausedLeftRef = useRef(0);
   const togglePause = () => {
     if (paused) {
-      setPhase((p) => ({ ...p, endsAt: Date.now() + pausedLeftRef.current }));
+      setPhase((p) => ({ ...p, at: Date.now() - (p.ms - leftRef.current) }));
     } else {
-      pausedLeftRef.current = Math.max(0, phase.endsAt - Date.now());
+      leftRef.current = Math.max(0, phase.at + phase.ms - Date.now());
     }
     setPaused(!paused);
   };
 
-  // the camera of this vehicle, after the live map has brought it to the middle; the drone turns
-  // slowly around the vehicle
+  // the cinema camera of the map-only view, after the map has grown and found the vehicle; the
+  // drone turns slowly around it in long, smooth moves
   useEffect(() => {
-    if (phase.kind !== 'car' || !phase.style) return undefined;
+    if (phase.kind !== 'map' || !phase.style) return undefined;
     const style = CAMERAS[phase.style];
     const apply = () => {
       const course = positions[phase.id]?.course || 0;
@@ -235,99 +249,87 @@ const TvMode = ({ moving, allPositions, positions, devices, todayKm, onStop }) =
         zoom: style.zoom,
         pitch: style.pitch,
         bearing: style.heading ? course : map.getBearing(),
-        duration: 1800,
+        duration: 2000,
       });
     };
-    const first = setTimeout(apply, 1300);
-    const again = setTimeout(apply, 5000);
+    const first = setTimeout(apply, 600);
     let spin = null;
     if (style.spin) {
       spin = setInterval(() => {
-        if (!map.isMoving()) map.easeTo({ bearing: map.getBearing() + 12, duration: 2900 });
-      }, 3000);
+        if (!map.isMoving()) map.easeTo({ bearing: map.getBearing() + 25, duration: 7800 });
+      }, 8000);
     }
     return () => {
       clearTimeout(first);
-      clearTimeout(again);
       if (spin) clearInterval(spin);
     };
     // positions: only the course at the start of the step is used
     // eslint-disable-next-line @eslint-react/exhaustive-deps
   }, [phase.kind, phase.id, phase.style]);
 
-  // leaving full screen with Esc ends TV Mode
+  // back on the page the map is flat again
   useEffect(() => {
-    const onChange = () => {
-      const on = Boolean(document.fullscreenElement);
-      setFullscreen(on);
-      if (!on) onStop();
-    };
-    document.addEventListener('fullscreenchange', onChange);
-    return () => document.removeEventListener('fullscreenchange', onChange);
-  }, [onStop]);
-
-  const toggleFullscreen = () => {
-    if (document.fullscreenElement) document.exitFullscreen();
-    else document.getElementById('xm-live-map')?.requestFullscreen?.();
-  };
+    if (phase.kind === 'page') map.easeTo({ pitch: 0, bearing: 0, duration: 800 });
+  }, [phase.kind, phase.id]);
 
   const device = phase.id ? devices[phase.id] : null;
   const position = phase.id ? positions[phase.id] : null;
-  const total = phase.kind === 'car' ? seconds * 1000 : phase.id ? OVERVIEW_MS : WAIT_MS;
-  const left = paused ? pausedLeftRef.current : Math.max(0, phase.endsAt - now);
-  const progress = Math.min(100, Math.max(0, 100 - (left / total) * 100));
+  const pageView = phase.kind === 'page';
+  const viewName =
+    phase.kind === 'map'
+      ? `${CAMERAS[phase.style].label} view`
+      : pageView
+        ? 'Live page'
+        : 'Overview';
 
   return (
-    <div className={classes.card}>
+    <div className={cx(classes.card, pageView && classes.compact)}>
       <div className={classes.head}>
         <span className={classes.badge}>
           <span className={classes.live} />
           TV
         </span>
-        <span className={classes.count}>
-          {`${moving.length} moving${phase.kind === 'car' && phase.style ? ` · ${CAMERAS[phase.style].label} view` : ''}`}
-        </span>
+        <span className={classes.count}>{`${moving.length} moving · ${viewName}`}</span>
         <Tooltip title={paused ? 'Play' : 'Pause'}>
           <IconButton className={classes.button} size="small" onClick={togglePause}>
             {paused ? <PlayArrowIcon /> : <PauseIcon />}
           </IconButton>
         </Tooltip>
-        <Tooltip title="Next vehicle">
-          <IconButton className={classes.button} size="small" onClick={advance}>
+        <Tooltip title="Next">
+          <IconButton className={classes.button} size="small" onClick={() => go(phase)}>
             <SkipNextIcon />
           </IconButton>
         </Tooltip>
-        <Tooltip title={fullscreen ? 'Exit full screen (ends TV Mode)' : 'Full screen'}>
-          <IconButton className={classes.button} size="small" onClick={toggleFullscreen}>
-            {fullscreen ? <FullscreenExitIcon /> : <FullscreenIcon />}
-          </IconButton>
-        </Tooltip>
-        <Tooltip title="Stop TV Mode">
+        <Tooltip title="Stop TV Mode (Esc)">
           <IconButton className={classes.button} size="small" onClick={onStop}>
             <CloseIcon />
           </IconButton>
         </Tooltip>
       </div>
 
-      {phase.kind === 'car' && device && (
+      {phase.kind !== 'overview' && device && (
         <>
-          <Typography className={classes.name}>{device.name}</Typography>
-          <div className={classes.facts}>
-            <div>
-              <div className={classes.big}>{`${kmh(position?.speed)} km/h`}</div>
-              <div className={classes.small}>Speed</div>
-            </div>
-            <div>
-              <div className={classes.big}>
-                {`${((todayKm[phase.id]?.distance || 0) / 1000).toFixed(1)} km`}
+          <Typography className={cx(classes.name, pageView && classes.nameSmall)}>
+            {device.name}
+          </Typography>
+          {!pageView && (
+            <div className={classes.facts}>
+              <div>
+                <div className={classes.big}>{`${kmh(position?.speed)} km/h`}</div>
+                <div className={classes.small}>Speed</div>
               </div>
-              <div className={classes.small}>Today</div>
+              <div>
+                <div className={classes.big}>
+                  {`${((todayKm[phase.id]?.distance || 0) / 1000).toFixed(1)} km`}
+                </div>
+                <div className={classes.small}>Today</div>
+              </div>
+              <div>
+                <div className={classes.big}>{`${shownRef.current}`}</div>
+                <div className={classes.small}>Shown</div>
+              </div>
             </div>
-            <div>
-              <div className={classes.big}>{`${shownRef.current}`}</div>
-              <div className={classes.small}>Shown</div>
-            </div>
-          </div>
+          )}
         </>
       )}
       {phase.kind === 'overview' && (
@@ -341,28 +343,16 @@ const TvMode = ({ moving, allPositions, positions, devices, todayKm, onStop }) =
         </>
       )}
 
-      <LinearProgress variant="determinate" value={progress} className={classes.progress} />
-
-      <div className={classes.settings}>
-        <Select size="small" value={seconds} onChange={(e) => setSeconds(e.target.value)}>
-          <MenuItem value={60}>1 min each</MenuItem>
-          <MenuItem value={90}>1.5 min each</MenuItem>
-          <MenuItem value={120}>2 min each</MenuItem>
-          <MenuItem value={30}>30 s each</MenuItem>
-        </Select>
-        <Select size="small" value={order} onChange={(e) => setOrder(e.target.value)}>
-          <MenuItem value="random">Random order</MenuItem>
-          <MenuItem value="fastest">Fastest first</MenuItem>
-          <MenuItem value="name">By name</MenuItem>
-        </Select>
-        <Select size="small" value={camera} onChange={(e) => setCamera(e.target.value)}>
-          <MenuItem value="mix">Mixed views</MenuItem>
-          {Object.entries(CAMERAS).map(([key, c]) => (
-            <MenuItem key={key} value={key}>
-              {`${c.label} view`}
-            </MenuItem>
-          ))}
-        </Select>
+      <div className={classes.track}>
+        <div
+          key={`${phase.kind}:${phase.id}:${phase.at}`}
+          className={classes.bar}
+          style={{
+            animationDuration: `${phase.ms}ms`,
+            animationDelay: `${phase.at - Date.now()}ms`,
+            animationPlayState: paused ? 'paused' : 'running',
+          }}
+        />
       </div>
     </div>
   );
