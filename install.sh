@@ -435,6 +435,18 @@ Tracker server: $PUBLIC_IP (trackers connect by IP)
 GT06 / G19S   : port 5023   SMS: SERVER,0,$PUBLIC_IP,5023,0#
 MiCODUS MV710G: port 5015   SMS: SERVER,0,$PUBLIC_IP,5015#
 
+Database      : MariaDB, name xmarttrack, user xmarttrack (password in $APP_DIR/conf/traccar.xml)
+Install path  : $APP_DIR
+Service       : systemctl status|restart xmart-track
+Logs          : $APP_DIR/logs/tracker-server.log  (or journalctl -u xmart-track)
+Update        : run the same install command again
+CRED
+  chmod 600 "$CRED_FILE"
+fi
+
+# video camera setup (H20P / H18P), written on every install and update
+CAMERA_FILE="$APP_DIR/CAMERA-SETUP.txt"
+cat > "$CAMERA_FILE" <<CAMERA
 Video cameras (JT/T 808 + JT/T 1078): location on port 5015, video comes to port 5263 by itself
   H20P 4CH (MDVR / AI dashcam):
     1. Phone WiFi -> join the camera's WiFi (name = IMEI), password 12345678
@@ -450,19 +462,13 @@ Video cameras (JT/T 808 + JT/T 1078): location on port 5015, video comes to port
     3. Network -> APN of the SIM -> Save
     4. Add the vehicle with model "H18P Video" and the Device ID shown in the app
   Live video, recordings (memory card), photos: app -> vehicle -> Video, or web -> vehicle -> camera
-
-Database      : MariaDB, name xmarttrack, user xmarttrack (password in $APP_DIR/conf/traccar.xml)
-Install path  : $APP_DIR
-Service       : systemctl status|restart xmart-track
-Logs          : $APP_DIR/logs/tracker-server.log  (or journalctl -u xmart-track)
-Update        : run the same install command again
-CRED
-  chmod 600 "$CRED_FILE"
-fi
+CAMERA
 
 log "Done"
 echo
 cat "$CRED_FILE"
+echo
+cat "$CAMERA_FILE"
 echo
 echo "SSL: $SSL_STATUS"
 echo "These details are saved in $CRED_FILE"
