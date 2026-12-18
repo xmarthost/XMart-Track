@@ -90,7 +90,7 @@ export function setupFor(model, host, apn = 'jazzconnect.mobilinkworld.com') {
     const h18 = n.includes('h18');
     const wifi = true;
     const server = (slot) =>
-      `${slot}\nServer / IP: ${host}\nPort: ${port}\nProtocol: JT808-2019 (2019)`;
+      `${slot}\nServer / IP: ${host}\nPort: ${port}\nProtocol type: JT808-2013 (2019 also works)\nPlatform type: 808 standard protocol platform`;
     if (h18) {
       steps.push({
         wifi,
@@ -101,8 +101,8 @@ export function setupFor(model, host, apn = 'jazzconnect.mobilinkworld.com') {
       steps.push({
         wifi,
         label:
-          'Open the "IOV VT" app -> Login -> Configuration -> Vehicle: note the Device ID / terminal number. Enter it as IMEI here in XMart Track.',
-        command: 'Device ID = IMEI in XMart Track',
+          'Open the "IOV VT" app -> Login -> Configuration -> Vehicle: note the JTID (12 digits, e.g. 018271201690). Enter the JTID as IMEI here in XMart Track - not the IMEI on the box and not the "Device ID" line.',
+        command: 'JTID = IMEI in XMart Track',
       });
       steps.push({
         wifi,
@@ -136,7 +136,7 @@ export function setupFor(model, host, apn = 'jazzconnect.mobilinkworld.com') {
       steps.push({
         wifi,
         label:
-          'Platform: note the Device ID / terminal number and enter it as IMEI here. If the Main Server is locked (WanWay), leave it and fill in the Sub Server.',
+          'Platform: note the JTID / terminal number (12 digits) and enter it as IMEI here (not the IMEI on the box). If the Main Server is locked (WanWay), leave it and fill in the Sub Server.',
         command: server('Main Server (or Sub Server if Main is locked)'),
       });
       steps.push({
@@ -146,7 +146,7 @@ export function setupFor(model, host, apn = 'jazzconnect.mobilinkworld.com') {
       });
     }
     note =
-      'No SMS and no reset are needed: the camera is set up over its own WiFi, and only the server slot changes (WanWay can stay in its locked slot, the camera then reports to both). Use the server IP, not a domain. Do not factory reset: the reset command is not published and a reset can bring back the WanWay settings. If the vehicle does not come online: check the APN, that the SIM has data, and that the Device ID entered here is the one in the camera.';
+      'No SMS and no reset are needed: the camera is set up over its own WiFi, and only the server slot changes (WanWay can stay in its locked slot, the camera then reports to both). Use the server IP, not a domain. Do not factory reset: the reset command is not published and a reset can bring back the WanWay settings. If the vehicle does not come online: check the APN, that the SIM has data, and that the IMEI entered here is the JTID shown in the camera (IOV VT -> Vehicle). The camera\'s SMS SERVER command answers SET OK but did not move the video platform in our test, so use WiFi.';
     return {
       name,
       protocol,

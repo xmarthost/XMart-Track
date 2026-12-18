@@ -1,6 +1,6 @@
 # Video cameras (H20P 4CH, H18P) – setup
 
-Both cameras use JT/T 808-2019 for location and JT/T 1078 for video. Location goes to port **5015**; the
+Both cameras use JT/T 808 (2013 or 2019, the server accepts both) for location and JT/T 1078 for video. Location goes to port **5015**; the
 camera sends video to port **5263** only when someone opens Video (the server tells it where).
 They are set up over the camera's own WiFi, not by SMS. Use the server **IP**, not a domain.
 
@@ -11,7 +11,7 @@ If slot 1 is not locked, it can simply be replaced. Do not factory reset: the re
 published by WanWay and a reset may bring back the WanWay settings. No SMS server command is published
 for these cameras either (WanWay trackers use `SERVER,0,IP,PORT,0#`, but this is not confirmed for
 H18P/H20P and WanWay firmware is known to ignore it when the server is locked).
-The ID that the camera sends is its **Device ID / terminal number** (IOV VT -> Configuration -> Vehicle,
+The ID that the camera sends is its **JTID / terminal number** (12 digits, IOV VT -> Configuration -> Vehicle -> JTID; not the IMEI on the box and not the "Device ID" line,
 or the H20P Platform page). The IMEI of the vehicle in XMart Track must be this number.
 
 ## H20P 4CH (MDVR / AI dashcam)
@@ -22,18 +22,18 @@ or the H20P Platform page). The IMEI of the vehicle in XMart Track must be this 
    - Main Protocol Type: `2019`
 3. **Dial**: APN of the SIM (Jazz `jazzconnect.mobilinkworld.com`, Zong `zonginternet`, Telenor `internet`,
    Ufone `ufone.internet`) → Save. The camera restarts.
-4. In XMart Track add the vehicle with model **H20P 4CH Video**; as IMEI enter the Device ID / terminal
+4. In XMart Track add the vehicle with model **H20P 4CH Video**; as IMEI enter the JTID / terminal
    number shown on the Platform page (often the IMEI).
    AI settings (ADAS/DMS) are at `http://192.168.169.1/set`.
 
 ## H18P (2 built-in cameras + 1 AHD)
 1. Vehicle ACC on, wait about 1 minute. Phone: mobile data **off**, join `WWAP-xxxx`, password `12345678`.
-2. App **IOV VT** → Login → Configuration → **Vehicle**: note the Device ID / terminal number.
+2. App **IOV VT** → Login → Configuration → **Vehicle**: note the **JTID** (12 digits).
 3. Configuration → **Platform**: Server 1 locked (WanWay)? Use **Server 2**: Enable, server IP, port `5015`,
-   protocol JT808-2019 → **Preservation** (Save).
+   protocol JT808-2013 (or 2019), platform type 808 standard → **Preservation** (Save).
 4. Configuration → **Network** → APN of the SIM → Preservation.
 5. Configuration Status → **Platform**: XMart Track's server shows **Online** within 1-2 minutes.
-6. Add the vehicle with model **H18P Video** and the Device ID as IMEI (or edit the IMEI of the vehicle).
+6. Add the vehicle with model **H18P Video** and the JTID as IMEI (or edit the IMEI of the vehicle).
 
 ## Using it
 - App: vehicle → **Video** (first button): live 2 x 2, Smooth 360p / HD 720p, photo, record, full screen;
@@ -44,3 +44,9 @@ or the H20P Platform page). The IMEI of the vehicle in XMart Track must be this 
 - If times of recordings look shifted, the camera's time zone differs from the server's `decoder.timezone`
   (UTC): set the camera to GMT+0, or the vehicle attribute `decoder.timezone`.
 - Sound: the video is requested without sound (saves data); the mute button is there for later audio support.
+
+## SMS
+
+The H18P answers `SERVER,0,IP,PORT,0#` and `TIMER,T1,T2#` with SET OK, and `PARAM#`, `STATUS#`, `IMEI#` with
+"Instruction error". In a real test the SERVER command did not bring the camera to our server, so use the WiFi
+setup above. The manual has no SMS command list and no reset command.

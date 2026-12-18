@@ -451,18 +451,18 @@ Video cameras (JT/T 808 + JT/T 1078): location on port 5015, video comes to port
 Set up over the camera's own WiFi - no SMS, no reset. Use the server IP (not a domain).
   H18P (IOV VT app):
     1. Vehicle ACC on, wait 1 minute. Phone: mobile data OFF, join WiFi WWAP-xxxx, password 12345678
-    2. App "IOV VT" -> Login -> Configuration -> Vehicle: note the Device ID / terminal number
+    2. App "IOV VT" -> Login -> Configuration -> Vehicle: note the JTID (12 digits, NOT the IMEI on the box)
     3. Configuration -> Platform: if Server 1 is "locked" (WanWay), leave it and use Server 2:
-       Enable, Server $PUBLIC_IP, Port 5015, Protocol JT808-2019 -> Preservation (Save)
+       Enable, Server $PUBLIC_IP, Port 5015, Protocol JT808-2013 (or 2019) -> Preservation (Save)
     4. Configuration -> Network -> APN of the SIM -> Save
     5. Configuration Status -> Platform: the new server shows "Online" within 1-2 minutes
   H20P 4CH (web page):
     1. Vehicle ACC on, wait 1 minute. Phone: mobile data OFF, join the camera WiFi (name = IMEI), password 12345678
-    2. Browser -> http://192.168.1.1:442/set -> Platform: note the Device ID / terminal number
+    2. Browser -> http://192.168.1.1:442/set -> Platform: note the JTID / terminal number
        Main Server (or Sub Server if Main is locked): $PUBLIC_IP  port 5015  protocol type 2019
     3. Dial -> APN of the SIM (Jazz: jazzconnect.mobilinkworld.com, Zong: zonginternet,
        Telenor: internet, Ufone: ufone.internet) -> Save, camera restarts
-  Then in XMart Track add the vehicle with model "H18P Video" / "H20P 4CH Video" and the Device ID as IMEI.
+  Then in XMart Track add the vehicle with model "H18P Video" / "H20P 4CH Video" and the JTID as IMEI.
   Live video, recordings (memory card), photos: app -> vehicle -> Video, or web -> vehicle -> Video
 CAMERA
 
