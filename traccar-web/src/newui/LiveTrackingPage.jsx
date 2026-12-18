@@ -21,6 +21,7 @@ import fetchOrThrow from '../common/util/fetchOrThrow';
 import { devicesActions } from '../store';
 import VehicleList from './VehicleList';
 import DetailsPanel from './DetailsPanel';
+import VideoPanel from './VideoPanel';
 import { MapToolbar, StatusBox } from './MapOverlays';
 import { LiveCamera, LiveMarkers } from './LiveMapLayers';
 import TvMode from './TvMode';
@@ -93,6 +94,7 @@ const LiveTrackingPage = () => {
   const [follow, setFollow] = useState(true);
   const [listOpen, setListOpen] = useState(true);
   const [addOpen, setAddOpen] = useState(false);
+  const [videoId, setVideoId] = useState(null);
   const [tv, setTv] = useState(false);
   const [, setNow] = useState(0);
 
@@ -327,9 +329,16 @@ const LiveTrackingPage = () => {
             position={selectedPosition}
             today={todayKm[selectedId]}
             onClose={() => dispatch(devicesActions.selectId(null))}
+            onVideo={() => {
+              setVideoId(selectedId);
+              setListOpen(false);
+            }}
           />
         )}
       </div>
+      {videoId && !tv && (
+        <VideoPanel key={videoId} deviceId={videoId} onClose={() => setVideoId(null)} />
+      )}
       <QuickAddDeviceDialog open={addOpen} onClose={() => setAddOpen(false)} />
     </div>
   );

@@ -54,6 +54,7 @@ const useStyles = makeStyles()((theme) => ({
     flex: 1,
     fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
     fontSize: '0.95rem',
+    whiteSpace: 'pre-line',
     fontWeight: 600,
     wordBreak: 'break-all',
   },
@@ -259,7 +260,11 @@ const QuickAddDeviceDialog = ({ open, onClose }) => {
                 {device?.uniqueId}
               </Typography>
             </div>
-            <Alert severity="info">{t('xmSmsInstructions')}</Alert>
+            <Alert severity="info">
+              {setup.video
+                ? 'Video camera: stand next to the vehicle with your phone and do these steps over the camera WiFi (no SMS needed). The vehicle shows online here within a minute after the camera restarts.'
+                : t('xmSmsInstructions')}
+            </Alert>
             <FormControl size="small" sx={{ maxWidth: 240 }}>
               <InputLabel>{t('xmSimOperator')}</InputLabel>
               <Select
@@ -279,7 +284,7 @@ const QuickAddDeviceDialog = ({ open, onClose }) => {
                 key={step.label}
                 label={`${index + 1}. ${step.label}`}
                 command={step.command}
-                phone={simNumber.trim()}
+                phone={step.wifi ? '' : simNumber.trim()}
               />
             ))}
             {setup.note && <Alert severity="warning">{setup.note}</Alert>}

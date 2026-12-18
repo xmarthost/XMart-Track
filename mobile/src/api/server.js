@@ -141,3 +141,14 @@ export const apiJson = (path, method, body) =>
     headers: { 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
+
+// login header for the video player (it does not share the app's cookies)
+export async function authHeaders() {
+  try {
+    const raw = await SecureStore.getItemAsync(SESSION_KEY);
+    const token = raw ? JSON.parse(raw).token : null;
+    return token ? { Authorization: `Bearer ${token}` } : {};
+  } catch {
+    return {};
+  }
+}

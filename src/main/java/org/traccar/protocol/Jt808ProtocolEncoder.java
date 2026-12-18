@@ -31,9 +31,11 @@ import org.traccar.model.Command;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Set;
+import java.util.TimeZone;
 
 public class Jt808ProtocolEncoder extends BaseProtocolEncoder {
 
@@ -42,6 +44,36 @@ public class Jt808ProtocolEncoder extends BaseProtocolEncoder {
 
     public Jt808ProtocolEncoder(Protocol protocol) {
         super(protocol);
+    }
+
+    // address the camera sends its video to: jt1078.host (server IP, set by the installer), else the web address
+    private void writeVideoServer(ByteBuf data) {
+        var config = getCacheManager().getConfig();
+        String host = config.getString("jt1078.host");
+        if (host == null || host.isEmpty()) {
+            host = URI.create(config.getString(Keys.WEB_URL)).getHost();
+        }
+        int port = config.getInteger(
+                Keys.PROTOCOL_PORT.withPrefix(BaseProtocol.nameFromClass(Jt1078Protocol.class)));
+        data.writeByte(host.length());
+        data.writeCharSequence(host, StandardCharsets.US_ASCII);
+        data.writeShort(port); // tcp port
+        data.writeShort(0); // udp port
+    }
+
+    // BCD yyMMddHHmmss in the tracker's time zone; the attribute is a time in milliseconds or ISO text
+    private void writeVideoTime(ByteBuf data, Command command, String key) {
+        Object value = command.getAttributes().get(key);
+        if (value == null) {
+            data.writeZero(6);
+            return;
+        }
+        Instant time = value instanceof Number number
+                ? Instant.ofEpochMilli(number.longValue()) : OffsetDateTime.parse(value.toString()).toInstant();
+        String zone = AttributeUtil.lookup(getCacheManager(), Keys.DECODER_TIMEZONE, command.getDeviceId());
+        String text = DateTimeFormatter.ofPattern("yyMMddHHmmss")
+                .withZone(TimeZone.getTimeZone(zone != null ? zone : "GMT+8").toZoneId()).format(time);
+        data.writeBytes(DataConverter.parseHex(text));
     }
 
     @Override
@@ -178,7 +210,14 @@ public class Jt808ProtocolEncoder extends BaseProtocolEncoder {
                 case Command.TYPE_REQUEST_PHOTO:
                     data.writeByte(command.getInteger(Command.KEY_INDEX, 0)); // channel
                     data.writeShort(1); // take one photo
-                    data.writeZero(9); // photo interval and image parameters
+                    data.writeShort(0); // interval
+                    data.writeByte(0); // upload now (do not only save)
+                    data.writeByte(command.getInteger("resolution", 2)); // 1 320x240, 2 640x480, 4 1024x768
+                    data.writeByte(5); // quality 1 (best) - 10
+                    data.writeByte(128); // brightness
+                    data.writeByte(64); // contrast
+                    data.writeByte(64); // saturation
+                    data.writeByte(128); // chroma
                     return decoder.formatMessage(
                             Jt808ProtocolDecoder.MSG_TAKE_PHOTO, id, false, data);
                 case Command.TYPE_SET_SPEED_LIMIT:
@@ -202,18 +241,10 @@ public class Jt808ProtocolEncoder extends BaseProtocolEncoder {
                     return decoder.formatMessage(
                             Jt808ProtocolDecoder.MSG_PARAMETER_QUERY_ALL, id, false, data);
                 case Command.TYPE_VIDEO_START:
-                    var config = getCacheManager().getConfig();
-                    String host = URI.create(config.getString(Keys.WEB_URL)).getHost();
-                    int port = config.getInteger(
-                            Keys.PROTOCOL_PORT.withPrefix(BaseProtocol.nameFromClass(Jt1078Protocol.class)));
-                    int videoChannel = command.getInteger(Command.KEY_INDEX, 1);
-                    data.writeByte(host.length());
-                    data.writeCharSequence(host, StandardCharsets.US_ASCII);
-                    data.writeShort(port); // tcp port
-                    data.writeShort(0); // udp port
-                    data.writeByte(videoChannel);
-                    data.writeByte(1); // video only
-                    data.writeByte(0); // main stream
+                    writeVideoServer(data);
+                    data.writeByte(command.getInteger(Command.KEY_INDEX, 1)); // channel
+                    data.writeByte(command.getBoolean("audio") ? 0 : 1); // 0 audio and video, 1 video only
+                    data.writeByte(command.getInteger("stream", 0)); // 0 main (HD), 1 sub (smooth)
                     return decoder.formatMessage(
                             Jt808ProtocolDecoder.MSG_VIDEO_REQUEST, id, false, data);
                 case Command.TYPE_VIDEO_STOP:
@@ -223,6 +254,35 @@ public class Jt808ProtocolEncoder extends BaseProtocolEncoder {
                     data.writeByte(0); // main stream
                     return decoder.formatMessage(
                             Jt808ProtocolDecoder.MSG_VIDEO_CONTROL, id, false, data);
+                case Command.TYPE_VIDEO_PLAYBACK:
+                    writeVideoServer(data);
+                    data.writeByte(command.getInteger(Command.KEY_INDEX, 1)); // channel
+                    data.writeByte(command.getBoolean("audio") ? 0 : 2); // 0 audio and video, 2 video
+                    data.writeByte(command.getInteger("stream", 0)); // 0 any, 1 main, 2 sub
+                    data.writeByte(0); // any storage
+                    data.writeByte(0); // normal playback
+                    data.writeByte(0); // speed
+                    writeVideoTime(data, command, "from");
+                    writeVideoTime(data, command, "to");
+                    return decoder.formatMessage(
+                            Jt808ProtocolDecoder.MSG_VIDEO_PLAYBACK, id, false, data);
+                case Command.TYPE_VIDEO_PLAYBACK_STOP:
+                    data.writeByte(command.getInteger(Command.KEY_INDEX, 1));
+                    data.writeByte(2); // end playback
+                    data.writeByte(0); // speed
+                    data.writeZero(6); // position
+                    return decoder.formatMessage(
+                            Jt808ProtocolDecoder.MSG_VIDEO_PLAYBACK_CONTROL, id, false, data);
+                case Command.TYPE_VIDEO_LIST:
+                    data.writeByte(command.getInteger(Command.KEY_INDEX, 0)); // 0 all channels
+                    writeVideoTime(data, command, "from");
+                    writeVideoTime(data, command, "to");
+                    data.writeLong(0); // any alarm
+                    data.writeByte(0); // audio and video
+                    data.writeByte(0); // any stream
+                    data.writeByte(0); // any storage
+                    return decoder.formatMessage(
+                            Jt808ProtocolDecoder.MSG_VIDEO_LIST, id, false, data);
                 default:
                     return null;
             }

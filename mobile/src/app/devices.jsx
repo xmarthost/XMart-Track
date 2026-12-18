@@ -147,7 +147,7 @@ export default function Devices() {
   const sms = (phone, text) => Linking.openURL(`sms:${phone || ''}?body=${encodeURIComponent(text)}`);
 
   const setupCard = (device) => (
-    <Card title="Tracker setup by SMS" subtitle={`${setup.name} • send these from your phone to the SIM inside the tracker, one by one.`}>
+    <Card title={setup.video ? 'Camera setup over WiFi' : 'Tracker setup by SMS'} subtitle={setup.video ? `${setup.name} • do these steps on your phone near the camera.` : `${setup.name} • send these from your phone to the SIM inside the tracker, one by one.`}>
       <Field label="Server address (IP works on every tracker)" value={host} onChangeText={setHost} autoCapitalize="none" />
       <Text style={[ui.label, { marginTop: 10 }]}>{setup.ports.length > 1 ? 'Server ports (TCP)' : 'Server port (TCP)'}</Text>
       <Code>{setup.ports.length ? setup.ports.map((p) => `${host}:${p.port} (${p.protocol})`).join('\n') : 'Not supported'}</Code>
@@ -157,7 +157,7 @@ export default function Devices() {
         <View key={step.label}>
           <Text style={[ui.label, { marginTop: 14 }]}>{`${index + 1}. ${step.label}`}</Text>
           <Code>{step.command}</Code>
-          <Button title="Send by SMS" icon="sms" outline style={{ marginTop: 8 }} onPress={() => sms(device?.phone, step.command)} />
+          {!step.wifi && <Button title="Send by SMS" icon="sms" outline style={{ marginTop: 8 }} onPress={() => sms(device?.phone, step.command)} />}
         </View>
       ))}
       {setup.note ? <Text style={[ui.help, { marginTop: 10 }]}>{setup.note}</Text> : null}

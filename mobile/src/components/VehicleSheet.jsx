@@ -12,8 +12,10 @@ import { colors, duration, formatDateTime, getState, isExpired, kmh, since, stat
 import { isManager, rightsOf } from '../state/role';
 import { useApp } from '../state/AppState';
 import { prefetchPlayback } from '../state/prefetch';
+import { videoChannels } from '../state/trackerSetup';
 
 const actionColors = {
+  video: '#7C3AED',
   geofence: '#DC2626',
   playback: '#10B981',
   trips: '#F59E0B',
@@ -220,7 +222,10 @@ export default function VehicleSheet({ device, position, onClose, onHeight, vari
 
   // options the dealer has switched off for this customer are left out (Rights)
   const allowed = { geofence: rights.can('geofences'), playback: rights.can('playback'), commands: rights.commands, navigate: rights.can('navigate'), trips: rights.can('playback'), share: rights.can('share') };
+  const hasVideo = videoChannels(device) > 0;
   const actions = [
+    // video cameras (H20P, H18P): Video comes first, like WanWay
+    ...(hasVideo ? [{ key: 'video', label: 'Video', icon: 'videocam', onPress: () => router.push(`/device/${device.id}/video`) }] : []),
     { key: 'geofence', label: 'Geofence', icon: 'fence', onPress: () => router.push(`/geofences?deviceId=${device.id}`) },
     {
       key: 'playback',

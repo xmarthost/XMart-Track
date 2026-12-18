@@ -56,7 +56,7 @@ public class Jt808ProtocolEncoderTest extends ProtocolTest {
 
         command.setType(Command.TYPE_REQUEST_PHOTO);
         verifyEncode(channel, command,
-                binary("7e8801000c0b3a73ce2ff20000000001000000000000000000d57e"));
+                binary("7e8801000c0b3a73ce2ff20000000001000000020580404080d27e"));
 
         command.setType(Command.TYPE_SET_SPEED_LIMIT);
         command.set(Command.KEY_DATA, 100);

@@ -148,6 +148,7 @@ function Gate() {
         <Stack.Screen name="device/[id]/commands" options={headerOptions('Commands')} />
         <Stack.Screen name="device/[id]/command-logs" options={headerOptions('Command Logs')} />
         <Stack.Screen name="device/[id]/playback" options={headerOptions('Playback')} />
+        <Stack.Screen name="device/[id]/video" options={headerOptions('Video')} />
         <Stack.Screen name="diagnostics" options={headerOptions('Diagnostics & Logs')} />
         <Stack.Screen name="notification-setup" options={headerOptions('Notification Settings')} />
         <Stack.Screen name="alert-settings" options={headerOptions('WhatsApp & SMS Alerts')} />

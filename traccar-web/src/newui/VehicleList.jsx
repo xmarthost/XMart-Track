@@ -23,6 +23,8 @@ import UpdateIcon from '@mui/icons-material/Update';
 import TimerIcon from '@mui/icons-material/TimerOutlined';
 import VisibilityIcon from '@mui/icons-material/VisibilityOutlined';
 import VisibilityOffIcon from '@mui/icons-material/VisibilityOffOutlined';
+import VideocamIcon from '@mui/icons-material/Videocam';
+import { videoChannels } from '../common/components/xmart/trackerSetup';
 import { devicesActions } from '../store';
 import AddressValue from '../common/components/AddressValue';
 import { statusColor, statusLabel, stopSince, iconState } from './liveState';
@@ -215,6 +217,11 @@ const Card = ({ index, style, rows, todayKm, hidden, onToggleHidden }) => {
             />
           </span>
           <Typography className={classes.name}>{device.name}</Typography>
+          {videoChannels(device) > 0 && (
+            <Tooltip title="Video camera">
+              <VideocamIcon sx={{ fontSize: 18, color: '#16a34a', flexShrink: 0 }} />
+            </Tooltip>
+          )}
           <span className={classes.pill} style={{ color, backgroundColor: `${color}1A` }}>
             {statusLabel[status]}
           </span>

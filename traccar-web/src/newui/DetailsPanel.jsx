@@ -36,12 +36,14 @@ import AssessmentIcon from '@mui/icons-material/Assessment';
 import NearMeIcon from '@mui/icons-material/NearMe';
 import KeyIcon from '@mui/icons-material/VpnKey';
 import SatelliteIcon from '@mui/icons-material/SatelliteAlt';
+import VideocamIcon from '@mui/icons-material/Videocam';
 import AddressValue from '../common/components/AddressValue';
 import EngineControlDialog from '../common/components/xmart/EngineControlDialog';
 import TrackerSmsDialog from '../common/components/xmart/TrackerSmsDialog';
 import { useDeviceReadonly, useRestriction } from '../common/util/permissions';
 import { useAttributePreference } from '../common/util/preferences';
 import { useCatch } from '../reactHelper';
+import { videoChannels } from '../common/components/xmart/trackerSetup';
 import fetchOrThrow from '../common/util/fetchOrThrow';
 import { devicesActions } from '../store';
 import { iconState, liveStatus, statusColor, statusLabel, stopSince } from './liveState';
@@ -387,7 +389,7 @@ const battery = (a) => {
   return '-';
 };
 
-const DetailsPanel = ({ deviceId, position, today, onClose }) => {
+const DetailsPanel = ({ deviceId, position, today, onClose, onVideo }) => {
   const { classes } = useStyles();
   const dispatch = useDispatch();
   const navigate = useNavigate();
@@ -608,7 +610,20 @@ const DetailsPanel = ({ deviceId, position, today, onClose }) => {
           classes={classes}
         />
       </div>
-      <div className={classes.actions}>
+      <div
+        className={classes.actions}
+        style={
+          onVideo && videoChannels(device) > 0
+            ? { gridTemplateColumns: 'repeat(5, 1fr)' }
+            : undefined
+        }
+      >
+        {onVideo && videoChannels(device) > 0 && (
+          <ButtonBase className={classes.action} onClick={onVideo}>
+            <VideocamIcon />
+            Video
+          </ButtonBase>
+        )}
         <ButtonBase
           className={classes.action}
           disabled={readonly || user.temporary}

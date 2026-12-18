@@ -19,6 +19,7 @@ import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufUtil;
 import io.netty.buffer.Unpooled;
 import io.netty.channel.Channel;
+import io.netty.channel.ChannelHandlerContext;
 import org.traccar.BaseProtocol;
 import org.traccar.BaseProtocolDecoder;
 import org.traccar.NetworkMessage;
@@ -33,22 +34,27 @@ import org.traccar.helper.DataConverter;
 import org.traccar.helper.DateBuilder;
 import org.traccar.helper.StringUtil;
 import org.traccar.helper.UnitsConverter;
+import org.traccar.media.VideoStreamManager;
 import org.traccar.model.CellTower;
 import org.traccar.model.Network;
 import org.traccar.model.Position;
 import org.traccar.model.WifiAccessPoint;
 import org.traccar.session.DeviceSession;
 
+import jakarta.inject.Inject;
 import java.net.SocketAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TimeZone;
 
@@ -59,6 +65,30 @@ public class Jt808ProtocolDecoder extends BaseProtocolDecoder {
 
     public Jt808ProtocolDecoder(Protocol protocol) {
         super(protocol);
+    }
+
+    private static final int MAX_PACKETS_SIZE = 4 * 1024 * 1024;
+
+    private VideoStreamManager streamManager;
+    private ByteBuf packets;
+    private int packetsType;
+
+    @Inject
+    public void setStreamManager(VideoStreamManager streamManager) {
+        this.streamManager = streamManager;
+    }
+
+    private void releasePackets() {
+        if (packets != null) {
+            packets.release();
+            packets = null;
+        }
+    }
+
+    @Override
+    public void channelInactive(ChannelHandlerContext ctx) throws Exception {
+        super.channelInactive(ctx);
+        releasePackets();
     }
 
     public static final int MSG_TERMINAL_GENERAL_RESPONSE = 0x0001;
@@ -95,6 +125,14 @@ public class Jt808ProtocolDecoder extends BaseProtocolDecoder {
     public static final int MSG_DRIVER_IDENTITY = 0x0702;
     public static final int MSG_VIDEO_REQUEST = 0x9101;
     public static final int MSG_VIDEO_CONTROL = 0x9102;
+    public static final int MSG_VIDEO_PLAYBACK = 0x9201;
+    public static final int MSG_VIDEO_PLAYBACK_CONTROL = 0x9202;
+    public static final int MSG_VIDEO_LIST = 0x9205;
+    public static final int MSG_VIDEO_LIST_RESPONSE = 0x1205;
+    public static final int MSG_VIDEO_ATTRIBUTES = 0x1003;
+    public static final int MSG_MULTIMEDIA_EVENT = 0x0800;
+    public static final int MSG_MULTIMEDIA_DATA = 0x0801;
+    public static final int MSG_MULTIMEDIA_RESPONSE = 0x8800;
     public static final int MSG_PARAMETER_QUERY_RESPONSE = 0x0104;
     public static final int MSG_PARAMETER_QUERY_ALL = 0x8104;
     public static final int MSG_LOCATION_QUERY = 0x8201;
@@ -333,6 +371,65 @@ public class Jt808ProtocolDecoder extends BaseProtocolDecoder {
         }
     }
 
+    // camera photo (0x0801) and the list of recordings on the memory card (0x1205)
+    private Object decodeVideoMessage(
+            Channel channel, SocketAddress remoteAddress, DeviceSession deviceSession,
+            ByteBuf id, int type, int index, ByteBuf buf, boolean respond) {
+
+        if (respond) {
+            sendGeneralResponse(channel, remoteAddress, id, type, index);
+        }
+
+        Position position = new Position(getProtocolName());
+        position.setDeviceId(deviceSession.getDeviceId());
+        getLastLocation(position, null);
+
+        if (type == MSG_MULTIMEDIA_DATA) {
+            long mediaId = buf.readUnsignedInt();
+            int mediaType = buf.readUnsignedByte(); // 0 image, 1 audio, 2 video
+            buf.readUnsignedByte(); // format
+            buf.readUnsignedByte(); // event
+            int mediaChannel = buf.readUnsignedByte();
+            buf.skipBytes(Math.min(28, buf.readableBytes())); // location
+            if (channel != null) {
+                ByteBuf response = Unpooled.buffer();
+                response.writeInt((int) mediaId);
+                response.writeByte(0); // nothing to send again
+                channel.writeAndFlush(new NetworkMessage(
+                        formatMessage(MSG_MULTIMEDIA_RESPONSE, id, false, response), remoteAddress));
+            }
+            if (mediaType != 0 || buf.readableBytes() <= 2) {
+                return null;
+            }
+            ByteBuf data = buf.readSlice(buf.readableBytes() - 2);
+            position.set(Position.KEY_IMAGE, writeMediaFile(deviceSession.getUniqueId(), data, "jpg"));
+            position.set("cameraChannel", mediaChannel);
+            return position;
+        }
+
+        TimeZone timeZone = deviceSession.get(DeviceSession.KEY_TIMEZONE);
+        buf.readUnsignedShort(); // request serial number
+        long count = buf.readUnsignedInt();
+        List<Map<String, Object>> files = new ArrayList<>();
+        for (long i = 0; i < count && buf.readableBytes() >= 28 + 2; i++) {
+            Map<String, Object> file = new LinkedHashMap<>();
+            file.put("channel", buf.readUnsignedByte());
+            file.put("start", readDate(buf, timeZone));
+            file.put("end", readDate(buf, timeZone));
+            file.put("alarm", buf.readLong() != 0);
+            file.put("type", buf.readUnsignedByte()); // 0 audio and video, 1 audio, 2 video
+            file.put("stream", buf.readUnsignedByte()); // 1 main, 2 sub
+            file.put("storage", buf.readUnsignedByte()); // 1 main, 2 backup
+            file.put("size", buf.readUnsignedInt());
+            files.add(file);
+        }
+        if (streamManager != null) {
+            streamManager.setRecordings(deviceSession.getDeviceId(), files);
+        }
+        position.set(Position.KEY_RESULT, "Recordings found: " + files.size());
+        return position;
+    }
+
     @Override
     protected Object decode(
             Channel channel, SocketAddress remoteAddress, Object msg) throws Exception {
@@ -369,6 +466,15 @@ public class Jt808ProtocolDecoder extends BaseProtocolDecoder {
             index = buf.readUnsignedShort();
         }
 
+        // photos and recording lists from video cameras come in several packets
+        int packetCount = 0;
+        int packetIndex = 0;
+        if (BitUtil.check(attribute, 13) && delimiter == 0x7e
+                && (type == MSG_MULTIMEDIA_DATA || type == MSG_VIDEO_LIST_RESPONSE)) {
+            packetCount = buf.readUnsignedShort();
+            packetIndex = buf.readUnsignedShort();
+        }
+
         String uniqueId = decodeId(id);
         String strippedId = StringUtil.stripLeading('0', uniqueId);
         DeviceSession deviceSession = uniqueId.equals(strippedId)
@@ -380,6 +486,39 @@ public class Jt808ProtocolDecoder extends BaseProtocolDecoder {
 
         if (!deviceSession.contains(DeviceSession.KEY_TIMEZONE)) {
             deviceSession.set(DeviceSession.KEY_TIMEZONE, getTimeZone(deviceSession.getDeviceId(), "GMT+8"));
+        }
+
+        if (packetCount > 1) {
+            sendGeneralResponse(channel, remoteAddress, id, type, index);
+            if (packetIndex <= 1) {
+                releasePackets();
+                packets = Unpooled.buffer();
+                packetsType = type;
+            }
+            if (packets == null || packetsType != type
+                    || packets.readableBytes() + bodyLength > MAX_PACKETS_SIZE) {
+                releasePackets();
+                return null;
+            }
+            packets.writeBytes(buf, Math.min(bodyLength, buf.readableBytes()));
+            if (packetIndex < packetCount) {
+                return null;
+            }
+            ByteBuf whole = packets;
+            packets = null;
+            try {
+                whole.writeShort(0); // checksum and end mark, as in a single message
+                return decodeVideoMessage(channel, remoteAddress, deviceSession, id, type, index, whole, false);
+            } finally {
+                whole.release();
+            }
+        }
+
+        if (type == MSG_MULTIMEDIA_DATA || type == MSG_VIDEO_LIST_RESPONSE) {
+            return decodeVideoMessage(channel, remoteAddress, deviceSession, id, type, index, buf, true);
+        } else if (type == MSG_MULTIMEDIA_EVENT || type == MSG_VIDEO_ATTRIBUTES) {
+            sendGeneralResponse(channel, remoteAddress, id, type, index);
+            return null;
         }
 
         if (type == MSG_TERMINAL_REGISTER) {

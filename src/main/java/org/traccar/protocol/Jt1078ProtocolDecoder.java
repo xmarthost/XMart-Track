@@ -24,6 +24,7 @@ import io.netty.handler.codec.TooLongFrameException;
 import org.traccar.BaseMediaProtocolDecoder;
 import org.traccar.Protocol;
 import org.traccar.helper.BitUtil;
+import org.traccar.helper.StringUtil;
 import org.traccar.media.VideoStreamManager;
 import org.traccar.model.Pair;
 import org.traccar.session.DeviceSession;
@@ -84,12 +85,22 @@ public class Jt1078ProtocolDecoder extends BaseMediaProtocolDecoder {
             return null;
         }
 
-        DeviceSession deviceSession = getDeviceSession(channel, remoteAddress, uniqueId);
+        String strippedId = StringUtil.stripLeading('0', uniqueId);
+        DeviceSession deviceSession = uniqueId.equals(strippedId)
+                ? getDeviceSession(channel, remoteAddress, uniqueId)
+                : getDeviceSession(channel, remoteAddress, strippedId, uniqueId);
         if (deviceSession == null) {
             return null;
         }
 
         long streamDeviceId = deviceSession.getDeviceId();
+        if (!streamManager.isWatched(streamDeviceId, videoChannel)) {
+            // nobody is watching any more: closing the link makes the camera stop sending
+            if (channel != null) {
+                channel.close();
+            }
+            return null;
+        }
         streams.add(new Pair<>(streamDeviceId, videoChannel));
 
         ByteBuf body = buf.readRetainedSlice(bodyLength);

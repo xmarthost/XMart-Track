@@ -61,6 +61,9 @@ public class Command extends BaseCommand {
     public static final String TYPE_MODE_DEEP_SLEEP = "modeDeepSleep";
     public static final String TYPE_VIDEO_START = "videoStart";
     public static final String TYPE_VIDEO_STOP = "videoStop";
+    public static final String TYPE_VIDEO_PLAYBACK = "videoPlayback";
+    public static final String TYPE_VIDEO_PLAYBACK_STOP = "videoPlaybackStop";
+    public static final String TYPE_VIDEO_LIST = "videoList";
 
     public static final String TYPE_ALARM_GEOFENCE = "alarmGeofence";
     public static final String TYPE_ALARM_BATTERY = "alarmBattery";

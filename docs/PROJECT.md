@@ -115,6 +115,17 @@ grep -a "353701092411038" /opt/xmart-track/logs/tracker-server.log | tail -50
 - Tests: `src/test/java/...` (`XmartPhoneTest`, `XmartAlertSmsTest`, `XmartStateHandlerTest`,
   `DistanceHandlerTest`, `XmartSmsQueueTest`). Run `./gradlew test` and `./gradlew checkstyleMain`.
 
+- Video cameras (v2.27.0, JT/T 808 + JT/T 1078, models H20P 4CH and H18P): `Jt808ProtocolEncoder` sends
+  live video (0x9101, stream 0 HD / 1 smooth), recording playback (0x9201/0x9202), recording list (0x9205) and
+  photo (0x8801) to the IP in `jt1078.host` (set to the server IP by install.sh) and port 5263 (`jt1078`).
+  `Jt808ProtocolDecoder` joins multi-packet photos (0x0801) and recording lists (0x1205).
+  `media/VideoStreamManager` makes HLS, records clips, keeps the recording list, and the JT1078 link is closed
+  when nobody asked for the video for 60 s. API `api/stream/{deviceId}/...`: `{ch}/start`, `{ch}/stop`,
+  `{ch}/photo`, `{ch}/record`, `recordings` (POST asks, GET reads), `files` (photos/clips in media.path),
+  `{ch}/live.m3u8`. A vehicle has video when its model is a video model (trackerSetup.js `video`) or it has the
+  attribute `videoChannels`. Camera setup is over the camera WiFi (docs/VIDEO-CAMERAS.md). Test without a
+  camera: a simulator script that speaks JT808-2019 + JT1078 was used (H.264 test pictures per channel).
+
 ### Web (`traccar-web/src/`)
 - XMart shell: `common/components/xmart/` (AppHeader with customer selector, NavRail, CustomerDialog = one
   customer form for the whole site).

@@ -35,6 +35,8 @@ import java.nio.file.Paths;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.Comparator;
+import java.util.List;
 
 @Singleton
 public class MediaManager {
@@ -62,6 +64,26 @@ public class MediaManager {
             Files.createDirectories(directoryPath);
         }
         return filePath.toFile();
+    }
+
+    // photos and video clips saved for one tracker, newest first
+    public List<String> listFiles(String uniqueId) {
+        if (path == null) {
+            return List.of();
+        }
+        Path directory = path.resolve(uniqueId).normalize();
+        if (!directory.startsWith(path) || !Files.isDirectory(directory)) {
+            return List.of();
+        }
+        try (var files = Files.list(directory)) {
+            return files.map(file -> file.getFileName().toString())
+                    .filter(name -> name.endsWith(".jpg") || name.endsWith(".ts") || name.endsWith(".mp4"))
+                    .sorted(Comparator.comparing((String name) -> name.replaceAll("\\D", "")).reversed())
+                    .limit(200)
+                    .toList();
+        } catch (IOException e) {
+            return List.of();
+        }
     }
 
     public OutputStream createFileStream(String uniqueId, String name, String extension) throws IOException {

@@ -247,6 +247,9 @@ set_config decoder.timezone 'UTC'
 # GT06 and JT808 (MiCODUS) trackers often drop and re-open the connection (network or power saving); do not flip
 # the vehicle to "offline" on every short disconnect (it becomes "unknown" after the status timeout)
 set_config status.ignoreOffline 'gt06,jt808'
+# video cameras (H20P 4CH, H18P dashcam, other JT/T 1078): the camera sends live and recorded video to this
+# IP on the JT1078 port (5263); trackers connect by IP, a domain behind a proxy would not carry the video
+set_config jt1078.host "$PUBLIC_IP"
 # old installs used OpenFreeMap as the default map; switch them to Google Road
 if [ "$FIRST_INSTALL" -eq 0 ]; then
   mysql -u root xmarttrack -e "UPDATE tc_servers SET map='googleRoad' WHERE map IS NULL OR map='openFreeMap';" 2>/dev/null || true
@@ -431,6 +434,22 @@ Admin password: $ADMIN_PASSWORD
 Tracker server: $PUBLIC_IP (trackers connect by IP)
 GT06 / G19S   : port 5023   SMS: SERVER,0,$PUBLIC_IP,5023,0#
 MiCODUS MV710G: port 5015   SMS: SERVER,0,$PUBLIC_IP,5015#
+
+Video cameras (JT/T 808 + JT/T 1078): location on port 5015, video comes to port 5263 by itself
+  H20P 4CH (MDVR / AI dashcam):
+    1. Phone WiFi -> join the camera's WiFi (name = IMEI), password 12345678
+    2. Browser -> http://192.168.1.1:442/set -> Platform
+       Main Server Address: $PUBLIC_IP   Main Server Port: 5015   Main Protocol Type: 2019
+    3. Dial -> APN of the SIM (Jazz: jazzconnect.mobilinkworld.com, Zong: zonginternet,
+       Telenor: internet, Ufone: ufone.internet) -> Save, camera restarts
+    4. In XMart Track add the vehicle with model "H20P 4CH Video" and the Device ID / terminal
+       number shown on the Platform page (often the IMEI)
+  H18P (2+1 channel dashcam):
+    1. Phone WiFi -> join WWAP-xxxx, password 12345678
+    2. App "IOV VT" -> Platform -> Server 1: $PUBLIC_IP  port 5015  protocol JT808-2019
+    3. Network -> APN of the SIM -> Save
+    4. Add the vehicle with model "H18P Video" and the Device ID shown in the app
+  Live video, recordings (memory card), photos: app -> vehicle -> Video, or web -> vehicle -> camera
 
 Database      : MariaDB, name xmarttrack, user xmarttrack (password in $APP_DIR/conf/traccar.xml)
 Install path  : $APP_DIR

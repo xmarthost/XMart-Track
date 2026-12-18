@@ -14,6 +14,8 @@ const ALIASES = {
 const FEATURED = [
   'WanWay G19S',
   'MiCODUS MV710G',
+  'H20P 4CH Video',
+  'H18P Video',
   'Concox GT06N',
   'Sinotrack ST-901',
   'Coban GPS303',
@@ -22,6 +24,17 @@ const FEATURED = [
 
 export const models = catalog.map(([name, protocol, port]) => ({ name, protocol, port }));
 models.push({ name: 'JT808 compatible', protocol: 'jt808', port: 5015 });
+// video cameras (JT/T 808 location + JT/T 1078 video); video = number of camera channels
+models.push({ name: 'H20P 4CH Video', protocol: 'jt808', port: 5015, video: 4 });
+models.push({ name: 'H18P Video', protocol: 'jt808', port: 5015, video: 3 });
+models.push({ name: 'JT1078 Video camera', protocol: 'jt808', port: 5015, video: 4 });
+
+// camera channels of a vehicle: the vehicle's "videoChannels" attribute, else its model
+export const videoChannels = (device) => {
+  const set = Number(device?.attributes?.videoChannels);
+  if (set > 0) return set;
+  return findModel(device?.model)?.video || 0;
+};
 
 const byName = new Map(models.map((m) => [m.name.toLowerCase(), m]));
 
@@ -72,6 +85,59 @@ export function setupFor(model, host, apn = 'jazzconnect.mobilinkworld.com') {
     protocol === 'clone' ? CLONE_PORTS : protocol === 'relay' ? [] : [{ protocol, port }];
   const steps = [];
   let note = '';
+
+  if (model.video) {
+    const h18 = n.includes('h18');
+    const wifi = true;
+    if (h18) {
+      steps.push({
+        wifi,
+        label: 'Phone WiFi: join the camera hotspot WWAP-xxxx',
+        command: 'Password: 12345678',
+      });
+      steps.push({
+        wifi,
+        label: 'Open the "IOV VT" app -> Platform -> Server 1',
+        command: `Server: ${host}\nPort: ${port}\nProtocol: JT808-2019`,
+      });
+      steps.push({ wifi, label: 'Network -> APN of the SIM, then Save', command: apn });
+    } else {
+      steps.push({
+        wifi,
+        label: 'Phone WiFi: join the camera WiFi (name = IMEI)',
+        command: 'Password: 12345678',
+      });
+      steps.push({
+        wifi,
+        label: 'Browser: open the settings page -> Platform',
+        command: 'http://192.168.1.1:442/set',
+      });
+      steps.push({
+        wifi,
+        label: 'Platform page: main server',
+        command: `Main Server Address: ${host}\nMain Server Port: ${port}\nMain Protocol Type: 2019`,
+      });
+      steps.push({
+        wifi,
+        label: 'Dial page: APN of the SIM, then Save (camera restarts)',
+        command: apn,
+      });
+    }
+    note =
+      'Video cameras are set up over their own WiFi, not by SMS. Use the server IP (not a domain). Enter the Device ID / terminal number shown on the Platform page as the IMEI here. Live video, recordings and photos then work from Video in the app and the camera button on the web.';
+    return {
+      name,
+      protocol,
+      port,
+      ports: [
+        { protocol, port },
+        { protocol: 'jt1078 (video)', port: 5263 },
+      ],
+      steps,
+      note,
+      video: model.video,
+    };
+  }
 
   if (protocol === 'relay') {
     note =
