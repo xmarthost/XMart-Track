@@ -79,17 +79,20 @@ export function setupFor(model, host, apn = 'jazzconnect.mobilinkworld.com') {
   if (model.video) {
     const h18 = n.includes('h18');
     const wifi = true;
+    const server = (slot) => `${slot}\nServer / IP: ${host}\nPort: ${port}\nProtocol: JT808-2019 (2019)`;
     if (h18) {
-      steps.push({ wifi, label: 'Phone WiFi: join the camera hotspot WWAP-xxxx', command: 'Password: 12345678' });
-      steps.push({ wifi, label: 'Open the "IOV VT" app -> Platform -> Server 1', command: `Server: ${host}\nPort: ${port}\nProtocol: JT808-2019` });
-      steps.push({ wifi, label: 'Network -> APN of the SIM, then Save', command: apn });
+      steps.push({ wifi, label: 'Vehicle ACC ON, wait 1 minute. Phone: mobile data OFF, then join the camera WiFi WWAP-xxxx', command: 'WiFi password: 12345678' });
+      steps.push({ wifi, label: 'Open the "IOV VT" app -> Login -> Configuration -> Vehicle: note the Device ID / terminal number. Enter it as IMEI here in XMart Track.', command: 'Device ID = IMEI in XMart Track' });
+      steps.push({ wifi, label: 'Configuration -> Platform (4 servers). If Server 1 is "locked" (still WanWay), do not touch it: use Server 2. Tick Enable, fill in, press Preservation (Save).', command: server('Server 2 (or Server 1 if not locked)') });
+      steps.push({ wifi, label: 'Configuration -> Network: APN of the SIM -> Preservation (Save)', command: apn });
+      steps.push({ wifi, label: 'Check: Configuration Status -> Platform. Our server must show "Online" within 1-2 minutes.', command: 'Server 2: Online' });
     } else {
-      steps.push({ wifi, label: 'Phone WiFi: join the camera WiFi (name = IMEI)', command: 'Password: 12345678' });
-      steps.push({ wifi, label: 'Browser: open the settings page -> Platform', command: 'http://192.168.1.1:442/set' });
-      steps.push({ wifi, label: 'Platform page: main server', command: `Main Server Address: ${host}\nMain Server Port: ${port}\nMain Protocol Type: 2019` });
-      steps.push({ wifi, label: 'Dial page: APN of the SIM, then Save (camera restarts)', command: apn });
+      steps.push({ wifi, label: 'Vehicle ACC ON, wait 1 minute. Phone: mobile data OFF, then join the camera WiFi (name = IMEI)', command: 'WiFi password: 12345678' });
+      steps.push({ wifi, label: 'Phone browser: open the settings page -> Platform', command: 'http://192.168.1.1:442/set' });
+      steps.push({ wifi, label: 'Platform: note the Device ID / terminal number and enter it as IMEI here. If the Main Server is locked (WanWay), leave it and fill in the Sub Server.', command: server('Main Server (or Sub Server if Main is locked)') });
+      steps.push({ wifi, label: 'Dial page: APN of the SIM, then Save (the camera restarts)', command: apn });
     }
-    note = 'Video cameras are set up over their own WiFi, not by SMS. Use the server IP (not a domain). Enter the Device ID / terminal number shown on the Platform page as the IMEI here. Live video, recordings and photos then work from Video in the app and the camera button on the web.';
+    note = 'No SMS and no reset are needed: the camera is set up over its own WiFi, and only the server slot changes (WanWay can stay in its locked slot, the camera then reports to both). Use the server IP, not a domain. Do not factory reset: the reset command is not published and a reset can bring back the WanWay settings. If the vehicle does not come online: check the APN, that the SIM has data, and that the Device ID entered here is the one in the camera.';
     return { name, protocol, port, ports: [{ protocol, port }, { protocol: 'jt1078 (video)', port: 5263 }], steps, note, video: model.video };
   }
 

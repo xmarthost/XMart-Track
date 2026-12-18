@@ -4,6 +4,16 @@ Both cameras use JT/T 808-2019 for location and JT/T 1078 for video. Location go
 camera sends video to port **5263** only when someone opens Video (the server tells it where).
 They are set up over the camera's own WiFi, not by SMS. Use the server **IP**, not a domain.
 
+**A camera that was on WanWay (IOPGPS) needs no reset.** The camera keeps 4 server slots. WanWay often
+locks slot 1 (status "Online/locked" or "Offline/locked" in Configuration Status - a locked slot cannot be
+changed). Leave that slot and put XMart Track in a free slot (Server 2); the camera then reports to both.
+If slot 1 is not locked, it can simply be replaced. Do not factory reset: the reset command is not
+published by WanWay and a reset may bring back the WanWay settings. No SMS server command is published
+for these cameras either (WanWay trackers use `SERVER,0,IP,PORT,0#`, but this is not confirmed for
+H18P/H20P and WanWay firmware is known to ignore it when the server is locked).
+The ID that the camera sends is its **Device ID / terminal number** (IOV VT -> Configuration -> Vehicle,
+or the H20P Platform page). The IMEI of the vehicle in XMart Track must be this number.
+
 ## H20P 4CH (MDVR / AI dashcam)
 1. Phone WiFi: join the camera WiFi (name = IMEI), password `12345678`.
 2. Browser: `http://192.168.1.1:442/set` → **Platform**
@@ -17,10 +27,13 @@ They are set up over the camera's own WiFi, not by SMS. Use the server **IP**, n
    AI settings (ADAS/DMS) are at `http://192.168.169.1/set`.
 
 ## H18P (2 built-in cameras + 1 AHD)
-1. Phone WiFi: join `WWAP-xxxx`, password `12345678`.
-2. App **IOV VT** → Platform → Server 1: server IP, port `5015`, protocol JT808-2019.
-3. Network → APN of the SIM → Save.
-4. Add the vehicle with model **H18P Video** and the Device ID shown in the app.
+1. Vehicle ACC on, wait about 1 minute. Phone: mobile data **off**, join `WWAP-xxxx`, password `12345678`.
+2. App **IOV VT** → Login → Configuration → **Vehicle**: note the Device ID / terminal number.
+3. Configuration → **Platform**: Server 1 locked (WanWay)? Use **Server 2**: Enable, server IP, port `5015`,
+   protocol JT808-2019 → **Preservation** (Save).
+4. Configuration → **Network** → APN of the SIM → Preservation.
+5. Configuration Status → **Platform**: XMart Track's server shows **Online** within 1-2 minutes.
+6. Add the vehicle with model **H18P Video** and the Device ID as IMEI (or edit the IMEI of the vehicle).
 
 ## Using it
 - App: vehicle → **Video** (first button): live 2 x 2, Smooth 360p / HD 720p, photo, record, full screen;

@@ -447,21 +447,23 @@ fi
 # video camera setup (H20P / H18P), written on every install and update
 CAMERA_FILE="$APP_DIR/CAMERA-SETUP.txt"
 cat > "$CAMERA_FILE" <<CAMERA
-Video cameras (JT/T 808 + JT/T 1078): location on port 5015, video comes to port 5263 by itself
-  H20P 4CH (MDVR / AI dashcam):
-    1. Phone WiFi -> join the camera's WiFi (name = IMEI), password 12345678
-    2. Browser -> http://192.168.1.1:442/set -> Platform
-       Main Server Address: $PUBLIC_IP   Main Server Port: 5015   Main Protocol Type: 2019
+Video cameras (JT/T 808 + JT/T 1078): location on port 5015, video comes to port 5263 by itself.
+Set up over the camera's own WiFi - no SMS, no reset. Use the server IP (not a domain).
+  H18P (IOV VT app):
+    1. Vehicle ACC on, wait 1 minute. Phone: mobile data OFF, join WiFi WWAP-xxxx, password 12345678
+    2. App "IOV VT" -> Login -> Configuration -> Vehicle: note the Device ID / terminal number
+    3. Configuration -> Platform: if Server 1 is "locked" (WanWay), leave it and use Server 2:
+       Enable, Server $PUBLIC_IP, Port 5015, Protocol JT808-2019 -> Preservation (Save)
+    4. Configuration -> Network -> APN of the SIM -> Save
+    5. Configuration Status -> Platform: the new server shows "Online" within 1-2 minutes
+  H20P 4CH (web page):
+    1. Vehicle ACC on, wait 1 minute. Phone: mobile data OFF, join the camera WiFi (name = IMEI), password 12345678
+    2. Browser -> http://192.168.1.1:442/set -> Platform: note the Device ID / terminal number
+       Main Server (or Sub Server if Main is locked): $PUBLIC_IP  port 5015  protocol type 2019
     3. Dial -> APN of the SIM (Jazz: jazzconnect.mobilinkworld.com, Zong: zonginternet,
        Telenor: internet, Ufone: ufone.internet) -> Save, camera restarts
-    4. In XMart Track add the vehicle with model "H20P 4CH Video" and the Device ID / terminal
-       number shown on the Platform page (often the IMEI)
-  H18P (2+1 channel dashcam):
-    1. Phone WiFi -> join WWAP-xxxx, password 12345678
-    2. App "IOV VT" -> Platform -> Server 1: $PUBLIC_IP  port 5015  protocol JT808-2019
-    3. Network -> APN of the SIM -> Save
-    4. Add the vehicle with model "H18P Video" and the Device ID shown in the app
-  Live video, recordings (memory card), photos: app -> vehicle -> Video, or web -> vehicle -> camera
+  Then in XMart Track add the vehicle with model "H18P Video" / "H20P 4CH Video" and the Device ID as IMEI.
+  Live video, recordings (memory card), photos: app -> vehicle -> Video, or web -> vehicle -> Video
 CAMERA
 
 log "Done"
