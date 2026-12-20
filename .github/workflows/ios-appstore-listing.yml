@@ -1,0 +1,85 @@
+name: iOS App Store listing
+
+# Checks and fills the App Store page of XMart Track: texts, keywords, URLs, categories and the iPhone
+# screenshots from docs/appstore/. Runs only by hand. It never submits the app for review.
+#   upload = false: only shows what App Store Connect has now (version, builds, texts, screenshots).
+#   upload = true:  also uploads the texts and screenshots (replacing the old screenshots), sets the
+#                   version number to VERSION and attaches the newest processed build of that version.
+# Uses the same secrets as ios-appstore.yml (ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8).
+on:
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: 'Upload texts and screenshots (false = only check)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  listing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+
+      - name: Install fastlane
+        run: gem install fastlane --no-document
+
+      - name: Save the App Store Connect API key
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          if [ -z "$ASC_KEY_ID" ] || [ -z "$ASC_ISSUER_ID" ] || [ -z "$ASC_KEY_P8" ]; then
+            echo "Missing ASC_KEY_ID / ASC_ISSUER_ID / ASC_KEY_P8 secrets"; exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/asc"
+          printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/asc/key.p8"
+          ruby -rjson -e 'puts JSON.generate(key_id: ENV["ASC_KEY_ID"], issuer_id: ENV["ASC_ISSUER_ID"],
+            key: File.read(ARGV[0]), in_house: false)' "$RUNNER_TEMP/asc/key.p8" > "$RUNNER_TEMP/asc/api_key.json"
+
+      - name: What App Store Connect has now
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: ASC_KEY_PATH="$RUNNER_TEMP/asc/key.p8" ruby .github/scripts/asc_status.rb
+
+      - name: Upload texts and screenshots
+        if: ${{ inputs.upload }}
+        run: |
+          SHOTS="$RUNNER_TEMP/shots/en-US"
+          mkdir -p "$SHOTS"
+          for f in docs/appstore/screenshots-6.9/*.png; do cp "$f" "$SHOTS/69_$(basename "$f")"; done
+          for f in docs/appstore/screenshots-6.5/*.png; do cp "$f" "$SHOTS/65_$(basename "$f")"; done
+          ls -la "$SHOTS"
+          fastlane deliver \
+            --api_key_path "$RUNNER_TEMP/asc/api_key.json" \
+            --app_identifier site.xmarttrack.app \
+            --platform ios \
+            --app_version "$(cat VERSION)" \
+            --skip_binary_upload true \
+            --metadata_path docs/appstore/deliver/metadata \
+            --screenshots_path "$RUNNER_TEMP/shots" \
+            --overwrite_screenshots true \
+            --submit_for_review false \
+            --automatic_release false \
+            --run_precheck_before_submit false \
+            --force true
+
+      - name: Attach the build and show the result
+        if: ${{ inputs.upload }}
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: ATTACH_BUILD=1 ASC_KEY_PATH="$RUNNER_TEMP/asc/key.p8" ruby .github/scripts/asc_status.rb
+
+      - name: Remove the key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/asc"

@@ -1,0 +1,15 @@
+XMart Track shows your vehicles live on the map from the GPS trackers installed in them.
+
+• Live tracking: the car moves smoothly on the map, with speed, direction, ignition (ACC) and battery voltage
+• Journey line: see the whole current trip on the roads, from where the car started
+• Playback: replay any day's route with stops, parking time, distance and top speed
+• Alerts: ignition on/off, overspeed, alarms and geofence enter/exit
+• Geofences: circle or polygon areas, always on, daily, on chosen days or one time
+• Several map styles, satellite view and a live traffic layer
+• Tracker commands: upload interval, status, location and more
+• Reports, trips and fleet overview
+• Video cameras: live dash cam view and recordings for supported camera models
+• Dealer tools: create customer accounts, give vehicles to customers and manage renewals
+• Works with more than 2,000 GPS tracker models
+
+An XMart Track account is required. Your dealer adds your vehicle to your account, or creates the account for you.
