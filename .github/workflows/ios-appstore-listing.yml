@@ -6,6 +6,7 @@ name: iOS App Store listing
 #   upload = true:  also uploads the texts and screenshots (replacing the old screenshots), sets the
 #                   version number to VERSION and attaches the newest processed build of that version.
 # Uses the same secrets as ios-appstore.yml (ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8).
+# The App Store page language is English (U.K.) (en-GB), so texts and screenshots go to en-GB.
 on:
   workflow_dispatch:
     inputs:
@@ -54,7 +55,7 @@ jobs:
       - name: Upload texts and screenshots
         if: ${{ inputs.upload }}
         run: |
-          SHOTS="$RUNNER_TEMP/shots/en-US"
+          SHOTS="$RUNNER_TEMP/shots/en-GB"
           mkdir -p "$SHOTS"
           for f in docs/appstore/screenshots-6.9/*.png; do cp "$f" "$SHOTS/69_$(basename "$f")"; done
           for f in docs/appstore/screenshots-6.5/*.png; do cp "$f" "$SHOTS/65_$(basename "$f")"; done
