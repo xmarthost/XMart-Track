@@ -1,4 +1,4 @@
-import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import Constants from 'expo-constants';
@@ -23,7 +23,8 @@ export default function Me() {
     ...(!manager && rights.addTrackers ? [['add-circle-outline', 'Add a Tracker', () => router.push('/devices?add=1')]] : []),
     ...(manager ? [] : [['dashboard', 'Fleet Overview', () => router.push('/overview')]]),
     ...(!manager && rights.can('playback') ? [['assessment', 'Reports', () => router.push('/reports')]] : []),
-    ['notifications-active', 'Notification Settings', () => router.push('/notification-setup')],
+    // the notification setup page is for Android phones (battery and autostart settings)
+    ...(Platform.OS === 'android' ? [['notifications-active', 'Notification Settings', () => router.push('/notification-setup')]] : []),
     ...(manager ? [] : [['devices', 'My Vehicles', () => router.push('/devices')]]),
     ['dashboard-customize', 'Map & Display', () => router.push('/appearance')],
     ['security', 'Account & Security', () => router.push('/account')],

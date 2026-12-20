@@ -44,6 +44,7 @@ A GPS vehicle tracking platform for Pakistan, run by XMart (dealer / reseller mo
 |---|---|---|---|
 | Android APK | `android.yml` | push touching `mobile/**` or `VERSION` | release `vX.Y.Z` / `android-v<n>` / `android-latest` with `XMartTrack.apk` |
 | iOS IPA (unsigned) | `ios.yml` | push touching `mobile/**` | `ios-v<n>` |
+| iOS App Store / TestFlight upload | `ios-appstore.yml` | by hand only (secrets APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8; see `docs/APP-STORE-GUIDE-URDU.md`, texts and pictures in `docs/appstore/`) | — |
 | Server release | `server-release.yml` | push touching `src/**`, `traccar-web/**`, `install.sh` | `server-v<n>` |
 | Web interface build | `web-build.yml` | push touching `traccar-web/**` | built web files (for small VPS) |
 | XMart SMS APK | `sms-app.yml` | push touching `sms-app/**` | `sms-v<n>` and `sms-latest` (the SMS app updates from it) |

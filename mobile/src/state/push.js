@@ -109,6 +109,7 @@ export async function notificationSetupStatus() {
 
 // After sign-in, once per install: point to the setup screen when alerts could be held back.
 export async function promptSetupOnce() {
+  if (Platform.OS !== 'android') return; // the setup screen is for Android battery and autostart settings
   try {
     if (await SecureStore.getItemAsync('xm_setup_prompted')) return;
     const { permission, battery } = await notificationSetupStatus();
