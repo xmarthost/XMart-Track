@@ -53,6 +53,23 @@ editable = versions.find do |v|
   %w[PREPARE_FOR_SUBMISSION DEVELOPER_REJECTED REJECTED METADATA_REJECTED INVALID_BINARY].include?(v.app_store_state)
 end
 
+shown = editable || versions.first
+if shown && !editable
+  puts "Newest version (read only): #{shown.version_string} (#{shown.app_store_state})"
+  safe('texts and screenshots') do
+    shown.get_app_store_version_localizations.each do |loc|
+      puts "  Language #{loc.locale}: description #{loc.description.to_s.length} chars, keywords #{loc.keywords.to_s.length} chars"
+      sets = loc.get_app_screenshot_sets
+      puts '    screenshots: none' if sets.empty?
+      sets.each { |set| puts "    screenshots #{set.screenshot_display_type}: #{(set.app_screenshots || []).size}" }
+    end
+  end
+  safe('review information') do
+    review = shown.fetch_app_store_review_detail
+    puts "  Review info: sign-in required #{review&.demo_account_required}, demo user #{review&.demo_account_name.to_s.empty? ? 'missing' : 'filled'}, notes #{review&.notes.to_s.length} chars"
+  end
+end
+
 if editable
   puts "Version being prepared: #{editable.version_string} (#{editable.app_store_state})"
 
