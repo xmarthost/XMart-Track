@@ -50,7 +50,7 @@ safe('versions') do
 end
 
 editable = versions.find do |v|
-  %w[PREPARE_FOR_SUBMISSION DEVELOPER_REJECTED REJECTED METADATA_REJECTED INVALID_BINARY].include?(v.app_store_state)
+  %w[PREPARE_FOR_SUBMISSION READY_FOR_REVIEW DEVELOPER_REJECTED REJECTED METADATA_REJECTED INVALID_BINARY].include?(v.app_store_state)
 end
 
 shown = editable || versions.first
