@@ -10,11 +10,10 @@ Hello App Review team,
 Thank you for the review. Here is the information you asked for.
 
 1. Screen recording
-The screen recording from a physical iPhone (latest iOS) is attached / at this link: [VIDEO LINK].
+The screen recording from a physical iPhone (latest iOS) is at this link: https://youtube.com/shorts/lPyLXMMELnk
 It starts from launching the app and shows: login with the demo account, the vehicle list and live map,
 vehicle details, route playback, alerts, geofences, trips, reports and the account deletion flow
 (Me > Account & Security > Delete my account). The app has no user-generated content and no paid content.
-[If the login screen shows "Create account":] It also shows account registration.
 
 2. Purpose and audience
 XMart Track is the companion app for GPS trackers installed in cars, motorcycles, buses and trucks.

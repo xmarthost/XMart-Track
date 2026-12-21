@@ -102,6 +102,19 @@ if editable
     end
   end
 
+  if ENV['NOTES_FILE'].to_s != ''
+    safe('review notes') do
+      notes = File.read(ENV['NOTES_FILE']).strip
+      review = editable.fetch_app_store_review_detail
+      if review
+        review.update(attributes: { notes: notes })
+        puts "  Review notes saved (#{notes.length} chars); demo login left as it was."
+      else
+        puts '  No review information on this version yet: notes not saved.'
+      end
+    end
+  end
+
   if ENV['ATTACH_BUILD'] == '1'
     safe('attach build') do
       pick = builds.find { |b| b.app_version == editable.version_string && b.processing_state == 'VALID' && !b.expired }

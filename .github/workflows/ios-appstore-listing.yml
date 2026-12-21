@@ -14,6 +14,10 @@ on:
         description: 'Upload texts and screenshots (false = only check)'
         type: boolean
         default: false
+      review_notes:
+        description: 'Save docs/appstore/review-notes.txt as the App Review notes'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -80,6 +84,13 @@ jobs:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
         run: ATTACH_BUILD=1 ASC_KEY_PATH="$RUNNER_TEMP/asc/key.p8" ruby .github/scripts/asc_status.rb
+
+      - name: Save the App Review notes
+        if: ${{ inputs.review_notes }}
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: NOTES_FILE=docs/appstore/review-notes.txt ASC_KEY_PATH="$RUNNER_TEMP/asc/key.p8" ruby .github/scripts/asc_status.rb
 
       - name: Remove the key
         if: always()
