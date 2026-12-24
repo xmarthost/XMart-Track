@@ -35,7 +35,9 @@ public class VideoStreamManager {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(VideoStreamManager.class);
 
-    private static final int MAX_SEGMENTS = 5;
+    // a camera starts a new piece at every key frame (often every second): keep enough of them for
+    // players that reload the list only every few seconds (Android)
+    private static final int MAX_SEGMENTS = 12;
     private static final int MAX_SEGMENT_SIZE = 5 * 1024 * 1024;
 
     // a stream nobody has looked at for this long is closed, so the camera stops using mobile data
@@ -151,6 +153,7 @@ public class VideoStreamManager {
         private int pendingPayloadType;
         private int framesWithoutKey;
         private boolean started;
+        private int targetDuration = 1;
 
         DeviceStream(String name) {
             this.name = name;
@@ -294,10 +297,15 @@ public class VideoStreamManager {
 
             int firstIndex = segments.keySet().iterator().next();
 
+            // the target duration tells the player how often to reload the list: it must match the
+            // pieces, or a phone player asks too late and finds its next piece already gone
+            long longest = segments.values().stream().mapToLong(Segment::duration).max().orElse(1000);
+            targetDuration = Math.max(targetDuration, (int) Math.max(1, Math.ceil(longest / 1000.0)));
+
             StringBuilder sb = new StringBuilder();
             sb.append("#EXTM3U\n");
             sb.append("#EXT-X-VERSION:3\n");
-            sb.append("#EXT-X-TARGETDURATION:5\n");
+            sb.append("#EXT-X-TARGETDURATION:").append(targetDuration).append("\n");
             sb.append("#EXT-X-MEDIA-SEQUENCE:").append(firstIndex).append("\n");
 
             for (Map.Entry<Integer, Segment> entry : segments.entrySet()) {

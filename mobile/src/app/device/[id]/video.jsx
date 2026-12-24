@@ -40,10 +40,34 @@ async function openStream(deviceId, channel, quality, range) {
 }
 
 function Player({ uri, headers, muted, paused, viewRef }) {
-  const player = useVideoPlayer({ uri, headers, contentType: uri.endsWith('.m3u8') ? 'hls' : 'auto' }, (p) => {
+  const source = { uri, headers, contentType: uri.endsWith('.m3u8') ? 'hls' : 'auto' };
+  const player = useVideoPlayer(source, (p) => {
     p.muted = true;
     p.play();
   });
+  // live video: a missed piece (slow network) stops the phone player with an error; load it again
+  useEffect(() => {
+    let timer;
+    const subscription = player.addListener('statusChange', ({ status }) => {
+      if (status !== 'error') return;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        try {
+          if (player.replaceAsync) player.replaceAsync(source).then(() => player.play()).catch(() => {});
+          else {
+            player.replace(source);
+            player.play();
+          }
+        } catch {
+          // the screen was closed
+        }
+      }, 1500);
+    });
+    return () => {
+      clearTimeout(timer);
+      subscription.remove();
+    };
+  }, [player]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     player.muted = muted;
   }, [player, muted]);
