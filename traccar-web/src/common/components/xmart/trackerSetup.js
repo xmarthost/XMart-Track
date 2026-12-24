@@ -136,7 +136,7 @@ export function setupFor(model, host, apn = 'jazzconnect.mobilinkworld.com') {
       steps.push({
         wifi,
         label:
-          'Platform: note the JTID / terminal number (12 digits) and enter it as IMEI here (not the IMEI on the box). If the Main Server is locked (WanWay), leave it and fill in the Sub Server.',
+          'Platform: write the camera IMEI (the WiFi name, 15 digits) in Device Number and Device ID, and enter the same IMEI here. If the Main Server is locked (WanWay), leave it and fill in the Sub Server (protocol 2019).',
         command: server('Main Server (or Sub Server if Main is locked)'),
       });
       steps.push({
@@ -146,7 +146,7 @@ export function setupFor(model, host, apn = 'jazzconnect.mobilinkworld.com') {
       });
     }
     note =
-      'No SMS and no reset are needed: the camera is set up over its own WiFi, and only the server slot changes (WanWay can stay in its locked slot, the camera then reports to both). Use the server IP, not a domain. Do not factory reset: the reset command is not published and a reset can bring back the WanWay settings. If the vehicle does not come online: check the APN, that the SIM has data, and that the IMEI entered here is the JTID shown in the camera (IOV VT -> Vehicle). The camera\'s SMS SERVER command answers SET OK but did not move the video platform in our test, so use WiFi.';
+      'No SMS and no reset are needed: the camera is set up over its own WiFi, and only the server slot changes (WanWay can stay in its locked slot, the camera then reports to both). Use the server IP, not a domain. Do not factory reset: the reset command is not published and a reset can bring back the WanWay settings. If the vehicle does not come online: check the APN, that the SIM has data (camera Status page: Dial YES, Signal above 0, otherwise check the 4G antenna), and that the IMEI entered here is the number the camera sends (H20P: its IMEI; H18P: the JTID in IOV VT -> Vehicle). The camera\'s SMS SERVER command answers SET OK but did not move the video platform in our test, so use WiFi.';
     return {
       name,
       protocol,

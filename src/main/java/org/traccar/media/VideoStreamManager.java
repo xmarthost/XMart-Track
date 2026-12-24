@@ -18,6 +18,8 @@ package org.traccar.media;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import io.netty.handler.codec.TooLongFrameException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
@@ -30,6 +32,8 @@ import java.util.concurrent.ConcurrentHashMap;
 
 @Singleton
 public class VideoStreamManager {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(VideoStreamManager.class);
 
     private static final int MAX_SEGMENTS = 5;
     private static final int MAX_SEGMENT_SIZE = 5 * 1024 * 1024;
@@ -46,7 +50,8 @@ public class VideoStreamManager {
 
     public void handleFrame(
             long deviceId, int channel, ByteBuf nalData, long timestamp, boolean isKeyFrame, int payloadType) {
-        DeviceStream stream = streams.computeIfAbsent(deviceId + "_" + channel, k -> new DeviceStream());
+        DeviceStream stream = streams.computeIfAbsent(
+                deviceId + "_" + channel, k -> new DeviceStream("device " + deviceId + " CH" + channel));
         stream.addFrame(nalData, timestamp, isKeyFrame, payloadType);
     }
 
@@ -111,9 +116,45 @@ public class VideoStreamManager {
         return stream != null ? stream.getSegment(index) : null;
     }
 
+    // true when the frame holds a picture the player can start from (H.264 IDR or SPS,
+    // H.265 IRAP or VPS/SPS); some cameras mark every frame as a P frame
+    static boolean isKeyFrame(ByteBuf data, boolean isH265) {
+        int end = data.writerIndex() - 3;
+        for (int i = data.readerIndex(); i < end; i++) {
+            if (data.getByte(i) == 0 && data.getByte(i + 1) == 0 && data.getByte(i + 2) == 1) {
+                int header = data.getUnsignedByte(i + 3);
+                if (isH265) {
+                    int type = (header >> 1) & 0x3F;
+                    if ((type >= 16 && type <= 21) || type == 32 || type == 33) {
+                        return true;
+                    }
+                } else {
+                    int type = header & 0x1F;
+                    if (type == 5 || type == 7) {
+                        return true;
+                    }
+                }
+                i += 2;
+            }
+        }
+        return false;
+    }
+
     static class DeviceStream {
 
         private record Segment(ByteBuf data, long duration) { }
+
+        private final String name;
+        private ByteBuf pending;
+        private long pendingTimestamp;
+        private boolean pendingKeyFrame;
+        private int pendingPayloadType;
+        private int framesWithoutKey;
+        private boolean started;
+
+        DeviceStream(String name) {
+            this.name = name;
+        }
 
         private final VideoStreamWriter writer = new VideoStreamWriter();
         private final LinkedHashMap<Integer, Segment> segments = new LinkedHashMap<>();
@@ -140,9 +181,54 @@ public class VideoStreamManager {
             }
         }
 
+        // parts with the same time (SPS, PPS and the picture sent one by one) make one picture
         synchronized void addFrame(ByteBuf nalData, long timestamp, boolean isKeyFrame, int payloadType) {
-            if (released || (currentSegment == null && !isKeyFrame)) {
+            if (released) {
                 return;
+            }
+            boolean key = isKeyFrame || isKeyFrame(nalData, payloadType == 99);
+            if (pending != null && timestamp == pendingTimestamp && payloadType == pendingPayloadType) {
+                if (pending.readableBytes() + nalData.readableBytes() > MAX_SEGMENT_SIZE) {
+                    release();
+                    throw new TooLongFrameException();
+                }
+                pending.writeBytes(nalData, nalData.readerIndex(), nalData.readableBytes());
+                pendingKeyFrame |= key;
+                return;
+            }
+            flushPending();
+            if (pending == null) {
+                LOGGER.info("Video {}: receiving ({})", name, payloadType == 99 ? "H.265" : "H.264");
+                pending = Unpooled.buffer(nalData.readableBytes());
+            }
+            pending.writeBytes(nalData, nalData.readerIndex(), nalData.readableBytes());
+            pendingTimestamp = timestamp;
+            pendingKeyFrame = key;
+            pendingPayloadType = payloadType;
+        }
+
+        private void flushPending() {
+            if (pending == null || pending.readableBytes() == 0) {
+                return;
+            }
+            try {
+                writeFrame(pending, pendingTimestamp, pendingKeyFrame, pendingPayloadType);
+            } finally {
+                pending.clear();
+            }
+        }
+
+        private void writeFrame(ByteBuf nalData, long timestamp, boolean isKeyFrame, int payloadType) {
+            if (currentSegment == null && !isKeyFrame) {
+                framesWithoutKey += 1;
+                if (framesWithoutKey == 250) {
+                    LOGGER.warn("Video {}: no key frame in 250 frames, the player cannot start", name);
+                }
+                return;
+            }
+            if (!started) {
+                started = true;
+                LOGGER.info("Video {}: first key frame, video starts", name);
             }
             if (isKeyFrame && currentSegment != null && timestamp > segmentTimestamp) {
                 finalizeSegment(timestamp);
@@ -184,6 +270,10 @@ public class VideoStreamManager {
         synchronized void release() {
             released = true;
             closeRecorder();
+            if (pending != null) {
+                pending.release();
+                pending = null;
+            }
             if (currentSegment != null) {
                 currentSegment.release();
                 currentSegment = null;

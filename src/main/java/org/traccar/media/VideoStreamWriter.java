@@ -184,8 +184,10 @@ public class VideoStreamWriter {
 
             if (first && isKeyFrame) {
                 // adaptation field with PCR and random access indicator
+                // a small frame fills the rest of the packet with stuffing inside the adaptation field
+                int stuffing = Math.max(0, TS_PACKET_SIZE - 12 - (pesLength - offset));
                 output.writeByte(0x30 | (videoContinuityCounter++ & 0x0F)); // adaptation + payload
-                output.writeByte(0x07); // adaptation field length
+                output.writeByte(0x07 + stuffing); // adaptation field length
                 output.writeByte(0x50); // random access indicator + PCR flag
                 // PCR base (33 bits) + reserved (6) + extension (9)
                 output.writeByte((int) (pts90k >> 25));
@@ -194,7 +196,10 @@ public class VideoStreamWriter {
                 output.writeByte((int) (pts90k >> 1));
                 output.writeByte((int) (((pts90k & 1) << 7) | 0x7E)); // reserved bits
                 output.writeByte(0x00); // extension
-                headerSize += 8;
+                for (int i = 0; i < stuffing; i++) {
+                    output.writeByte(0xFF);
+                }
+                headerSize += 8 + stuffing;
             } else {
                 int remaining = pesLength - offset;
                 int available = TS_PACKET_SIZE - 4;

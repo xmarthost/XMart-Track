@@ -11,8 +11,10 @@ If slot 1 is not locked, it can simply be replaced. Do not factory reset: the re
 published by WanWay and a reset may bring back the WanWay settings. No SMS server command is published
 for these cameras either (WanWay trackers use `SERVER,0,IP,PORT,0#`, but this is not confirmed for
 H18P/H20P and WanWay firmware is known to ignore it when the server is locked).
-The ID that the camera sends is its **JTID / terminal number** (12 digits, IOV VT -> Configuration -> Vehicle -> JTID; not the IMEI on the box and not the "Device ID" line,
-or the H20P Platform page). The IMEI of the vehicle in XMart Track must be this number.
+H18P: the ID that the camera sends is its **JTID / terminal number** (12 digits, IOV VT -> Configuration -> Vehicle -> JTID;
+not the IMEI on the box and not the "Device ID" line). H20P: confirmed on a live camera (2026-12-24) that it sends its
+**IMEI** (15 digits, the WiFi name) with protocol 2019 when Device Number and Device ID on the Platform page are the IMEI.
+The IMEI of the vehicle in XMart Track must be the number the camera sends.
 
 ## H20P 4CH (MDVR / AI dashcam)
 1. Phone WiFi: join the camera WiFi (name = IMEI), password `12345678`.
@@ -22,8 +24,9 @@ or the H20P Platform page). The IMEI of the vehicle in XMart Track must be this 
    - Main Protocol Type: `2019`
 3. **Dial**: APN of the SIM (Jazz `jazzconnect.mobilinkworld.com`, Zong `zonginternet`, Telenor `internet`,
    Ufone `ufone.internet`) → Save. The camera restarts.
-4. In XMart Track add the vehicle with model **H20P 4CH Video**; as IMEI enter the JTID / terminal
-   number shown on the Platform page (often the IMEI).
+   - Device Number and Device ID: the camera IMEI
+4. In XMart Track add the vehicle with model **H20P 4CH Video**; as IMEI enter the camera IMEI.
+   Check the Status page: Dial YES, Signal above 0 and the center connected (Signal 0: 4G antenna or SIM).
    AI settings (ADAS/DMS) are at `http://192.168.169.1/set`.
 
 ## H18P (2 built-in cameras + 1 AHD)
@@ -50,3 +53,10 @@ or the H20P Platform page). The IMEI of the vehicle in XMart Track must be this 
 The H18P answers `SERVER,0,IP,PORT,0#` and `TIMER,T1,T2#` with SET OK, and `PARAM#`, `STATUS#`, `IMEI#` with
 "Instruction error". In a real test the SERVER command did not bring the camera to our server, so use the WiFi
 setup above. The manual has no SMS command list and no reset command.
+
+## Video does not start
+Some cameras (the H20P we tested) mark every video frame as a P frame. Since v2.27.4 the server finds the start
+pictures (H.264 IDR/SPS, H.265 IRAP/VPS/SPS) in the video itself, puts SPS, PPS and the picture sent one by one
+together, and keeps the frames of each camera apart when a camera sends several cameras over one link.
+The server log shows `Video device <id> CH<n>: receiving (H.264)` and `first key frame, video starts`;
+`no key frame in 250 frames` means the camera sends no start picture.

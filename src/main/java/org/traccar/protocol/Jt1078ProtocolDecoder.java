@@ -31,7 +31,9 @@ import org.traccar.session.DeviceSession;
 
 import jakarta.inject.Inject;
 import java.net.SocketAddress;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 
 public class Jt1078ProtocolDecoder extends BaseMediaProtocolDecoder {
@@ -40,10 +42,16 @@ public class Jt1078ProtocolDecoder extends BaseMediaProtocolDecoder {
 
     private VideoStreamManager streamManager;
 
-    private CompositeByteBuf frameBuffer;
-    private int frameDataType;
-    private long frameTimestamp;
-    private int framePayloadType;
+    // a frame split into several packets is put together here, per camera: some cameras send
+    // all their cameras over one link, mixing the packets of CH1 and CH2
+    private static final class PartialFrame {
+        private final CompositeByteBuf buffer = Unpooled.compositeBuffer();
+        private int dataType;
+        private long timestamp;
+        private int payloadType;
+    }
+
+    private final Map<Integer, PartialFrame> frames = new HashMap<>();
 
     private final Set<Pair<Long, Integer>> streams = new HashSet<>();
 
@@ -95,8 +103,11 @@ public class Jt1078ProtocolDecoder extends BaseMediaProtocolDecoder {
 
         long streamDeviceId = deviceSession.getDeviceId();
         if (!streamManager.isWatched(streamDeviceId, videoChannel)) {
-            // nobody is watching any more: closing the link makes the camera stop sending
-            if (channel != null) {
+            // nobody is watching any more: closing the link makes the camera stop sending,
+            // unless another camera on the same link is still being watched
+            boolean otherWatched = streams.stream()
+                    .anyMatch(s -> s.second() != videoChannel && streamManager.isWatched(s.first(), s.second()));
+            if (!otherWatched && channel != null) {
                 channel.close();
             }
             return null;
@@ -107,32 +118,38 @@ public class Jt1078ProtocolDecoder extends BaseMediaProtocolDecoder {
 
         try {
             if (subpackageType == 0) {
-                boolean isKeyFrame = dataType == 0;
-                streamManager.handleFrame(streamDeviceId, videoChannel, body, timestamp, isKeyFrame, payloadType);
-            } else if (subpackageType == 1) {
-                if (frameBuffer != null) {
-                    frameBuffer.release();
+                PartialFrame stale = frames.remove(videoChannel);
+                if (stale != null) {
+                    stale.buffer.release();
                 }
-                frameBuffer = Unpooled.compositeBuffer();
-                frameBuffer.addComponent(true, body.retain());
-                frameDataType = dataType;
-                frameTimestamp = timestamp;
-                framePayloadType = payloadType;
+                streamManager.handleFrame(streamDeviceId, videoChannel, body, timestamp, dataType == 0, payloadType);
+            } else if (subpackageType == 1) {
+                PartialFrame frame = new PartialFrame();
+                frame.buffer.addComponent(true, body.retain());
+                frame.dataType = dataType;
+                frame.timestamp = timestamp;
+                frame.payloadType = payloadType;
+                PartialFrame previous = frames.put(videoChannel, frame);
+                if (previous != null) {
+                    previous.buffer.release();
+                }
             } else if (subpackageType == 3 || subpackageType == 2) {
-                if (frameBuffer != null) {
-                    if (bodyLength > MAX_FRAME_SIZE - frameBuffer.readableBytes()) {
+                PartialFrame frame = frames.get(videoChannel);
+                if (frame != null) {
+                    if (bodyLength > MAX_FRAME_SIZE - frame.buffer.readableBytes()) {
+                        frames.remove(videoChannel);
+                        frame.buffer.release();
                         throw new TooLongFrameException();
                     }
-                    frameBuffer.addComponent(true, body.retain());
+                    frame.buffer.addComponent(true, body.retain());
                     if (subpackageType == 2) {
-                        boolean isKeyFrame = frameDataType == 0;
+                        frames.remove(videoChannel);
                         try {
                             streamManager.handleFrame(
-                                    streamDeviceId, videoChannel, frameBuffer,
-                                    frameTimestamp, isKeyFrame, framePayloadType);
+                                    streamDeviceId, videoChannel, frame.buffer,
+                                    frame.timestamp, frame.dataType == 0, frame.payloadType);
                         } finally {
-                            frameBuffer.release();
-                            frameBuffer = null;
+                            frame.buffer.release();
                         }
                     }
                 }
@@ -154,10 +171,10 @@ public class Jt1078ProtocolDecoder extends BaseMediaProtocolDecoder {
             streamManager.removeStream(stream.first(), stream.second());
         }
         streams.clear();
-        if (frameBuffer != null) {
-            frameBuffer.release();
-            frameBuffer = null;
+        for (PartialFrame frame : frames.values()) {
+            frame.buffer.release();
         }
+        frames.clear();
     }
 
 }

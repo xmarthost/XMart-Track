@@ -458,11 +458,12 @@ Set up over the camera's own WiFi - no SMS, no reset. Use the server IP (not a d
     5. Configuration Status -> Platform: the new server shows "Online" within 1-2 minutes
   H20P 4CH (web page):
     1. Vehicle ACC on, wait 1 minute. Phone: mobile data OFF, join the camera WiFi (name = IMEI), password 12345678
-    2. Browser -> http://192.168.1.1:442/set -> Platform: note the JTID / terminal number
+    2. Browser -> http://192.168.1.1:442/set -> Platform: Device Number and Device ID = the camera IMEI
        Main Server (or Sub Server if Main is locked): $PUBLIC_IP  port 5015  protocol type 2019
     3. Dial -> APN of the SIM (Jazz: jazzconnect.mobilinkworld.com, Zong: zonginternet,
        Telenor: internet, Ufone: ufone.internet) -> Save, camera restarts
-  Then in XMart Track add the vehicle with model "H18P Video" / "H20P 4CH Video" and the JTID as IMEI.
+    4. Status page: Dial YES, Signal above 0, the new center connected (Signal 0 = check the 4G antenna / SIM)
+  Then in XMart Track add the vehicle with model "H18P Video" (JTID as IMEI) / "H20P 4CH Video" (camera IMEI).
   Live video, recordings (memory card), photos: app -> vehicle -> Video, or web -> vehicle -> Video
 CAMERA
 
