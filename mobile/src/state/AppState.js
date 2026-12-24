@@ -56,8 +56,11 @@ export function AppProvider({ children }) {
   // refresh can answer after a newer live update, and trackers send stored points late; applying
   // those made the car run back and then race forward again.
   const latestRef = useRef({});
+  // vehicles of a dealer's customers: not in the dealer's own list
+  const customerDevicesRef = useRef(new Set());
   const applyPositions = useCallback((all) => {
     const items = (all || []).filter((p) => {
+      if (customerDevicesRef.current.has(p.deviceId)) return false;
       const t = new Date(p.fixTime).getTime();
       const known = latestRef.current[p.deviceId];
       if (known && t < known) return false;
@@ -114,9 +117,21 @@ export function AppProvider({ children }) {
 
   // stale(): true when the account changed meanwhile, so the answer belongs to the previous account
   const refresh = useCallback(async (stale) => {
-    const [deviceList, positionList] = await Promise.all([api('api/devices'), api('api/positions')]);
+    // a dealer's own list holds only the vehicles of the dealer's own account; customers' vehicles are in
+    // the "customers' vehicles" view (switch next to the search) and in each customer's account
+    const [deviceList, positionList, customerIds] = await Promise.all([
+      api('api/devices'),
+      api('api/positions'),
+      isManager(userRef.current) ? api('api/xmart/dealer/customer-devices').catch(() => []) : Promise.resolve([]),
+    ]);
     if (typeof stale === 'function' && stale()) return;
-    setDevices(Object.fromEntries(deviceList.map((d) => [d.id, d])));
+    customerDevicesRef.current = new Set(customerIds || []);
+    setDevices(Object.fromEntries(deviceList.filter((d) => !customerDevicesRef.current.has(d.id)).map((d) => [d.id, d])));
+    setPositions((previous) => {
+      const next = { ...previous };
+      customerDevicesRef.current.forEach((id) => delete next[id]);
+      return next;
+    });
     applyPositions(positionList);
     setLoaded(true);
   }, [applyPositions]);
@@ -134,6 +149,7 @@ export function AppProvider({ children }) {
     setTrails({});
     setFleet({ devices: {}, positions: {}, owners: {}, names: {} });
     latestRef.current = {};
+    customerDevicesRef.current = new Set();
   }, [user?.id]);
 
   // the saved list from the last time the app was open: shown at once while the server answers
@@ -192,6 +208,7 @@ export function AppProvider({ children }) {
             const next = { ...previous };
             data.devices.forEach((d) => {
               if (onlyKnown && !previous[d.id]) return;
+              if (customerDevicesRef.current.has(d.id)) return;
               next[d.id] = d;
             });
             return next;

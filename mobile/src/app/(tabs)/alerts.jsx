@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, Linking, Modal, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Image, Linking, Modal, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
-import { api } from '../../api/server';
+import { api, freshAuthHeaders, getBase } from '../../api/server';
 import { useApp } from '../../state/AppState';
-import { colors, eventLabels, formatDateTime, kmh } from '../../state/status';
+import { alarmLabels, colors, eventLabels, formatDateTime, kmh } from '../../state/status';
 import TrackMap from '../../map/TrackMap';
 import { Button } from '../../components/ui';
 import { vehicleIcon } from '../../state/vehicleLook';
@@ -22,8 +22,11 @@ const distanceKm = (a, b) => {
   return 6371 * 2 * Math.asin(Math.sqrt(h));
 };
 
-const alertTitle = (item) =>
-  item.type === 'alarm' ? `Alarm: ${item.attributes?.alarm || ''}` : eventLabels[item.type] || item.type;
+const alertTitle = (item) => {
+  const alarm = item.attributes?.alarm;
+  if (item.type === 'alarm') return alarmLabels[alarm] || `Alarm: ${alarm || ''}`;
+  return eventLabels[item.type] || item.type;
+};
 
 // Window like other tracking apps: where the event happened, on a map, with the address.
 function AlertDetails({ event, onClose }) {
@@ -32,8 +35,16 @@ function AlertDetails({ event, onClose }) {
   const [position, setPosition] = useState(null);
   const [address, setAddress] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [headers, setHeaders] = useState(null);
+  const [bigPhoto, setBigPhoto] = useState(false);
   const device = devices[event.deviceId];
   const current = positions[event.deviceId];
+  // AI camera alarm: the photo the dash cam took at that moment
+  const photo = position?.attributes?.image && device ? `${getBase()}/api/media/${device.uniqueId}/${position.attributes.image}` : null;
+
+  useEffect(() => {
+    if (photo) freshAuthHeaders().then(setHeaders).catch(() => setHeaders({}));
+  }, [photo]);
 
   useEffect(() => {
     let active = true;
@@ -88,6 +99,12 @@ function AlertDetails({ event, onClose }) {
             <Text style={styles.detailName} numberOfLines={1}>{device?.name || 'Vehicle'}</Text>
             <Text style={styles.detailType}>{alertTitle(event)}</Text>
           </View>
+          {photo && headers ? (
+            <Pressable onPress={() => setBigPhoto(true)} style={styles.photoBox}>
+              <Image source={{ uri: photo, headers }} style={styles.photo} resizeMode="cover" />
+              <Text style={styles.photoHint}>Tap to enlarge</Text>
+            </Pressable>
+          ) : null}
           <View style={styles.detailLine}>
             <MaterialIcons name="location-on" size={18} color={colors.teal} />
             <Text style={styles.detailAddress}>
@@ -138,6 +155,14 @@ function AlertDetails({ event, onClose }) {
           </View>
         </View>
       </View>
+      {bigPhoto && photo && headers ? (
+        <Modal visible transparent animationType="fade" onRequestClose={() => setBigPhoto(false)}>
+          <Pressable style={styles.photoFull} onPress={() => setBigPhoto(false)}>
+            <Image source={{ uri: photo, headers }} style={{ width: '100%', height: '80%' }} resizeMode="contain" />
+            <Text style={[styles.photoHint, { position: 'relative', marginBottom: insets.bottom + 16 }]}>Tap to close</Text>
+          </Pressable>
+        </Modal>
+      ) : null}
     </Modal>
   );
 }
@@ -231,6 +256,10 @@ export default function Alerts() {
 }
 
 const styles = StyleSheet.create({
+  photoBox: { marginBottom: 10, borderRadius: 12, overflow: 'hidden', backgroundColor: '#000' },
+  photo: { width: '100%', height: 170 },
+  photoHint: { position: 'absolute', right: 8, bottom: 6, color: '#fff', fontSize: 11, backgroundColor: 'rgba(0,0,0,0.45)', paddingHorizontal: 6, borderRadius: 6 },
+  photoFull: { flex: 1, backgroundColor: 'rgba(0,0,0,0.92)', alignItems: 'center', justifyContent: 'center' },
   root: { flex: 1, backgroundColor: colors.background },
   title: { fontSize: 20, fontWeight: '800', textAlign: 'center', paddingVertical: 12, color: colors.text, backgroundColor: colors.card },
   chips: { flexDirection: 'row', gap: 8, padding: 12, paddingBottom: 4, backgroundColor: colors.card },

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ButtonBase, Tooltip, Typography } from '@mui/material';
 import { makeStyles } from 'tss-react/mui';
 import NavigationIcon from '@mui/icons-material/Navigation';
@@ -60,6 +60,11 @@ const useStyles = makeStyles()((theme) => ({
     backgroundColor: theme.palette.background.paper,
     boxShadow: '0 6px 20px rgba(15,23,42,0.16)',
     whiteSpace: 'nowrap',
+    maxWidth: 'calc(100% - 24px)',
+  },
+  toolCompact: {
+    padding: 6,
+    '& svg': { fontSize: 19 },
   },
   tool: {
     display: 'flex',
@@ -113,13 +118,17 @@ export const StatusBox = ({ counts, value, onChange }) => {
   );
 };
 
-const Tool = ({ icon, label, on, onClick, title }) => {
+const Tool = ({ icon, label, on, onClick, title, compact }) => {
   const { classes, cx } = useStyles();
   return (
     <Tooltip title={title || label}>
-      <ButtonBase className={cx(classes.tool, on && classes.toolOn)} onClick={onClick}>
+      <ButtonBase
+        className={cx(classes.tool, compact && classes.toolCompact, on && classes.toolOn)}
+        onClick={onClick}
+        aria-label={label}
+      >
         {icon}
-        {label}
+        {!compact && label}
       </ButtonBase>
     </Tooltip>
   );
@@ -139,18 +148,36 @@ export const MapToolbar = ({
   onTv,
 }) => {
   const { classes } = useStyles();
+  // when the map gets narrow (video player or details open beside it) the buttons show only their icons
+  const ref = useRef(null);
+  const [compact, setCompact] = useState(false);
+  useEffect(() => {
+    const parent = ref.current?.parentElement;
+    if (!parent || typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(() => setCompact(parent.clientWidth < (onTv ? 920 : 820)));
+    observer.observe(parent);
+    return () => observer.disconnect();
+  }, [onTv]);
   return (
-    <div className={classes.toolbar}>
+    <div className={classes.toolbar} ref={ref}>
       <Tool
+        compact={compact}
         icon={<CenterFocusIcon />}
         label="Center"
         title="Show all vehicles"
         onClick={onCenter}
       />
-      <Tool icon={<AddIcon />} label="Zoom In" onClick={onZoomIn} />
-      <Tool icon={<RemoveIcon />} label="Zoom Out" onClick={onZoomOut} />
-      <Tool icon={<LabelIcon />} label="Labels" on={labels} onClick={() => setLabels(!labels)} />
+      <Tool compact={compact} icon={<AddIcon />} label="Zoom In" onClick={onZoomIn} />
+      <Tool compact={compact} icon={<RemoveIcon />} label="Zoom Out" onClick={onZoomOut} />
       <Tool
+        compact={compact}
+        icon={<LabelIcon />}
+        label="Labels"
+        on={labels}
+        onClick={() => setLabels(!labels)}
+      />
+      <Tool
+        compact={compact}
         icon={<BubbleChartIcon />}
         label="Cluster"
         title="Group nearby vehicles"
@@ -158,15 +185,17 @@ export const MapToolbar = ({
         onClick={() => setCluster(!cluster)}
       />
       <Tool
+        compact={compact}
         icon={<MyLocationIcon />}
         label="Follow"
         title="Keep the selected vehicle in the middle"
         on={follow}
         onClick={() => setFollow(!follow)}
       />
-      <Tool icon={<FullscreenIcon />} label="Fullscreen" onClick={onFullscreen} />
+      <Tool compact={compact} icon={<FullscreenIcon />} label="Fullscreen" onClick={onFullscreen} />
       {onTv && (
         <Tool
+          compact={compact}
           icon={<TvIcon />}
           label="TV Mode"
           title="Full screen show of the moving vehicles, one after another"

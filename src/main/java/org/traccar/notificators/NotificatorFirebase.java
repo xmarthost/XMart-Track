@@ -36,6 +36,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.traccar.config.Config;
 import org.traccar.config.Keys;
+import org.traccar.database.MediaManager;
 import org.traccar.helper.model.UserUtil;
 import org.traccar.model.Device;
 import org.traccar.model.Event;
@@ -97,6 +98,18 @@ public class NotificatorFirebase extends Notificator {
                 FirebaseApp.initializeApp(options, "manager"));
     }
 
+    private String imageUrl(Device device, Position position) {
+        String webUrl = cacheManager.getConfig().getString(Keys.WEB_URL);
+        if (device == null || position == null || webUrl == null) {
+            return null;
+        }
+        String image = position.getString(Position.KEY_IMAGE);
+        if (!MediaManager.isShared(image)) {
+            return null;
+        }
+        return webUrl.replaceAll("/+$", "") + "/api/media/" + device.getUniqueId() + "/" + image;
+    }
+
     @Override
     public CompletableFuture<Void> sendAsync(User user, NotificationMessage message, Event event, Position position) {
         if (!user.hasAttribute("notificationTokens")) {
@@ -149,10 +162,15 @@ public class NotificatorFirebase extends Notificator {
                     body += "\n📍 " + position.getAddress();
                 }
             }
-            messageBuilder.setNotification(com.google.firebase.messaging.Notification.builder()
+            var notification = com.google.firebase.messaging.Notification.builder()
                     .setTitle(title)
-                    .setBody(body)
-                    .build());
+                    .setBody(body);
+            String image = imageUrl(device, position);
+            if (image != null) {
+                notification.setImage(image); // AI camera alarm: the photo shows inside the notification
+                messageBuilder.putData("image", image);
+            }
+            messageBuilder.setNotification(notification.build());
         }
 
         if (event != null) {

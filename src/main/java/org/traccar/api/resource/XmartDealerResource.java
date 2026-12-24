@@ -148,6 +148,42 @@ public class XmartDealerResource extends BaseResource {
         return new Fleet(List.copyOf(devices.values()), List.copyOf(positions.values()), owners, names);
     }
 
+    /**
+     * Vehicles of the dealer's customers. A vehicle a dealer adds for a customer is linked to both accounts,
+     * so the app hides these from the dealer's own list (they show with the "customers' vehicles" switch).
+     */
+    @GET
+    @Path("customer-devices")
+    public Set<Long> customerDevices() throws StorageException {
+        long userId = getUserId();
+        if (permissionsService.notAdmin(userId) && permissionsService.getUser(userId).getUserLimit() == 0) {
+            return Set.of(); // an ordinary customer has no customers
+        }
+        boolean admin = !permissionsService.notAdmin(userId);
+        Set<Long> own = new LinkedHashSet<>();
+        for (Permission permission : storage.getPermissions(User.class, userId, Device.class, 0)) {
+            own.add(permission.getPropertyId());
+        }
+        Set<Long> result = new LinkedHashSet<>();
+        if (admin) {
+            for (Permission permission : storage.getPermissions(User.class, Device.class)) {
+                if (permission.getOwnerId() != userId && own.contains(permission.getPropertyId())) {
+                    result.add(permission.getPropertyId());
+                }
+            }
+        } else {
+            for (Permission managed : storage.getPermissions(User.class, userId, ManagedUser.class, 0)) {
+                for (Permission permission : storage.getPermissions(
+                        User.class, managed.getPropertyId(), Device.class, 0)) {
+                    if (own.contains(permission.getPropertyId())) {
+                        result.add(permission.getPropertyId());
+                    }
+                }
+            }
+        }
+        return result;
+    }
+
     @Inject
     private CacheManager cacheManager;
 

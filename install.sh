@@ -465,6 +465,8 @@ Set up over the camera's own WiFi - no SMS, no reset. Use the server IP (not a d
     4. Status page: Dial YES, Signal above 0, the new center connected (Signal 0 = check the 4G antenna / SIM)
   Then in XMart Track add the vehicle with model "H18P Video" (JTID as IMEI) / "H20P 4CH Video" (camera IMEI).
   Live video, recordings (memory card), photos: app -> vehicle -> Video, or web -> vehicle -> Video
+  AI alarms (driver sleeping, phone, smoking, collision warning...) come to the app with the camera's photo;
+  the photos come to port 5269 by themselves (H20P: Platform page -> "AI Attachment" ON, memory card in).
 CAMERA
 
 log "Done"

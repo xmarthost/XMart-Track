@@ -60,3 +60,18 @@ pictures (H.264 IDR/SPS, H.265 IRAP/VPS/SPS) in the video itself, puts SPS, PPS 
 together, and keeps the frames of each camera apart when a camera sends several cameras over one link.
 The server log shows `Video device <id> CH<n>: receiving (H.264)` and `first key frame, video starts`;
 `no key frame in 250 frames` means the camera sends no start picture.
+
+## AI alarms with photos (H20P and other JT/T 808 active safety cameras)
+
+- The camera reports driver camera (DMS) alarms: tired/sleeping, yawning, phone, smoking, not looking at the
+  road, driver not in seat, camera covered, seat belt; and road camera (ADAS) alarms: collision warning,
+  leaving the lane, too close, pedestrian, obstacle, faster than a road sign.
+- When an alarm has photos, the server asks the camera (0x9208) to upload them to port **5269**
+  (protocol `jt808attachment`, 0x1210 / 0x1211 / "01cd" data / 0x1212 -> 0x9212). The push notification
+  waits up to 60 seconds for the first photo and then shows it inside the notification (Android); without a
+  photo it comes anyway. The photo is in the alert details in the app and in Video -> Photos & clips.
+- Camera side: H20P web page -> Platform -> "AI Attachment" ON; a memory card must be in the camera.
+- Alarm photos have a long random file name and open without login (so the phone can show them in the
+  notification); other media files still need a login.
+- Number of cameras: the server asks the camera (0x9003) on every connection and the app and web show
+  only that many video tiles. A number set by hand in the vehicle's "videoChannels" attribute wins.

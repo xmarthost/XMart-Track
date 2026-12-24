@@ -37,8 +37,30 @@ export function playbackData(deviceId, day) {
   };
 }
 
+// km driven on each Pakistan day of a month ("2026-12"): Map day key -> km, for the playback calendar
+export function monthKm(deviceId, month) {
+  const [y, m] = month.split('-').map(Number);
+  const pad = (n) => String(n).padStart(2, '0');
+  const from = pkDayStart(`${month}-01`);
+  const to = new Date(pkDayStart(`${m === 12 ? y + 1 : y}-${pad(m === 12 ? 1 : m + 1)}-01`).getTime() - 1);
+  if (from.getTime() > Date.now()) return Promise.resolve(new Map());
+  const current = month === pkDayKey(Date.now()).slice(0, 7);
+  const path = `api/reports/summary?deviceId=${deviceId}&from=${from.toISOString()}&to=${to.toISOString()}&daily=true`;
+  return cachedApi(path, current ? 2 * 60 * 1000 : 30 * 60 * 1000, { timeout: 60000 }).then((days) => {
+    const result = new Map();
+    (days || []).forEach((d) => {
+      if (!d.startTime) return;
+      const key = pkDayKey(d.startTime);
+      result.set(key, (result.get(key) || 0) + (d.distance || 0) / 1000);
+    });
+    return result;
+  });
+}
+
 export function prefetchPlayback(deviceId) {
   if (!deviceId) return;
   const data = playbackData(deviceId, pkDayKey(Date.now()));
   Object.values(data).forEach((p) => p.catch(() => {}));
+  // the calendar that opens first in Playback: this month's km per day
+  monthKm(deviceId, pkDayKey(Date.now()).slice(0, 7)).catch(() => {});
 }

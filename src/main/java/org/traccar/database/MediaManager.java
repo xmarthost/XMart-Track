@@ -32,10 +32,12 @@ import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.security.SecureRandom;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Comparator;
+import java.util.HexFormat;
 import java.util.List;
 
 @Singleton
@@ -43,8 +45,13 @@ public class MediaManager {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(MediaManager.class);
 
+    /** AI alarm photos: a long random part makes the link work without login, so a phone can show it */
+    public static final String SHARED_MARK = "-ai-";
+
     private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter
             .ofPattern("yyyyMMddHHmmss").withZone(ZoneId.systemDefault());
+
+    private static final SecureRandom RANDOM = new SecureRandom();
 
     private final Path path;
 
@@ -90,10 +97,24 @@ public class MediaManager {
         return new FileOutputStream(createFile(uniqueId, name + "." + extension));
     }
 
+    public static boolean isShared(String name) {
+        return name != null && name.matches("\\d{14}" + SHARED_MARK + "[0-9a-f]{32}\\.jpg");
+    }
+
+    public String writeSharedFile(String uniqueId, ByteBuf buf, String extension) {
+        byte[] random = new byte[16];
+        RANDOM.nextBytes(random);
+        return writeNamedFile(uniqueId, buf, DATE_FORMAT.format(Instant.now()) + SHARED_MARK
+                + HexFormat.of().formatHex(random) + "." + extension);
+    }
+
     public String writeFile(String uniqueId, ByteBuf buf, String extension) {
+        return writeNamedFile(uniqueId, buf, DATE_FORMAT.format(Instant.now()) + "." + extension);
+    }
+
+    private String writeNamedFile(String uniqueId, ByteBuf buf, String name) {
         if (path != null) {
             int size = buf.readableBytes();
-            String name = DATE_FORMAT.format(Instant.now()) + "." + extension;
             try (FileOutputStream output = new FileOutputStream(createFile(uniqueId, name));
                     FileChannel fileChannel = output.getChannel()) {
                 ByteBuffer byteBuffer = buf.nioBuffer();

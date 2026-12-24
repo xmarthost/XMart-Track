@@ -21,6 +21,7 @@ import io.netty.handler.codec.http.HttpHeaderNames;
 import org.traccar.api.security.LoginResult;
 import org.traccar.api.security.LoginService;
 import org.traccar.api.security.PermissionsService;
+import org.traccar.database.MediaManager;
 import org.traccar.database.StatisticsManager;
 import org.traccar.model.Device;
 import org.traccar.storage.Storage;
@@ -64,6 +65,13 @@ public class MediaFilter implements Filter {
 
         HttpServletResponse httpResponse = (HttpServletResponse) response;
         httpResponse.setHeader(HttpHeaderNames.CONTENT_SECURITY_POLICY.toString(), "sandbox");
+        String requestPath = ((HttpServletRequest) request).getPathInfo();
+        String[] requestParts = requestPath != null ? requestPath.split("/") : new String[0];
+        if (requestParts.length == 3 && MediaManager.isShared(requestParts[2])) {
+            // AI alarm photo: the random name is the key, so the phone can show it inside the notification
+            chain.doFilter(request, response);
+            return;
+        }
         try {
             PermissionsService permissionsService = permissionsServiceProvider.get();
             LoginResult loginResult = loginService.login((HttpServletRequest) request);

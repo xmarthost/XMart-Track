@@ -318,7 +318,7 @@ export default function Video() {
   const address = useAddress(position);
   const contentStyle = useContentStyle();
   const { width } = useWindowDimensions();
-  const channels = Math.max(videoChannels(device), 1);
+  const channels = Math.max(videoChannels(device, position), 1);
   const [headers, setHeaders] = useState(null);
   const [videoToken, setVideoToken] = useState('');
   const [tab, setTab] = useState('live');

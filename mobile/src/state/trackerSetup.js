@@ -20,10 +20,18 @@ models.push({ name: 'H20P 4CH Video', protocol: 'jt808', port: 5015, video: 4 })
 models.push({ name: 'H18P Video', protocol: 'jt808', port: 5015, video: 3 });
 models.push({ name: 'JT1078 Video camera', protocol: 'jt808', port: 5015, video: 4 });
 
-// camera channels of a vehicle: the vehicle's "videoChannels" attribute, else its model
-export const videoChannels = (device) => {
+// cameras the dash cam itself reported (server asks it on every connection), kept per vehicle
+const reportedCameras = new Map();
+
+// camera channels of a vehicle: the vehicle's "videoChannels" attribute (set by hand), else the number of
+// cameras the dash cam reported, else its model
+export const videoChannels = (device, position) => {
   const set = Number(device?.attributes?.videoChannels);
   if (set > 0) return set;
+  const reported = Number(position?.attributes?.videoChannels);
+  if (reported > 0 && device?.id) reportedCameras.set(device.id, reported);
+  const known = reportedCameras.get(device?.id);
+  if (known > 0) return known;
   return findModel(device?.model)?.video || 0;
 };
 

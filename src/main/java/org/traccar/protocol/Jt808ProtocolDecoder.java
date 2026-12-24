@@ -34,6 +34,7 @@ import org.traccar.helper.DataConverter;
 import org.traccar.helper.DateBuilder;
 import org.traccar.helper.StringUtil;
 import org.traccar.helper.UnitsConverter;
+import org.traccar.media.CameraAlarms;
 import org.traccar.media.VideoStreamManager;
 import org.traccar.model.CellTower;
 import org.traccar.model.Network;
@@ -76,6 +77,13 @@ public class Jt808ProtocolDecoder extends BaseProtocolDecoder {
     @Inject
     public void setStreamManager(VideoStreamManager streamManager) {
         this.streamManager = streamManager;
+    }
+
+    private CameraAlarms cameraAlarms;
+
+    @Inject
+    public void setCameraAlarms(CameraAlarms cameraAlarms) {
+        this.cameraAlarms = cameraAlarms;
     }
 
     private void releasePackets() {
@@ -130,6 +138,8 @@ public class Jt808ProtocolDecoder extends BaseProtocolDecoder {
     public static final int MSG_VIDEO_LIST = 0x9205;
     public static final int MSG_VIDEO_LIST_RESPONSE = 0x1205;
     public static final int MSG_VIDEO_ATTRIBUTES = 0x1003;
+    public static final int MSG_VIDEO_ATTRIBUTES_QUERY = 0x9003;
+    public static final int MSG_ALARM_ATTACHMENT_REQUEST = 0x9208;
     public static final int MSG_MULTIMEDIA_EVENT = 0x0800;
     public static final int MSG_MULTIMEDIA_DATA = 0x0801;
     public static final int MSG_MULTIMEDIA_RESPONSE = 0x8800;
@@ -206,8 +216,62 @@ public class Jt808ProtocolDecoder extends BaseProtocolDecoder {
         }
     }
 
-    private void requestAttachments(Channel channel, SocketAddress remoteAddress, ByteBuf id, Position position) {
+    public static final String KEY_VIDEO_CHANNELS = "videoChannels";
+    private static final String KEY_CAMERAS_ASKED = "videoChannelsAsked";
+
+    // video cameras: ask once per connection how many cameras are plugged in (JT/T 1078 0x9003)
+    private void queryCameras(
+            Channel channel, SocketAddress remoteAddress, ByteBuf id, DeviceSession deviceSession, Position position) {
+        if (position == null) {
+            return;
+        }
+        Integer cameras = deviceSession.get(KEY_VIDEO_CHANNELS);
+        if (cameras != null) {
+            position.set(KEY_VIDEO_CHANNELS, cameras);
+        }
+        if (channel == null || deviceSession.contains(KEY_CAMERAS_ASKED)) {
+            return;
+        }
+        String model = getDeviceModel(deviceSession);
+        boolean camera = position.hasAttribute("videoAlarm") || position.hasAttribute("alarmLabel")
+                || model != null && model.toLowerCase().contains("video");
+        if (camera) {
+            deviceSession.set(KEY_CAMERAS_ASKED, true);
+            channel.writeAndFlush(new NetworkMessage(
+                    formatMessage(MSG_VIDEO_ATTRIBUTES_QUERY, id, false, Unpooled.buffer()), remoteAddress));
+        }
+    }
+
+    private void requestAttachments(
+            Channel channel, SocketAddress remoteAddress, ByteBuf id, DeviceSession deviceSession, Position position) {
         if (channel == null || position == null || !position.hasAttribute("alarmLabel")) {
+            return;
+        }
+        int attachmentPort = attachmentPort();
+        if (cameraAlarms != null && attachmentPort > 0 && position.getInteger("alarmFiles") > 0) {
+            // JT/T 808 active safety: tell the camera where to upload the alarm photos and clips
+            String host = getConfig().getString("jt1078.host");
+            if (host == null || host.isEmpty()) {
+                host = URI.create(getConfig().getString(Keys.WEB_URL)).getHost();
+            }
+            String labelHex = position.getString("alarmLabel");
+            if (cameraAlarms.find(labelHex) != null) {
+                return; // same alarm reported again
+            }
+            byte[] label = ByteBufUtil.decodeHexDump(labelHex);
+            cameraAlarms.expect(labelHex, deviceSession.getDeviceId(), deviceSession.getUniqueId(),
+                    position.getString("alarmWaiting"));
+            ByteBuf data = Unpooled.buffer();
+            data.writeByte(host.length());
+            data.writeCharSequence(host, StandardCharsets.US_ASCII);
+            data.writeShort(attachmentPort); // tcp
+            data.writeShort(0); // udp
+            data.writeBytes(label);
+            String number = (labelHex + "0".repeat(32)).substring(0, 32); // alarm number given by the server
+            data.writeCharSequence(number, StandardCharsets.US_ASCII);
+            data.writeZero(16); // reserved
+            channel.writeAndFlush(new NetworkMessage(
+                    formatMessage(MSG_ALARM_ATTACHMENT_REQUEST, id, false, data), remoteAddress));
             return;
         }
         String webUrl = getConfig().getString(Keys.WEB_URL);
@@ -516,8 +580,24 @@ public class Jt808ProtocolDecoder extends BaseProtocolDecoder {
 
         if (type == MSG_MULTIMEDIA_DATA || type == MSG_VIDEO_LIST_RESPONSE) {
             return decodeVideoMessage(channel, remoteAddress, deviceSession, id, type, index, buf, true);
-        } else if (type == MSG_MULTIMEDIA_EVENT || type == MSG_VIDEO_ATTRIBUTES) {
+        } else if (type == MSG_MULTIMEDIA_EVENT) {
             sendGeneralResponse(channel, remoteAddress, id, type, index);
+            return null;
+        } else if (type == MSG_VIDEO_ATTRIBUTES) {
+            sendGeneralResponse(channel, remoteAddress, id, type, index);
+            // audio coding, audio channels, sample rate, sample bits, audio frame length (2), audio output,
+            // video coding, audio inputs, then the number of video inputs (cameras)
+            if (buf.readableBytes() >= 10 + 2) {
+                int cameras = buf.getUnsignedByte(buf.readerIndex() + 9);
+                if (cameras > 0 && cameras <= 16) {
+                    deviceSession.set(KEY_VIDEO_CHANNELS, cameras);
+                    Position position = new Position(getProtocolName());
+                    position.setDeviceId(deviceSession.getDeviceId());
+                    getLastLocation(position, null);
+                    position.set(KEY_VIDEO_CHANNELS, cameras);
+                    return position;
+                }
+            }
             return null;
         }
 
@@ -607,7 +687,13 @@ public class Jt808ProtocolDecoder extends BaseProtocolDecoder {
             sendGeneralResponse(channel, remoteAddress, id, type, index);
 
             Position position = decodeLocation(deviceSession, buf);
-            requestAttachments(channel, remoteAddress, id, position);
+            requestAttachments(channel, remoteAddress, id, deviceSession, position);
+            if (position != null && cameraAlarms != null) {
+                for (String alarm : cameraAlarms.takeLate(deviceSession.getDeviceId())) {
+                    position.addAlarm(alarm); // the photo did not come, alarm without it
+                }
+            }
+            queryCameras(channel, remoteAddress, id, deviceSession, position);
             return position;
 
         } else if (type == MSG_LOCATION_QUERY_RESPONSE) {
@@ -806,6 +892,52 @@ public class Jt808ProtocolDecoder extends BaseProtocolDecoder {
         return null;
     }
 
+    /**
+     * AI dash cam alarm (ADAS item 0x64, DMS item 0x65): alarm id, flag (0 none, 1 start, 2 end), type, level,
+     * then item fields, speed, altitude, latitude, longitude, time, vehicle status (31 bytes in all), then the
+     * alarm label: terminal id (7 bytes, or 30 in the Guangdong variant), time, serial, file count, reserved.
+     */
+    private void decodeCameraAlarm(Position position, int subtype, ByteBuf buf, int length, int endIndex) {
+        buf.readUnsignedInt(); // alarm id
+        int flag = buf.readUnsignedByte();
+        int type = buf.readUnsignedByte();
+        int level = buf.readUnsignedByte();
+        position.set(subtype == 0x64 ? "adasAlarm" : "dmsAlarm", type);
+        if (level > 0) {
+            position.set("alarmLevel", level);
+        }
+        if (subtype == 0x65 && length >= 4 + 4) {
+            int fatigue = buf.readUnsignedByte();
+            if (fatigue > 0) {
+                position.set("fatigueLevel", fatigue);
+            }
+        }
+        String alarm = subtype == 0x64 ? CameraAlarms.adasAlarm(type) : CameraAlarms.dmsAlarm(type);
+        int labelLength = length - 31 >= 40 ? 40 : length - 31 >= 16 ? 16 : 0;
+        int files = 0;
+        if (labelLength > 0) {
+            buf.readerIndex(endIndex - labelLength);
+            ByteBuf label = buf.readSlice(labelLength);
+            files = label.getUnsignedByte(labelLength == 40 ? 30 + 6 + 1 : 7 + 6 + 1);
+            position.set("alarmLabel", ByteBufUtil.hexDump(label));
+            if (files > 0) {
+                position.set("alarmFiles", files);
+            }
+        }
+        if (alarm != null && flag != 2) {
+            if (files > 0 && cameraAlarms != null && attachmentPort() > 0) {
+                position.set("alarmWaiting", alarm); // sent with its photo, see Jt808AttachmentProtocolDecoder
+            } else {
+                position.addAlarm(alarm);
+            }
+        }
+    }
+
+    private int attachmentPort() {
+        return getConfig().getInteger(
+                Keys.PROTOCOL_PORT.withPrefix(BaseProtocol.nameFromClass(Jt808AttachmentProtocol.class)));
+    }
+
     private void decodeExtension(Position position, ByteBuf buf, int endIndex) {
         while (buf.readerIndex() < endIndex) {
             int type = buf.readUnsignedByte();
@@ -961,7 +1093,36 @@ public class Jt808ProtocolDecoder extends BaseProtocolDecoder {
                     }
                     break;
                 case 0x14:
-                    position.set("videoAlarm", buf.readUnsignedInt());
+                    long videoAlarm = buf.readUnsignedInt();
+                    position.set("videoAlarm", videoAlarm);
+                    if (BitUtil.check(videoAlarm, 2)) {
+                        position.set("storageFault", true); // memory card missing or broken
+                    }
+                    break;
+                case 0x15:
+                    if (length == 4) {
+                        position.set("videoLoss", buf.readUnsignedInt()); // bit per channel, CH1 = bit 0
+                    }
+                    break;
+                case 0x16:
+                    if (length == 4) {
+                        position.set("videoCovered", buf.readUnsignedInt()); // bit per channel
+                    }
+                    break;
+                case 0x18:
+                    if (length == 2) {
+                        int behaviour = buf.readUnsignedShort(); // abnormal driving (JT/T 1078)
+                        position.set("driverBehaviour", behaviour);
+                        if (BitUtil.check(behaviour, 0)) {
+                            position.addAlarm(Position.ALARM_FATIGUE_DRIVING);
+                        }
+                        if (BitUtil.check(behaviour, 1)) {
+                            position.addAlarm("phoneCall");
+                        }
+                        if (BitUtil.check(behaviour, 2)) {
+                            position.addAlarm("smoking");
+                        }
+                    }
                     break;
                 case 0x25:
                     position.set(Position.KEY_INPUT, buf.readUnsignedInt());
@@ -1037,13 +1198,7 @@ public class Jt808ProtocolDecoder extends BaseProtocolDecoder {
                     break;
                 case 0x64:
                 case 0x65:
-                    buf.readUnsignedInt(); // alarm serial number
-                    buf.readUnsignedByte(); // alarm status
-                    position.set(subtype == 0x64 ? "adasAlarm" : "dmsAlarm", buf.readUnsignedByte());
-                    if (length >= 47) {
-                        buf.readerIndex(endIndex - 16);
-                        position.set("alarmLabel", ByteBufUtil.hexDump(buf.readSlice(16)));
-                    }
+                    decodeCameraAlarm(position, subtype, buf, length, endIndex);
                     break;
                 case 0x67:
                     stringValue = buf.readCharSequence(8, StandardCharsets.US_ASCII).toString();

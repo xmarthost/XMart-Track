@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialIcons } from '@expo/vector-icons';
-import { api } from '../api/server';
 import { colors, pkDate } from '../state/status';
+import { monthKm } from '../state/prefetch';
 
 const pad = (n) => String(n).padStart(2, '0');
 // days are Pakistan days, whatever the phone's own time zone
@@ -23,7 +23,7 @@ export default function PlaybackCalendar({ visible, deviceId, value, onPick, onC
   const insets = useSafeAreaInsets();
   const [month, setMonth] = useState(value.slice(0, 7));
   const [chosen, setChosen] = useState(value);
-  const [tracks, setTracks] = useState(null); // Set of day keys with a track, null while loading
+  const [tracks, setTracks] = useState(null); // Map day key -> km driven, null while loading
 
   useEffect(() => {
     if (visible) {
@@ -36,20 +36,9 @@ export default function PlaybackCalendar({ visible, deviceId, value, onPick, onC
     if (!visible) return undefined;
     let alive = true;
     setTracks(null);
-    const from = pkDayStart(`${month}-01`);
-    const [y, m] = month.split('-').map(Number);
-    const next = pkDayStart(`${m === 12 ? y + 1 : y}-${pad(m === 12 ? 1 : m + 1)}-01`);
-    const to = new Date(Math.min(next.getTime(), Date.now()) - 1);
-    if (to <= from) {
-      setTracks(new Set());
-      return undefined;
-    }
-    api(`api/reports/summary?deviceId=${deviceId}&from=${from.toISOString()}&to=${to.toISOString()}&daily=true`, { timeout: 60000 })
-      .then((days) => {
-        if (!alive) return;
-        setTracks(new Set(days.filter((d) => d.distance >= TRACK_KM * 1000 && d.startTime).map((d) => pkDayKey(d.startTime))));
-      })
-      .catch(() => alive && setTracks(new Set(['?'])));
+    monthKm(deviceId, month)
+      .then((days) => alive && setTracks(days))
+      .catch(() => alive && setTracks(new Map([['?', 0]])));
     return () => {
       alive = false;
     };
@@ -80,7 +69,7 @@ export default function PlaybackCalendar({ visible, deviceId, value, onPick, onC
           </Pressable>
         </View>
         <View style={styles.noteRow}>
-          <Text style={styles.note}>{unknown ? 'Could not check which days have a track' : 'Gray dates indicate no track'}</Text>
+          <Text style={styles.note}>{unknown ? 'Could not check which days have a track' : 'Small number = km driven that day. Gray = no track'}</Text>
           {tracks == null && <ActivityIndicator size="small" color={colors.teal} />}
         </View>
         <View style={styles.grid}>
@@ -91,12 +80,18 @@ export default function PlaybackCalendar({ visible, deviceId, value, onPick, onC
             if (!day) return <View key={`e${i}`} style={styles.cell} />;
             const key = `${month}-${pad(day)}`;
             const future = key > today;
-            const has = unknown || tracks?.has(key);
+            const km = tracks?.get(key) || 0;
+            const has = unknown || km >= TRACK_KM;
             const active = key === chosen;
             return (
               <Pressable key={key} style={styles.cell} disabled={future} onPress={() => setChosen(key)}>
                 <View style={[styles.dayBox, active && styles.dayActive]}>
                   <Text style={[styles.day, !has && styles.dayGrey, active && { color: '#FFF' }]}>{day}</Text>
+                  {km >= TRACK_KM && (
+                    <Text style={[styles.km, active && { color: '#DCE9FF' }]} numberOfLines={1}>
+                      {km < 10 ? km.toFixed(1) : Math.round(km)}
+                    </Text>
+                  )}
                 </View>
               </Pressable>
             );
@@ -121,7 +116,8 @@ const styles = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   week: { width: `${100 / 7}%`, textAlign: 'center', color: colors.muted, paddingVertical: 8, fontSize: 13 },
   cell: { width: `${100 / 7}%`, alignItems: 'center', paddingVertical: 5 },
-  dayBox: { width: 42, height: 38, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  dayBox: { width: 44, height: 44, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  km: { fontSize: 10, lineHeight: 12, color: '#7A8699', fontWeight: '600', marginTop: 1 },
   dayActive: { backgroundColor: '#1677FF' },
   day: { fontSize: 16, fontWeight: '700', color: colors.text },
   dayGrey: { color: '#C4CAD3', fontWeight: '500' },

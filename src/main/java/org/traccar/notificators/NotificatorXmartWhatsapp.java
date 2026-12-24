@@ -120,10 +120,33 @@ public class NotificatorXmartWhatsapp extends Notificator {
         return recentlySent.putIfAbsent(key, now) == null;
     }
 
+    // AI dash cam alarms (driver camera and road camera)
+    private static final Map<String, String> CAMERA_ALARMS = Map.ofEntries(
+            Map.entry(Position.ALARM_FATIGUE_DRIVING, "😴 Driver tired / sleeping"),
+            Map.entry("yawning", "🥱 Driver yawning"),
+            Map.entry("phoneCall", "📱 Driver using phone"),
+            Map.entry("smoking", "🚬 Driver smoking"),
+            Map.entry("distraction", "👀 Driver not looking at the road"),
+            Map.entry("driverAbsent", "🪑 Driver not in seat"),
+            Map.entry("cameraCovered", "🙈 Driver camera covered"),
+            Map.entry("infraredBlocked", "🕶️ Driver eyes not visible (sunglasses)"),
+            Map.entry("seatbelt", "🔗 Seat belt not worn"),
+            Map.entry("forwardCollision", "💥 Collision warning"),
+            Map.entry("laneDeparture", "↔️ Leaving the lane"),
+            Map.entry("tooClose", "🚗 Too close to the vehicle ahead"),
+            Map.entry("pedestrianCollision", "🚶 Pedestrian ahead"),
+            Map.entry("frequentLaneChange", "🔀 Changing lanes too often"),
+            Map.entry("roadSignOverspeed", "🚸 Faster than the road sign"),
+            Map.entry("obstacle", "🚧 Obstacle ahead"));
+
     static String titleFor(Event event) {
         if (Event.TYPE_ALARM.equals(event.getType())
                 && Position.ALARM_MOVEMENT.equals(event.getString(Position.KEY_ALARM))) {
             return "🚨 Vehicle moving while ACC is OFF";
+        }
+        if (Event.TYPE_ALARM.equals(event.getType())
+                && CAMERA_ALARMS.containsKey(event.getString(Position.KEY_ALARM))) {
+            return CAMERA_ALARMS.get(event.getString(Position.KEY_ALARM));
         }
         String title = TITLES.getOrDefault(event.getType(), "🔔 " + event.getType());
         if (Event.TYPE_ALARM.equals(event.getType()) && event.getString(Position.KEY_ALARM) != null) {

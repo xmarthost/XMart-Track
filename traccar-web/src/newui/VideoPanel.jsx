@@ -590,7 +590,7 @@ const VideoPanel = ({ deviceId, onClose }) => {
   const { classes } = useStyles();
   const device = useSelector((state) => state.devices.items[deviceId]);
   const position = useSelector((state) => state.session.positions[deviceId]);
-  const channels = Math.max(videoChannels(device), 1);
+  const channels = Math.max(videoChannels(device, position), 1);
   const [tab, setTab] = useState('live');
   const [quality, setQuality] = useState(1);
   const [single, setSingle] = useState(null);

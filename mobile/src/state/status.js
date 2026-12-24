@@ -161,6 +161,26 @@ export const formatDateTime = (time, seconds = true) => {
   return seconds ? `${base}:${pad(d.getSeconds())}` : base;
 };
 
+// AI dash cam alarms (driver camera and road camera), same words as the push notification
+export const alarmLabels = {
+  fatigueDriving: 'Driver tired / sleeping',
+  yawning: 'Driver yawning',
+  phoneCall: 'Driver using phone',
+  smoking: 'Driver smoking',
+  distraction: 'Driver not looking at the road',
+  driverAbsent: 'Driver not in seat',
+  cameraCovered: 'Driver camera covered',
+  infraredBlocked: 'Driver eyes not visible (sunglasses)',
+  seatbelt: 'Seat belt not worn',
+  forwardCollision: 'Collision warning',
+  laneDeparture: 'Leaving the lane',
+  tooClose: 'Too close to the vehicle ahead',
+  pedestrianCollision: 'Pedestrian ahead',
+  frequentLaneChange: 'Changing lanes too often',
+  roadSignOverspeed: 'Faster than the road sign',
+  obstacle: 'Obstacle ahead',
+};
+
 export const eventLabels = {
   ignitionOn: 'Ignition on',
   ignitionOff: 'Ignition off',

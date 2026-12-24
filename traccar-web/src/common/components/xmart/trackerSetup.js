@@ -29,10 +29,18 @@ models.push({ name: 'H20P 4CH Video', protocol: 'jt808', port: 5015, video: 4 })
 models.push({ name: 'H18P Video', protocol: 'jt808', port: 5015, video: 3 });
 models.push({ name: 'JT1078 Video camera', protocol: 'jt808', port: 5015, video: 4 });
 
-// camera channels of a vehicle: the vehicle's "videoChannels" attribute, else its model
-export const videoChannels = (device) => {
+// cameras the dash cam itself reported (server asks it on every connection), kept per vehicle
+const reportedCameras = new Map();
+
+// camera channels of a vehicle: the vehicle's "videoChannels" attribute (set by hand), else the number of
+// cameras the dash cam reported, else its model
+export const videoChannels = (device, position) => {
   const set = Number(device?.attributes?.videoChannels);
   if (set > 0) return set;
+  const reported = Number(position?.attributes?.videoChannels);
+  if (reported > 0 && device?.id) reportedCameras.set(device.id, reported);
+  const known = reportedCameras.get(device?.id);
+  if (known > 0) return known;
   return findModel(device?.model)?.video || 0;
 };
 
@@ -146,7 +154,7 @@ export function setupFor(model, host, apn = 'jazzconnect.mobilinkworld.com') {
       });
     }
     note =
-      'No SMS and no reset are needed: the camera is set up over its own WiFi, and only the server slot changes (WanWay can stay in its locked slot, the camera then reports to both). Use the server IP, not a domain. Do not factory reset: the reset command is not published and a reset can bring back the WanWay settings. If the vehicle does not come online: check the APN, that the SIM has data (camera Status page: Dial YES, Signal above 0, otherwise check the 4G antenna), and that the IMEI entered here is the number the camera sends (H20P: its IMEI; H18P: the JTID in IOV VT -> Vehicle). The camera\'s SMS SERVER command answers SET OK but did not move the video platform in our test, so use WiFi.';
+      "No SMS and no reset are needed: the camera is set up over its own WiFi, and only the server slot changes (WanWay can stay in its locked slot, the camera then reports to both). Use the server IP, not a domain. Do not factory reset: the reset command is not published and a reset can bring back the WanWay settings. If the vehicle does not come online: check the APN, that the SIM has data (camera Status page: Dial YES, Signal above 0, otherwise check the 4G antenna), and that the IMEI entered here is the number the camera sends (H20P: its IMEI; H18P: the JTID in IOV VT -> Vehicle). The camera's SMS SERVER command answers SET OK but did not move the video platform in our test, so use WiFi.";
     return {
       name,
       protocol,

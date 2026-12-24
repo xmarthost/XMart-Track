@@ -11,6 +11,16 @@ public class Jt808ProtocolDecoderTest extends ProtocolTest {
 
         var decoder = inject(new Jt808ProtocolDecoder(null));
 
+        // XMart: AI dash cam (H20P) driver camera alarm 0x65: smoking, 2 photos to upload
+        verifyDecode(decoder, binary(
+                "7e0200004d1234567890120001000000000000000201DE5B6004B3E9A000C800000000261225015526652f0000000101030100000000000000000"
+                + "1DE5B6004B3E9A0261225015526000031323334353637261225015526000200177e"),
+                position(Checks.ATTRIBUTES)
+                        .attribute(Position.KEY_ALARM, "smoking")
+                        .attribute("dmsAlarm", 3)
+                        .attribute("alarmFiles", 2)
+                        .attribute("alarmLabel", "31323334353637261225015526000200"));
+
         // XMart: a text reply (e.g. MiCODUS MV710G answering RELAY,1#) in a transparent message
         verifyDecode(decoder, binary(
                 "7e0900000a012345678901000152454c41593a31204f4be67e"),
