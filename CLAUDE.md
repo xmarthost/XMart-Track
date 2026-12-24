@@ -15,3 +15,6 @@ open items): `docs/PROJECT.md`. Read it first in a new session.
   another folder silently skips the mobile files, so only this script counts.
 - Do not change tracker settings by SMS without a clear reason; the 2026-11 tracking problem was the
   tracker itself (see docs/ANALYSIS-2026-11-22.md).
+- Apple: never run `ios-appstore.yml` (upload to App Store Connect) or submit for review unless the owner says so for
+  that update. Every app push already keeps an iOS copy on GitHub (`ios-v<n>`, unsigned IPA) - that is enough until then.
+  Same for Play Store (`android-play.yml`).
