@@ -41,6 +41,7 @@ async function openStream(deviceId, channel, quality, range) {
 
 function Player({ uri, headers, muted, paused, viewRef }) {
   const source = { uri, headers, contentType: uri.endsWith('.m3u8') ? 'hls' : 'auto' };
+  const [info, setInfo] = useState('Loading video…');
   const player = useVideoPlayer(source, (p) => {
     p.muted = true;
     p.play();
@@ -48,7 +49,8 @@ function Player({ uri, headers, muted, paused, viewRef }) {
   // live video: a missed piece (slow network) stops the phone player with an error; load it again
   useEffect(() => {
     let timer;
-    const subscription = player.addListener('statusChange', ({ status }) => {
+    const subscription = player.addListener('statusChange', ({ status, error }) => {
+      setInfo(status === 'error' ? `Player error: ${error?.message || 'unknown'}` : status === 'loading' ? 'Loading video…' : '');
       if (status !== 'error') return;
       clearTimeout(timer);
       timer = setTimeout(() => {
@@ -75,15 +77,24 @@ function Player({ uri, headers, muted, paused, viewRef }) {
     if (paused) player.pause();
     else player.play();
   }, [player, paused]);
+  // textureView: on Android the default surface view shows black inside a scrolling screen
   return (
-    <VideoView
-      ref={viewRef}
-      player={player}
-      style={StyleSheet.absoluteFill}
-      contentFit="contain"
-      nativeControls={false}
-      fullscreenOptions={{ enable: true, orientation: 'landscape' }}
-    />
+    <>
+      <VideoView
+        ref={viewRef}
+        player={player}
+        style={StyleSheet.absoluteFill}
+        contentFit="contain"
+        nativeControls={false}
+        surfaceType="textureView"
+        fullscreenOptions={{ enable: true, orientation: 'landscape' }}
+      />
+      {!!info && (
+        <View style={styles.center} pointerEvents="none">
+          <Text style={styles.message}>{info}</Text>
+        </View>
+      )}
+    </>
   );
 }
 
