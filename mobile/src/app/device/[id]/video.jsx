@@ -4,7 +4,7 @@ import { Stack, useLocalSearchParams } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useVideoPlayer, VideoView } from 'expo-video';
-import { api, authHeaders, getBase } from '../../../api/server';
+import { api, freshAuthHeaders, getBase } from '../../../api/server';
 import { useApp } from '../../../state/AppState';
 import { colors, formatDateTime, getState, pkDate, stateInfo } from '../../../state/status';
 import { vehicleIcon } from '../../../state/vehicleLook';
@@ -326,7 +326,7 @@ export default function Video() {
   const [today, setToday] = useState(null);
 
   useEffect(() => {
-    authHeaders().then(setHeaders);
+    freshAuthHeaders().then(setHeaders);
     const start = new Date();
     start.setHours(0, 0, 0, 0);
     api(`api/reports/summary?deviceId=${deviceId}&from=${start.toISOString()}&to=${new Date().toISOString()}`)

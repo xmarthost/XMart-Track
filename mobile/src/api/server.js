@@ -142,7 +142,27 @@ export const apiJson = (path, method, body) =>
     body: body === undefined ? undefined : JSON.stringify(body),
   });
 
-// login header for the video player (it does not share the app's cookies)
+// login header for the video player and pictures (they do not share the app's cookies): a fresh token
+// from the current session, so an old or missing saved token (error 401) does not stop the video
+export async function freshAuthHeaders() {
+  try {
+    const expiration = new Date(Date.now() + 365 * 24 * 3600 * 1000).toISOString();
+    const token = await api('api/session/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: form({ expiration }),
+    });
+    if (token && typeof token === 'string') {
+      // keep it for the next start too (the saved one may be missing or no longer valid)
+      SecureStore.setItemAsync(SESSION_KEY, JSON.stringify({ server: base, token })).catch(() => {});
+      return { Authorization: `Bearer ${token}` };
+    }
+  } catch {
+    // no session: fall back to the saved token
+  }
+  return authHeaders();
+}
+
 export async function authHeaders() {
   try {
     const raw = await SecureStore.getItemAsync(SESSION_KEY);
