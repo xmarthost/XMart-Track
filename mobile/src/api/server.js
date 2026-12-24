@@ -60,7 +60,10 @@ export async function login(server, email, password) {
   });
   try {
     const expiration = new Date(Date.now() + 365 * 24 * 3600 * 1000).toISOString();
+    // raw: the server sends the token as plain text but labels it JSON, so reading it as JSON failed
+    // and the app never had a token (the video player then got error 401)
     const token = await api('api/session/token', {
+      raw: true,
       method: 'POST',
       headers: formHeaders,
       body: form({ expiration }),
@@ -147,7 +150,10 @@ export const apiJson = (path, method, body) =>
 export async function freshToken() {
   try {
     const expiration = new Date(Date.now() + 365 * 24 * 3600 * 1000).toISOString();
+    // raw: the server sends the token as plain text but labels it JSON, so reading it as JSON failed
+    // and the app never had a token (the video player then got error 401)
     const token = await api('api/session/token', {
+      raw: true,
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: form({ expiration }),
