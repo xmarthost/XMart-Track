@@ -142,9 +142,9 @@ export const apiJson = (path, method, body) =>
     body: body === undefined ? undefined : JSON.stringify(body),
   });
 
-// login header for the video player and pictures (they do not share the app's cookies): a fresh token
-// from the current session, so an old or missing saved token (error 401) does not stop the video
-export async function freshAuthHeaders() {
+// login for the video player and pictures (they do not share the app's cookies): a fresh token from the
+// current session, so an old or missing saved token does not stop them (error 401)
+export async function freshToken() {
   try {
     const expiration = new Date(Date.now() + 365 * 24 * 3600 * 1000).toISOString();
     const token = await api('api/session/token', {
@@ -155,12 +155,22 @@ export async function freshAuthHeaders() {
     if (token && typeof token === 'string') {
       // keep it for the next start too (the saved one may be missing or no longer valid)
       SecureStore.setItemAsync(SESSION_KEY, JSON.stringify({ server: base, token })).catch(() => {});
-      return { Authorization: `Bearer ${token}` };
+      return token.trim();
     }
   } catch {
     // no session: fall back to the saved token
   }
-  return authHeaders();
+  try {
+    const raw = await SecureStore.getItemAsync(SESSION_KEY);
+    return (raw && JSON.parse(raw).token) || null;
+  } catch {
+    return null;
+  }
+}
+
+export async function freshAuthHeaders() {
+  const token = await freshToken();
+  return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
 export async function authHeaders() {

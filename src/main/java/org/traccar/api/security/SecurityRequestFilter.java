@@ -89,6 +89,16 @@ public class SecurityRequestFilter implements ContainerRequestFilter {
             } else {
 
                 LoginResult loginResult = loginService.login(request);
+                // video players in the app cannot send a login header: the live video links carry a token
+                String token = requestContext.getUriInfo().getQueryParameters().getFirst("token");
+                if ((loginResult == null || loginResult.getUser() == null)
+                        && token != null && path.startsWith("stream/")) {
+                    try {
+                        loginResult = loginService.login(token);
+                    } catch (GeneralSecurityException | IOException e) {
+                        LOGGER.warn("Video token login failed: {}", e.getMessage());
+                    }
+                }
                 if (loginResult != null && loginResult.getUser() != null) {
                     User user = loginResult.getUser();
                     statisticsManager.registerRequest(user.getId());
@@ -105,6 +115,13 @@ public class SecurityRequestFilter implements ContainerRequestFilter {
         if (securityContext != null) {
             requestContext.setSecurityContext(securityContext);
         } else {
+            String path = requestContext.getUriInfo().getPath();
+            if (path.startsWith("stream/")) {
+                LOGGER.info("Video request without login: {} (login header {}, token {}, from {})", path,
+                        requestContext.getHeaderString("Authorization") != null ? "sent" : "missing",
+                        requestContext.getUriInfo().getQueryParameters().containsKey("token") ? "sent" : "missing",
+                        request.getRemoteAddr());
+            }
             Method method = resourceInfo.getResourceMethod();
             if (!method.isAnnotationPresent(PermitAll.class)) {
                 Response.ResponseBuilder responseBuilder = Response.status(Response.Status.UNAUTHORIZED);

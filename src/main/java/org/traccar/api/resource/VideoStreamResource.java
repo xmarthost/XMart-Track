@@ -39,6 +39,8 @@ import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.StreamingOutput;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.HashMap;
@@ -201,11 +203,18 @@ public class VideoStreamResource extends BaseResource {
     @Path("{deviceId}/{channel}/live.m3u8")
     public Response playlist(
             @PathParam("deviceId") long deviceId,
-            @PathParam("channel") int channel) throws StorageException {
+            @PathParam("channel") int channel,
+            @QueryParam("token") String token) throws StorageException {
 
         permissionsService.checkPermission(Device.class, getUserId(), deviceId);
         streamManager.touch(deviceId, channel);
-        return Response.ok(streamManager.getPlaylist(deviceId, channel), "application/vnd.apple.mpegurl").build();
+        String playlist = streamManager.getPlaylist(deviceId, channel);
+        if (token != null && !token.isEmpty()) {
+            // the pieces need the same login as the list (app video players send no login header)
+            String query = ".ts?token=" + URLEncoder.encode(token, StandardCharsets.UTF_8) + "\n";
+            playlist = playlist.replace(".ts\n", query);
+        }
+        return Response.ok(playlist, "application/vnd.apple.mpegurl").build();
     }
 
     @GET

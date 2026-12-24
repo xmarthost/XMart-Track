@@ -4,7 +4,7 @@ import { Stack, useLocalSearchParams } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useVideoPlayer, VideoView } from 'expo-video';
-import { api, freshAuthHeaders, getBase } from '../../../api/server';
+import { api, freshToken, getBase } from '../../../api/server';
 import { useApp } from '../../../state/AppState';
 import { colors, formatDateTime, getState, pkDate, stateInfo } from '../../../state/status';
 import { vehicleIcon } from '../../../state/vehicleLook';
@@ -40,7 +40,7 @@ async function openStream(deviceId, channel, quality, range) {
 }
 
 function Player({ uri, headers, muted, paused, viewRef }) {
-  const source = { uri, headers, contentType: uri.endsWith('.m3u8') ? 'hls' : 'auto' };
+  const source = { uri, headers, contentType: uri.includes('.m3u8') ? 'hls' : 'auto' };
   const [info, setInfo] = useState('Loading video…');
   const player = useVideoPlayer(source, (p) => {
     p.muted = true;
@@ -99,14 +99,16 @@ function Player({ uri, headers, muted, paused, viewRef }) {
 }
 
 // One camera: CH label, state, and the WanWay-style buttons (pause, photo, record, sound, full screen).
-function Channel({ deviceId, channel, quality, headers, from, to, height, onClose }) {
+function Channel({ deviceId, channel, quality, headers, token, from, to, height, onClose }) {
   const [state, setState] = useState('connecting');
   const [paused, setPaused] = useState(false);
   const [muted, setMuted] = useState(true);
   const [recording, setRecording] = useState(null);
   const [tick, setTick] = useState(0);
   const viewRef = useRef(null);
-  const uri = `${getBase()}/api/stream/${deviceId}/${channel}/live.m3u8`;
+  // the login goes in the link: the phone player can lose a login header (for example on a redirect),
+  // and the server adds the same token to the links of the video pieces
+  const uri = `${getBase()}/api/stream/${deviceId}/${channel}/live.m3u8${token ? `?token=${encodeURIComponent(token)}` : ''}`;
 
   useEffect(() => {
     let active = true;
@@ -318,6 +320,7 @@ export default function Video() {
   const { width } = useWindowDimensions();
   const channels = Math.max(videoChannels(device), 1);
   const [headers, setHeaders] = useState(null);
+  const [videoToken, setVideoToken] = useState('');
   const [tab, setTab] = useState('live');
   const [quality, setQuality] = useState(1);
   const [single, setSingle] = useState(null);
@@ -326,7 +329,10 @@ export default function Video() {
   const [today, setToday] = useState(null);
 
   useEffect(() => {
-    freshAuthHeaders().then(setHeaders);
+    freshToken().then((token) => {
+      setVideoToken(token || '');
+      setHeaders(token ? { Authorization: `Bearer ${token}` } : {});
+    });
     const start = new Date();
     start.setHours(0, 0, 0, 0);
     api(`api/reports/summary?deviceId=${deviceId}&from=${start.toISOString()}&to=${new Date().toISOString()}`)
@@ -383,7 +389,7 @@ export default function Video() {
             <View style={styles.grid}>
               {list.map((ch) => (
                 <View key={`${ch}-${quality}`} style={{ width: single ? '100%' : tileWidth }}>
-                  <Channel deviceId={deviceId} channel={ch} quality={quality} headers={headers} height={single ? 220 : tileWidth * 0.62} />
+                  <Channel deviceId={deviceId} channel={ch} quality={quality} headers={headers} token={videoToken} height={single ? 220 : tileWidth * 0.62} />
                 </View>
               ))}
             </View>
@@ -401,6 +407,7 @@ export default function Video() {
                   channel={playback.channel}
                   quality={playback.stream === 2 ? 1 : 0}
                   headers={headers}
+                  token={videoToken}
                   from={playback.start}
                   to={playback.end}
                   height={220}

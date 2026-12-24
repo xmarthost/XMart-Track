@@ -78,6 +78,7 @@ All releases: https://github.com/xmarthost/XMart-Track/releases
 | v2.27.5 | 2026-12-24 | Camera video in the mobile app (it played on the website but not in the app): the server's video list now tells the phone player the real length of each piece (about 1 second instead of 5) and keeps 12 pieces instead of 5, so the Android player no longer asks too late and stops; the app's player starts the video again by itself after an error. |
 | v2.27.6 | 2026-12-24 | App camera video: the player draws on a texture view, because the default Android surface stayed black inside the scrolling Video screen (the camera was live, the picture black); each camera tile shows the player state (Loading video / Player error with the reason). |
 | v2.27.7 | 2026-12-24 | App camera video: the player got error 401 (not signed in) because it uses the saved login token, which can be missing or old while the app itself stays signed in with its cookie. The Video screen now asks the server for a fresh token first (and saves it for the next start). |
+| v2.27.8 | 2026-12-24 | App camera video still got error 401 with a fresh login header: the phone player (OkHttp) drops the login header on a redirect. The live video link now carries a login token (only accepted for video links), the server adds it to the links of the video pieces, and the server log says why a video request had no login (`Video request without login`). Server and app need this version. |
 
 ## Earlier versions (before 2.0.0, by commit)
 
