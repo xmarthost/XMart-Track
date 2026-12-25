@@ -8,7 +8,7 @@ import { api, freshToken, getBase } from '../../../api/server';
 import { useApp } from '../../../state/AppState';
 import { colors, formatDateTime, getState, pkDate, stateInfo } from '../../../state/status';
 import { vehicleIcon } from '../../../state/vehicleLook';
-import { videoChannels } from '../../../state/trackerSetup';
+import { cameraList, videoChannels } from '../../../state/trackerSetup';
 import TrackMap from '../../../map/TrackMap';
 import { useAddress } from '../../../components/VehicleSheet';
 import { Chips, useContentStyle } from '../../../components/ui';
@@ -229,7 +229,7 @@ function Recordings({ deviceId, channels, onPlay }) {
     <View>
       <Chips options={[{ value: 0, label: 'Today' }, { value: 1, label: 'Yesterday' }, { value: 2, label: '2 days ago' }]} value={day} onChange={setDay} />
       <View style={{ height: 8 }} />
-      <Chips options={[{ value: 0, label: 'All cameras' }, ...Array.from({ length: channels }, (_, i) => ({ value: i + 1, label: `CH${i + 1}` }))]} value={channel} onChange={setChannel} />
+      <Chips options={[{ value: 0, label: 'All cameras' }, ...channels.map((ch) => ({ value: ch, label: `CH${ch}` }))]} value={channel} onChange={setChannel} />
       {loading && <ActivityIndicator color={colors.teal} style={{ marginTop: 18 }} />}
       {files && files.length === 0 && <Text style={styles.empty}>No recordings on the memory card for this day.</Text>}
       {files?.map((file) => (
@@ -318,7 +318,9 @@ export default function Video() {
   const address = useAddress(position);
   const contentStyle = useContentStyle();
   const { width } = useWindowDimensions();
-  const channels = Math.max(videoChannels(device, position), 1);
+  const [missing, setMissing] = useState([]);
+  const cameras = cameraList(device, position, missing);
+  const hidden = Array.from({ length: Math.max(videoChannels(device, position), 1) }, (_, i) => i + 1).filter((ch) => !cameras.includes(ch));
   const [headers, setHeaders] = useState(null);
   const [videoToken, setVideoToken] = useState('');
   const [tab, setTab] = useState('live');
@@ -340,12 +342,25 @@ export default function Video() {
       .catch(() => {});
   }, [deviceId]);
 
+  // cameras without a picture (not plugged in) are found by the server about 30 s after the video was opened
+  useEffect(() => {
+    const load = () => api(`api/stream/${deviceId}/channels`).then((r) => setMissing(r?.missing || [])).catch(() => {});
+    load();
+    const timer = setInterval(load, 20000);
+    return () => clearInterval(timer);
+  }, [deviceId]);
+
+  const showAllCameras = () => {
+    setMissing([]);
+    api(`api/stream/${deviceId}/channels/reset`, { method: 'POST' }).catch(() => {});
+  };
+
   if (!device) return <View style={{ flex: 1, backgroundColor: colors.background }} />;
   const state = getState(device, position);
   const info = stateInfo(device, position);
   const look = vehicleIcon(device, state);
   const tileWidth = (width - 24 - 6) / 2;
-  const list = single ? [single] : Array.from({ length: channels }, (_, i) => i + 1);
+  const list = single ? [single] : cameras;
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
@@ -373,13 +388,13 @@ export default function Video() {
           <>
             <View style={styles.toolbar}>
               <Chips options={QUALITY} value={quality} onChange={setQuality} />
-              <Pressable onPress={() => setSingle(single ? null : 1)} style={styles.layoutButton}>
+              <Pressable onPress={() => setSingle(single ? null : cameras[0])} style={styles.layoutButton}>
                 <MaterialIcons name={single ? 'grid-view' : 'crop-square'} size={20} color={colors.teal} />
               </Pressable>
             </View>
             {single && (
               <View style={styles.channelPick}>
-                {Array.from({ length: channels }, (_, i) => i + 1).map((ch) => (
+                {cameras.map((ch) => (
                   <Pressable key={ch} onPress={() => setSingle(ch)} style={[styles.chPick, single === ch && styles.chPickActive]}>
                     <Text style={[styles.chPickText, single === ch && { color: '#FFF' }]}>{`CH${ch}`}</Text>
                   </Pressable>
@@ -393,6 +408,14 @@ export default function Video() {
                 </View>
               ))}
             </View>
+            {hidden.length > 0 && !single && (
+              <Pressable onPress={showAllCameras} style={{ paddingVertical: 10 }}>
+                <Text style={{ color: colors.muted, fontSize: 12, textAlign: 'center' }}>
+                  {`${hidden.map((ch) => `CH${ch}`).join(', ')} hidden: no camera connected. `}
+                  <Text style={{ color: colors.teal, fontWeight: '700' }}>Show all cameras</Text>
+                </Text>
+              </Pressable>
+            )}
           </>
         )}
 
@@ -415,7 +438,7 @@ export default function Video() {
                 />
               </View>
             )}
-            <Recordings deviceId={deviceId} channels={channels} onPlay={setPlayback} />
+            <Recordings deviceId={deviceId} channels={cameras} onPlay={setPlayback} />
           </>
         )}
 

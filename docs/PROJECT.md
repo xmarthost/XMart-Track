@@ -127,6 +127,14 @@ grep -a "353701092411038" /opt/xmart-track/logs/tracker-server.log | tail -50
   attribute `videoChannels`. Camera setup is over the camera WiFi (docs/VIDEO-CAMERAS.md). Test without a
   camera: a simulator script that speaks JT808-2019 + JT1078 was used (H.264 test pictures per channel).
 
+- Voice alerts (v2.30.0): `notificators/XmartVoice` makes the spoken lines (Urdu, Devanagari, English) and
+  `NotificatorFirebase.sendVoice` sends them as a separate data-only message when the user attribute `xm.voice`
+  (comma list: overspeed, geofenceEnter, geofenceExit, ignitionOn, ignitionOff, alarm) has that alert;
+  `xm.voiceLanguage` = ur / en. App: `mobile/plugins/withVoiceAlerts.js` replaces Expo's Firebase messaging
+  service with `XmVoiceMessagingService` (speaks with Android TextToSpeech: ur-PK, else hi-IN, else English;
+  other messages go to Expo as before); screen Me -> Voice Alerts (`src/app/voice-alerts.jsx`, test lines with
+  expo-speech). Plan for keeping camera recordings in external storage: `docs/plans/VIDEO-STORAGE-PLAN.md`.
+
 ### Web (`traccar-web/src/`)
 - XMart shell: `common/components/xmart/` (AppHeader with customer selector, NavRail, CustomerDialog = one
   customer form for the whole site).

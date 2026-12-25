@@ -88,6 +88,8 @@ module.exports = {
           defaultChannel: 'xm_alerts',
         },
       ],
+      // voice alerts: the phone speaks overspeed, geofence, engine and alarm alerts (Me -> Voice alerts)
+      './plugins/withVoiceAlerts',
     ],
     extra: {
       server: process.env.XMART_SERVER || 'https://xmarttrack.site',

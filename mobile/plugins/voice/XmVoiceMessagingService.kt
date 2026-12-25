@@ -1,0 +1,77 @@
+package site.xmarttrack.app
+
+import android.content.Context
+import android.media.AudioAttributes
+import android.os.Bundle
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import com.google.firebase.messaging.RemoteMessage
+import expo.modules.notifications.service.ExpoFirebaseMessagingService
+import java.util.Locale
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+// XMart voice alerts: the server sends a separate data-only message (xmSpeakUr / xmSpeakHi / xmSpeakEn) for the
+// alerts the user chose in Me -> Voice alerts; the phone speaks it, also when the app is closed. Every other
+// message goes to Expo's notification handling as before.
+class XmVoiceMessagingService : ExpoFirebaseMessagingService() {
+  override fun onMessageReceived(remoteMessage: RemoteMessage) {
+    val data = remoteMessage.data
+    if (data.containsKey("xmSpeakUr") || data.containsKey("xmSpeakEn")) {
+      XmVoice.speak(applicationContext, data)
+      return
+    }
+    super.onMessageReceived(remoteMessage)
+  }
+}
+
+object XmVoice {
+  private val urdu = Locale("ur", "PK")
+  private val hindi = Locale("hi", "IN")
+
+  private fun usable(tts: TextToSpeech, locale: Locale): Boolean {
+    val result = tts.isLanguageAvailable(locale)
+    return result >= TextToSpeech.LANG_AVAILABLE
+  }
+
+  // runs on the Firebase worker thread: waits (at most 25 s) until the sentence was spoken so Android does not
+  // stop the app's process in the middle
+  fun speak(context: Context, data: Map<String, String>) {
+    val ready = CountDownLatch(1)
+    val done = CountDownLatch(1)
+    var ok = false
+    lateinit var tts: TextToSpeech
+    tts = TextToSpeech(context) { status ->
+      ok = status == TextToSpeech.SUCCESS
+      ready.countDown()
+    }
+    try {
+      if (!ready.await(8, TimeUnit.SECONDS) || !ok) return
+      val english = data["xmSpeakLang"] == "en"
+      val (locale, text) = when {
+        !english && data["xmSpeakUr"] != null && usable(tts, urdu) -> urdu to data["xmSpeakUr"]
+        !english && data["xmSpeakHi"] != null && usable(tts, hindi) -> hindi to data["xmSpeakHi"]
+        else -> Locale.US to (data["xmSpeakEn"] ?: data["xmSpeakUr"])
+      }
+      if (text.isNullOrBlank()) return
+      tts.language = locale
+      tts.setAudioAttributes(
+        AudioAttributes.Builder()
+          .setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
+          .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+          .build()
+      )
+      tts.setSpeechRate(0.95f)
+      tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+        override fun onStart(utteranceId: String?) {}
+        override fun onDone(utteranceId: String?) { done.countDown() }
+        @Deprecated("Deprecated in Java")
+        override fun onError(utteranceId: String?) { done.countDown() }
+      })
+      tts.speak(text, TextToSpeech.QUEUE_ADD, Bundle(), "xm" + System.currentTimeMillis())
+      done.await(25, TimeUnit.SECONDS)
+    } finally {
+      tts.shutdown()
+    }
+  }
+}

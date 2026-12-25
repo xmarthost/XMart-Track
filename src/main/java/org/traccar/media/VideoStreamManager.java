@@ -15,21 +15,34 @@
  */
 package org.traccar.media;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import io.netty.handler.codec.TooLongFrameException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.traccar.config.Config;
+import org.traccar.config.Keys;
 
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 
 @Singleton
 public class VideoStreamManager {
@@ -48,11 +61,86 @@ public class VideoStreamManager {
     private final Map<String, Long> lastAccess = new ConcurrentHashMap<>();
     private final Map<Long, List<Map<String, Object>>> recordings = new ConcurrentHashMap<>();
 
+    // cameras that are not plugged in: a dash cam reports how many cameras it can take (often 4), not how many
+    // are connected. A channel that sends nothing for this long after being asked, while another camera of the same
+    // vehicle sends video, is remembered as "no camera" (kept in media.path/camera-channels.json)
+    static final long NO_VIDEO_AFTER = 30_000;
+
+    private final Map<String, Long> lastFrame = new ConcurrentHashMap<>();
+    private final Map<Long, Set<Integer>> missing = new ConcurrentHashMap<>();
+    private final ScheduledExecutorService checker = Executors.newSingleThreadScheduledExecutor(r -> {
+        Thread thread = new Thread(r, "camera check");
+        thread.setDaemon(true);
+        return thread;
+    });
+    private final ObjectMapper mapper = new ObjectMapper();
+    private final Path missingFile;
+
     @Inject
-    public VideoStreamManager() {}
+    public VideoStreamManager(Config config) {
+        String media = config != null ? config.getString(Keys.MEDIA_PATH) : null;
+        missingFile = media != null ? Paths.get(media, "camera-channels.json") : null;
+        if (missingFile != null && Files.exists(missingFile)) {
+            try {
+                Map<Long, Set<Integer>> saved = mapper.readValue(
+                        missingFile.toFile(), new TypeReference<Map<Long, Set<Integer>>>() { });
+                saved.forEach((device, channels) -> missing.put(device, new TreeSet<>(channels)));
+            } catch (IOException e) {
+                LOGGER.warn("Camera channels file not read", e);
+            }
+        }
+    }
+
+    public VideoStreamManager() {
+        this(null);
+    }
+
+    private void saveMissing() {
+        if (missingFile == null) {
+            return;
+        }
+        try {
+            Files.createDirectories(missingFile.getParent());
+            mapper.writeValue(missingFile.toFile(), new HashMap<>(missing));
+        } catch (IOException e) {
+            LOGGER.warn("Camera channels file not saved", e);
+        }
+    }
+
+    public Set<Integer> getMissingChannels(long deviceId) {
+        return missing.getOrDefault(deviceId, Set.of());
+    }
+
+    public void clearMissingChannels(long deviceId) {
+        if (missing.remove(deviceId) != null) {
+            saveMissing();
+        }
+    }
+
+    // after asking a camera for video: did it come?
+    public void checkChannel(long deviceId, int channel) {
+        long asked = System.currentTimeMillis();
+        checker.schedule(() -> {
+            Long last = lastFrame.get(deviceId + "_" + channel);
+            if (last != null && last >= asked) {
+                return; // video came (handleFrame already cleared the mark)
+            }
+            boolean otherWorks = lastFrame.entrySet().stream().anyMatch(e -> e.getKey().startsWith(deviceId + "_")
+                    && !e.getKey().equals(deviceId + "_" + channel) && e.getValue() >= asked);
+            if (otherWorks && missing.computeIfAbsent(deviceId, k -> new TreeSet<>()).add(channel)) {
+                LOGGER.info("Video device {} CH{}: no picture while other cameras work, hidden", deviceId, channel);
+                saveMissing();
+            }
+        }, NO_VIDEO_AFTER, TimeUnit.MILLISECONDS);
+    }
 
     public void handleFrame(
             long deviceId, int channel, ByteBuf nalData, long timestamp, boolean isKeyFrame, int payloadType) {
+        lastFrame.put(deviceId + "_" + channel, System.currentTimeMillis());
+        Set<Integer> gone = missing.get(deviceId);
+        if (gone != null && gone.remove(channel)) {
+            saveMissing();
+        }
         DeviceStream stream = streams.computeIfAbsent(
                 deviceId + "_" + channel, k -> new DeviceStream("device " + deviceId + " CH" + channel));
         stream.addFrame(nalData, timestamp, isKeyFrame, payloadType);

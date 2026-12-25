@@ -40,6 +40,7 @@ import org.traccar.database.MediaManager;
 import org.traccar.helper.model.UserUtil;
 import org.traccar.model.Device;
 import org.traccar.model.Event;
+import org.traccar.model.Geofence;
 import org.traccar.model.ObjectOperation;
 import org.traccar.model.Position;
 import org.traccar.model.User;
@@ -108,6 +109,38 @@ public class NotificatorFirebase extends Notificator {
             return null;
         }
         return webUrl.replaceAll("/+$", "") + "/api/media/" + device.getUniqueId() + "/" + image;
+    }
+
+    // voice alert: a separate data-only message the app speaks (XmVoiceMessagingService), even when it is closed
+    private void sendVoice(User user, Event event, Position position, List<String> tokens) {
+        if (!XmartVoice.wanted(user, event)) {
+            return;
+        }
+        Device device = cacheManager.getObject(Device.class, event.getDeviceId());
+        Geofence geofence = event.getGeofenceId() > 0
+                ? cacheManager.getObject(Geofence.class, event.getGeofenceId()) : null;
+        var texts = XmartVoice.texts(event, device != null ? device.getName() : null,
+                position, geofence != null ? geofence.getName() : null);
+        if (texts == null) {
+            return;
+        }
+        var voice = MulticastMessage.builder()
+                .setAndroidConfig(AndroidConfig.builder()
+                        .setPriority(AndroidConfig.Priority.HIGH)
+                        .setTtl(120_000) // an old alert is not spoken
+                        .build())
+                .putData("xmSpeakUr", texts.get("ur"))
+                .putData("xmSpeakHi", texts.get("hi"))
+                .putData("xmSpeakEn", texts.get("en"))
+                .putData("xmSpeakLang", "en".equals(user.getString(XmartVoice.KEY_LANGUAGE)) ? "en" : "ur");
+        for (String token : tokens) {
+            if (token.length() == 22) {
+                voice.addFid(token);
+            } else {
+                voice.addToken(token);
+            }
+        }
+        firebaseMessaging.sendEachForMulticastAsync(voice.build());
     }
 
     @Override
@@ -186,6 +219,8 @@ public class NotificatorFirebase extends Notificator {
                 }
             }
         }
+
+        sendVoice(user, event, position, registrationTokens);
 
         var future = new CompletableFuture<Void>();
         var apiFuture = firebaseMessaging.sendEachForMulticastAsync(messageBuilder.build());

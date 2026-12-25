@@ -101,7 +101,28 @@ public class VideoStreamResource extends BaseResource {
         streamManager.removeStream(deviceId, channel);
         streamManager.touch(deviceId, channel);
         send(deviceId, playback ? Command.TYPE_VIDEO_PLAYBACK : Command.TYPE_VIDEO_START, channel, attributes);
+        if (!playback) {
+            streamManager.checkChannel(deviceId, channel);
+        }
         return Response.ok(Map.of("playlist", "api/stream/" + deviceId + "/" + channel + "/live.m3u8")).build();
+    }
+
+    // cameras found to be not plugged in (no picture while the vehicle's other cameras work)
+    @GET
+    @Path("{deviceId}/channels")
+    @Produces(MediaType.APPLICATION_JSON)
+    public Map<String, Object> channels(@PathParam("deviceId") long deviceId) throws StorageException {
+        permissionsService.checkPermission(Device.class, getUserId(), deviceId);
+        return Map.of("missing", streamManager.getMissingChannels(deviceId));
+    }
+
+    // "show all cameras": try every channel again
+    @POST
+    @Path("{deviceId}/channels/reset")
+    public Response resetChannels(@PathParam("deviceId") long deviceId) throws StorageException {
+        permissionsService.checkPermission(Device.class, getUserId(), deviceId);
+        streamManager.clearMissingChannels(deviceId);
+        return Response.noContent().build();
     }
 
     @POST

@@ -30,7 +30,7 @@ import MovieIcon from '@mui/icons-material/Movie';
 import WarningIcon from '@mui/icons-material/WarningAmber';
 import PlayCircleIcon from '@mui/icons-material/PlayCircleOutlined';
 import fetchOrThrow from '../common/util/fetchOrThrow';
-import { videoChannels } from '../common/components/xmart/trackerSetup';
+import { cameraList, videoChannels } from '../common/components/xmart/trackerSetup';
 import { pktDateTime } from './format';
 
 const PANEL_WIDTH = 600;
@@ -448,8 +448,8 @@ const Recordings = ({ deviceId, channels, onPlay }) => {
           sx={selectSx}
         >
           <MenuItem value={0}>All cameras</MenuItem>
-          {Array.from({ length: channels }, (_, i) => (
-            <MenuItem key={i} value={i + 1}>{`CH${i + 1}`}</MenuItem>
+          {channels.map((ch) => (
+            <MenuItem key={ch} value={ch}>{`CH${ch}`}</MenuItem>
           ))}
         </Select>
         <Button
@@ -590,14 +590,36 @@ const VideoPanel = ({ deviceId, onClose }) => {
   const { classes } = useStyles();
   const device = useSelector((state) => state.devices.items[deviceId]);
   const position = useSelector((state) => state.session.positions[deviceId]);
-  const channels = Math.max(videoChannels(device, position), 1);
+  const [missing, setMissing] = useState([]);
+  const channels = cameraList(device, position, missing);
+  const hidden = Array.from(
+    { length: Math.max(videoChannels(device, position), 1) },
+    (_, i) => i + 1,
+  ).filter((ch) => !channels.includes(ch));
   const [tab, setTab] = useState('live');
   const [quality, setQuality] = useState(1);
   const [single, setSingle] = useState(null);
   const [playback, setPlayback] = useState(null);
 
+  // cameras without a picture (not plugged in) are found by the server about 30 s after the video was opened
+  useEffect(() => {
+    const load = () =>
+      fetchOrThrow(`/api/stream/${deviceId}/channels`)
+        .then((response) => response.json())
+        .then((result) => setMissing(result?.missing || []))
+        .catch(() => {});
+    load();
+    const timer = setInterval(load, 20000);
+    return () => clearInterval(timer);
+  }, [deviceId]);
+
+  const showAllCameras = () => {
+    setMissing([]);
+    fetchOrThrow(`/api/stream/${deviceId}/channels/reset`, { method: 'POST' }).catch(() => {});
+  };
+
   if (!device) return null;
-  const list = single ? [single] : Array.from({ length: channels }, (_, i) => i + 1);
+  const list = single ? [single] : channels;
 
   return (
     <div className={classes.root}>
@@ -621,15 +643,15 @@ const VideoPanel = ({ deviceId, onClose }) => {
                 onChange={(e) => setSingle(e.target.value)}
                 className={classes.select}
               >
-                {Array.from({ length: channels }, (_, i) => (
-                  <MenuItem key={i} value={i + 1}>{`CH${i + 1}`}</MenuItem>
+                {channels.map((ch) => (
+                  <MenuItem key={ch} value={ch}>{`CH${ch}`}</MenuItem>
                 ))}
               </Select>
             )}
             <Tooltip title={single ? 'All cameras' : 'One camera'}>
               <IconButton
                 size="small"
-                onClick={() => setSingle(single ? null : 1)}
+                onClick={() => setSingle(single ? null : channels[0])}
                 sx={{ color: '#e2e8f0' }}
               >
                 {single ? <GridIcon /> : <SingleIcon />}
@@ -665,6 +687,18 @@ const VideoPanel = ({ deviceId, onClose }) => {
               />
             ))}
           </div>
+        )}
+        {tab === 'live' && hidden.length > 0 && !single && (
+          <Typography fontSize="0.75rem" color="#94a3b8" sx={{ p: 1, textAlign: 'center' }}>
+            {`${hidden.map((ch) => `CH${ch}`).join(', ')} hidden: no camera connected. `}
+            <Button
+              size="small"
+              onClick={showAllCameras}
+              sx={{ color: '#5eead4', textTransform: 'none', p: 0, minWidth: 0 }}
+            >
+              Show all cameras
+            </Button>
+          </Typography>
         )}
         {tab === 'recordings' && (
           <>

@@ -86,3 +86,12 @@ The server log shows `Video device <id> CH<n>: receiving (H.264)` and `first key
   notification); other media files still need a login.
 - Number of cameras: the server asks the camera (0x9003) on every connection and the app and web show
   only that many video tiles. A number set by hand in the vehicle's "videoChannels" attribute wins.
+
+## Cameras shown (v2.30.0)
+A dash cam reports how many cameras it can take (H20P: 4), not how many are plugged in. The app and website hide
+a channel when the camera reports "video signal lost" for it (location extra 0x15, bit per channel, attribute
+`videoLoss`) or when the server found it without a picture: 30 s after Video was opened, that channel sent nothing
+while another camera of the vehicle did. Those channels are kept in `media.path/camera-channels.json`
+(API `GET api/stream/{deviceId}/channels`, `POST .../channels/reset`). "Show all cameras" under the video tries
+all again; a hidden channel that sends a picture comes back by itself. The vehicle attribute `videoChannels`
+still sets the number by hand.

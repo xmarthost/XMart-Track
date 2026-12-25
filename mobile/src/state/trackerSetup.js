@@ -35,6 +35,17 @@ export const videoChannels = (device, position) => {
   return findModel(device?.model)?.video || 0;
 };
 
+// the cameras to show: channels that report "video signal lost" (JT/T 1078 0x15, bit per channel) and channels
+// the server found without a picture (missing) are left out; a dash cam reports how many cameras it can take,
+// not how many are plugged in
+export const cameraList = (device, position, missing = []) => {
+  const count = videoChannels(device, position);
+  const all = Array.from({ length: Math.max(count, 1) }, (_, i) => i + 1);
+  const loss = Number(position?.attributes?.videoLoss) || 0;
+  const shown = all.filter((ch) => !(loss & (1 << (ch - 1))) && !missing.includes(ch));
+  return shown.length ? shown : all;
+};
+
 const byName = new Map(models.map((m) => [m.name.toLowerCase(), m]));
 
 export const featuredModels = FEATURED.map((n) => byName.get(n.toLowerCase())).filter(Boolean);

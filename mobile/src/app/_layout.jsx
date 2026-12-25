@@ -151,6 +151,7 @@ function Gate() {
         <Stack.Screen name="device/[id]/video" options={headerOptions('Video')} />
         <Stack.Screen name="diagnostics" options={headerOptions('Diagnostics & Logs')} />
         <Stack.Screen name="notification-setup" options={headerOptions('Notification Settings')} />
+        <Stack.Screen name="voice-alerts" options={headerOptions('Voice Alerts')} />
         <Stack.Screen name="alert-settings" options={headerOptions('WhatsApp & SMS Alerts')} />
         <Stack.Screen name="sms-messages" options={headerOptions('Message Templates')} />
         <Stack.Screen name="account" options={headerOptions('Account & Security')} />
