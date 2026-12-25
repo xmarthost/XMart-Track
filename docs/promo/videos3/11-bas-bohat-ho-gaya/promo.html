@@ -1,0 +1,434 @@
+<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;overflow:hidden;background:#000}</style>
+</head>
+<body><canvas id="c"></canvas>
+<script src="../../videos2/shared/d3.min.js"></script><script src="../../videos2/shared/topojson-client.min.js"></script>
+<script src="../../videos2/shared/world50.js"></script><script src="../../videos2/shared/kit.js"></script>
+<script>
+// XMart Track promo 11 — "Bas, Bohat Ho Gaya" (switching from a bad tracking app). 1080x1920, 54 s, Roman Urdu.
+// The old app is made up ("Old Tracker", grey, no brand). Imran is a story character. Demo data only.
+const c = document.getElementById('c'); c.width = innerWidth; c.height = innerHeight;
+const ctx = c.getContext('2d'), W = c.width, H = c.height, S = W / 1080;
+const K = KIT, C = K.C, prog = K.prog, ease = K.ease, out = K.out, back = K.back, lerp = K.lerp, clamp = K.clamp;
+const V = '../../videos2/shared/assets/vehicles/';
+window.READY = K.load({ hilux: V + 'pickup-white.png', corolla: V + 'sedan-white.png', civic: V + 'sedan-red.png',
+  bluecar: V + 'sedan-blue.png', hino: V + 'truck-yellow.png', suv: V + 'suv-black.png', van: V + 'van-white.png' });
+const DUR = 54;
+const TEAL = '#007080', TEALD = '#00525E', MINT = '#3FD0C9', RED = '#E5484D', GREEN = '#16A34A', ORANGE = '#FF8A1F';
+
+// ---------- small helpers (frame space, 1080-wide units) ----------
+function hash(a, b) { let h = (a * 374761393 + b * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967295; }
+const T = (s, x, y, size, o = {}) => K.text(ctx, s, x * S, y * S, Object.assign({ size: size * S }, o));
+function rr(x, y, w, h, r) { K.rr(ctx, x * S, y * S, w * S, h * S, r * S); }
+// ---------- phone-local helpers (design width 480) ----------
+function tx(cx, s, str, x, y, size, weight = 600, color = '#0F172A', align = 'left', maxW) {
+  cx.fillStyle = color; K.font(cx, size * s, weight); cx.textAlign = align; cx.textBaseline = 'alphabetic';
+  if (maxW) cx.fillText(str, x * s, y * s, maxW * s); else cx.fillText(str, x * s, y * s);
+}
+function box(cx, s, x, y, w, h, r, fill) { cx.fillStyle = fill; K.rr(cx, x * s, y * s, w * s, h * s, r * s); cx.fill(); }
+function statusBar(cx, s, w, dark = false, time = '9:41') {
+  const col = dark ? '#fff' : '#0F172A';
+  tx(cx, s, time, 34, 34, 17, 700, col); tx(cx, s, '4G ▮▮▮ 92%', w / s - 28, 34, 15, 700, col, 'right');
+}
+function vehicleAt(cx, s, img, x, y, ang, size = 54, alpha = 1) {
+  if (!K.img[img]) return; cx.save(); cx.globalAlpha *= alpha; cx.translate(x * s, y * s); cx.rotate(ang);
+  cx.shadowColor = 'rgba(0,0,0,.35)'; cx.shadowBlur = 8 * s; cx.shadowOffsetY = 3 * s;
+  cx.drawImage(K.img[img], -size / 2 * s, -size / 2 * s, size * s, size * s); cx.restore();
+}
+function along(pts, p) {
+  let L = 0; const seg = [];
+  for (let i = 1; i < pts.length; i++) { const d = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); seg.push(d); L += d; }
+  let d = clamp(p) * L;
+  for (let i = 0; i < seg.length; i++) {
+    if (d <= seg[i] || i === seg.length - 1) { const k = seg[i] ? Math.min(1, d / seg[i]) : 0, a = pts[i], b = pts[i + 1];
+      return { x: lerp(a[0], b[0], k), y: lerp(a[1], b[1], k), ang: Math.atan2(b[0] - a[0], -(b[1] - a[1])) }; }
+    d -= seg[i];
+  }
+}
+function trailIn(cx, s, pts, p, color, width = 7) {
+  let L = 0; for (let i = 1; i < pts.length; i++) L += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+  cx.save(); cx.strokeStyle = color; cx.lineWidth = width * s; cx.lineCap = 'round'; cx.lineJoin = 'round';
+  cx.setLineDash([L * clamp(p) * s, 99999]); cx.beginPath(); pts.forEach((q, i) => (i ? cx.lineTo(q[0] * s, q[1] * s) : cx.moveTo(q[0] * s, q[1] * s))); cx.stroke(); cx.restore();
+}
+// drawn city map in phone space. Roads every G at x = ox + kG, y = oy + kG.
+const G = 150;
+function mapIn(cx, s, w, h, ox, oy, grey = false) {
+  const W2 = w / s, H2 = h / s, R = 26;
+  cx.fillStyle = grey ? '#D9DCE0' : '#EEF1F4'; cx.fillRect(0, 0, w, h);
+  for (let i = -1; i <= Math.ceil(W2 / G) + 1; i++) for (let j = -1; j <= Math.ceil(H2 / G) + 1; j++) {
+    const bx = ox + i * G + R / 2, by = oy + j * G + R / 2, bw = G - R, hh = hash(i + 50, j + 50);
+    if (hh < 0.16) { box(cx, s, bx, by, bw, bw, 10, grey ? '#C9CDD2' : '#CDEBC9'); continue; }
+    for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) {
+      const q = hash(i * 7 + a, j * 13 + b); if (q < 0.15) continue;
+      box(cx, s, bx + 6 + a * bw / 2, by + 6 + b * bw / 2, bw / 2 - 12 - q * 8, bw / 2 - 12 - (1 - q) * 8, 4, grey ? '#C4C8CD' : '#E1E5EA');
+    }
+  }
+  cx.fillStyle = grey ? '#ECEDEF' : '#fff';
+  for (let i = -1; i <= Math.ceil(W2 / G) + 1; i++) cx.fillRect((ox + i * G - R / 2) * s, 0, R * s, h);
+  for (let j = -1; j <= Math.ceil(H2 / G) + 1; j++) cx.fillRect(0, (oy + j * G - R / 2) * s, w, R * s);
+  if (!grey) { cx.strokeStyle = 'rgba(250,204,21,.75)'; cx.lineWidth = 2 * s; cx.setLineDash([10 * s, 9 * s]); cx.beginPath();
+    for (let i = -1; i <= Math.ceil(W2 / G) + 1; i++) { cx.moveTo((ox + i * G) * s, 0); cx.lineTo((ox + i * G) * s, h); } cx.stroke(); cx.setLineDash([]); }
+}
+function spinner(cx, s, x, y, r, t, color = '#9CA3AF') {
+  cx.save(); cx.lineWidth = 6 * s; cx.lineCap = 'round';
+  cx.strokeStyle = 'rgba(0,0,0,.1)'; cx.beginPath(); cx.arc(x * s, y * s, r * s, 0, 6.283); cx.stroke();
+  cx.strokeStyle = color; cx.beginPath(); cx.arc(x * s, y * s, r * s, t * 6, t * 6 + 1.6); cx.stroke(); cx.restore();
+}
+function iconXM(cx, s, x, y, size) { if (!K.img.icon) return; cx.save(); K.rr(cx, x * s, y * s, size * s, size * s, size * 0.22 * s); cx.clip(); cx.drawImage(K.img.icon, x * s, y * s, size * s, size * s); cx.restore(); }
+function oldIcon(cx, s, x, y, size) { // generic grey pin icon of the made-up old app
+  box(cx, s, x, y, size, size, size * 0.22, '#8B9099');
+  cx.fillStyle = '#E5E7EB'; cx.beginPath(); const px = (x + size / 2) * s, py = (y + size * 0.42) * s, r = size * 0.2 * s;
+  cx.arc(px, py, r, Math.PI, 0); cx.lineTo(px, py + r * 1.9); cx.closePath(); cx.fill();
+  cx.fillStyle = '#8B9099'; cx.beginPath(); cx.arc(px, py, r * 0.45, 0, 6.283); cx.fill();
+}
+
+// ---------- OLD app screens ----------
+function oldHeader(cx, s, w, title = 'Old Tracker') {
+  box(cx, s, 0, 0, w / s, 96, 0, '#6B7280'); statusBar(cx, s, w, true, '11:48');
+  tx(cx, s, title, 24, 78, 21, 700, '#F3F4F6'); tx(cx, s, '≡', w / s - 30, 80, 26, 700, '#F3F4F6', 'right');
+}
+function oldLoading(t) { return (cx, w, h) => { const s = w / 480;
+  mapIn(cx, s, w, h, 40, 60, true); cx.fillStyle = 'rgba(120,125,132,.45)'; cx.fillRect(0, 0, w, h); oldHeader(cx, s, w);
+  box(cx, s, 60, 330, 360, 230, 18, 'rgba(255,255,255,.95)'); spinner(cx, s, 240, 410, 34, t);
+  tx(cx, s, 'Loading…', 240, 492, 22, 700, '#4B5563', 'center'); tx(cx, s, 'Please wait', 240, 524, 16, 500, '#9CA3AF', 'center');
+  box(cx, s, 30, h / s - 210, 420, 150, 16, '#F3F4F6');
+  tx(cx, s, 'Car 1', 50, h / s - 168, 20, 700, '#374151');
+  tx(cx, s, 'Last update: 3 ghante pehle', 50, h / s - 134, 17, 600, '#B91C1C');
+  tx(cx, s, 'Status: unknown   Speed: --', 50, h / s - 102, 15, 500, '#6B7280');
+  box(cx, s, 360, h / s - 186, 64, 64, 32, '#D1D5DB'); tx(cx, s, '?', 392, h / s - 140, 34, 800, '#6B7280', 'center');
+}; }
+function oldWrong(t) { return (cx, w, h) => { const s = w / 480, k = prog(t, 5.2, 6.4);
+  mapIn(cx, s, w, h, 10, 20, true); oldHeader(cx, s, w);
+  const a = [120, 760], b = [380, 230];
+  cx.save(); cx.strokeStyle = RED; cx.lineWidth = 4 * s; cx.setLineDash([10 * s, 9 * s]); cx.beginPath(); cx.moveTo(a[0] * s, a[1] * s); cx.lineTo(lerp(a[0], b[0], k) * s, lerp(a[1], b[1], k) * s); cx.stroke(); cx.restore();
+  box(cx, s, a[0] - 16, a[1] - 16, 32, 32, 16, '#9CA3AF'); tx(cx, s, 'Asal jagah?', a[0], a[1] + 46, 16, 700, '#374151', 'center');
+  vehicleAt(cx, s, 'civic', lerp(a[0], b[0], k), lerp(a[1], b[1], k), 0.8, 50);
+  if (k > 0.6) { box(cx, s, 230, 150, 210, 48, 24, RED); tx(cx, s, '40 km jump!', 335, 182, 19, 800, '#fff', 'center'); }
+}; }
+function oldLogin(t) { return (cx, w, h) => { const s = w / 480;
+  cx.fillStyle = '#E5E7EB'; cx.fillRect(0, 0, w, h); oldHeader(cx, s, w, 'Login');
+  box(cx, s, 40, 200, 400, 56, 8, '#fff'); tx(cx, s, 'User ID', 56, 236, 17, 500, '#9CA3AF');
+  box(cx, s, 40, 276, 400, 56, 8, '#fff'); tx(cx, s, 'Password', 56, 312, 17, 500, '#9CA3AF');
+  box(cx, s, 40, 360, 400, 56, 8, '#9CA3AF'); tx(cx, s, 'LOGIN', 240, 396, 18, 800, '#fff', 'center');
+  cx.fillStyle = 'rgba(0,0,0,.45)'; cx.fillRect(0, 0, w, h);
+  box(cx, s, 50, 420, 380, 220, 16, '#fff');
+  tx(cx, s, 'Session expired', 240, 474, 23, 800, '#111827', 'center');
+  tx(cx, s, 'Please login again.', 240, 512, 17, 500, '#4B5563', 'center');
+  tx(cx, s, '(aaj teesri dafa)', 240, 542, 15, 600, '#B91C1C', 'center');
+  box(cx, s, 150, 568, 180, 48, 8, '#6B7280'); tx(cx, s, 'OK', 240, 600, 18, 800, '#fff', 'center');
+}; }
+function oldLate(t) { return (cx, w, h) => { const s = w / 480;
+  const g = cx.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#374151'); g.addColorStop(1, '#111827'); cx.fillStyle = g; cx.fillRect(0, 0, w, h);
+  statusBar(cx, s, w, true, '10:07'); tx(cx, s, '10:07', 240, 200, 84, 300, '#fff', 'center');
+  const d = out(prog(t, 9.15, 9.5));
+  cx.save(); cx.globalAlpha = d; cx.translate(0, (1 - d) * -60 * s);
+  box(cx, s, 20, 260, 440, 120, 20, 'rgba(255,255,255,.92)'); oldIcon(cx, s, 36, 284, 64);
+  tx(cx, s, 'OLD TRACKER', 116, 296, 13, 700, '#6B7280'); tx(cx, s, '2h ago', 444, 296, 13, 600, '#6B7280', 'right');
+  tx(cx, s, 'Ignition ON', 116, 328, 20, 800, '#111827'); tx(cx, s, 'Car 3 · 08:05 AM (2 ghante pehle)', 116, 356, 15, 500, '#4B5563');
+  cx.restore();
+  if (t > 9.8) { box(cx, s, 120, 420, 240, 46, 23, RED); tx(cx, s, 'Alert 2 ghante late', 240, 450, 17, 800, '#fff', 'center'); }
+}; }
+function oldOffline(t) { return (cx, w, h) => { const s = w / 480;
+  cx.fillStyle = '#F3F4F6'; cx.fillRect(0, 0, w, h); oldHeader(cx, s, w, 'Devices');
+  const rows = [['Car 1', 'Online', '#9CA3AF'], ['Car 2', 'Not reporting — 4 din', RED], ['Car 3', 'Online', '#9CA3AF'], ['Car 4', 'Not reporting — 2 din', RED], ['Car 5', 'Unknown', '#9CA3AF'], ['Car 6', 'Not reporting — 6 din', RED]];
+  rows.forEach((r, i) => { const y = 120 + i * 92, a = prog(t, 11.1 + i * 0.08, 11.3 + i * 0.08); cx.save(); cx.globalAlpha = a;
+    box(cx, s, 20, y, 440, 78, 10, '#fff'); box(cx, s, 34, y + 18, 42, 42, 21, '#D1D5DB');
+    tx(cx, s, r[0], 92, y + 34, 18, 700, '#374151'); tx(cx, s, r[1], 92, y + 60, 15, 700, r[2]); cx.restore(); });
+}; }
+function oldSupport(t) { return (cx, w, h) => { const s = w / 480;
+  cx.fillStyle = '#ECEFF1'; cx.fillRect(0, 0, w, h); oldHeader(cx, s, w, 'Support');
+  const msgs = [[13.15, 'me', 'Meri gaari 4 din se offline hai'], [13.5, 'bot', 'Aap ki complaint number 48213 hai.'], [13.85, 'bot', 'Intezar karein. Hum jald rabta karenge.'], [14.25, 'me', 'Ye 5th complaint hai…']];
+  let y = 140;
+  msgs.forEach(([at, who, m]) => { const a = prog(t, at, at + 0.2); if (a <= 0) return; cx.save(); cx.globalAlpha = a;
+    K.font(cx, 17 * s, 600); const tw = cx.measureText(m).width / s + 36, me = who === 'me';
+    box(cx, s, me ? 460 - tw : 20, y, tw, 52, 16, me ? '#9CA3AF' : '#fff'); tx(cx, s, m, (me ? 460 - tw : 20) + 18, y + 33, 17, 600, me ? '#fff' : '#374151');
+    cx.restore(); y += 70; });
+  const sec = Math.floor((t - 13) * 37) % 60; box(cx, s, 150, h / s - 150, 180, 50, 25, '#fff');
+  tx(cx, s, `⏱ 47:${String(sec).padStart(2, '0')}`, 240, h / s - 116, 19, 800, '#B91C1C', 'center');
+}; }
+
+// ---------- XMart app screens ----------
+function xmHeader(cx, s, w, tab = 'Map') {
+  box(cx, s, 0, 0, w / s, 150, 0, '#fff'); statusBar(cx, s, w);
+  iconXM(cx, s, 22, 54, 40); tx(cx, s, 'XMart Track', 72, 82, 21, 800, '#0F172A');
+  tx(cx, s, '🔔', w / s - 66, 82, 20, 600, '#0F172A', 'center'); tx(cx, s, '+', w / s - 28, 84, 26, 700, '#0F172A', 'center');
+  tx(cx, s, 'List', 130, 132, 17, 700, tab === 'List' ? TEAL : '#64748B', 'center'); tx(cx, s, 'Map', 350, 132, 17, 700, tab === 'Map' ? TEAL : '#64748B', 'center');
+  box(cx, s, tab === 'List' ? 70 : 290, 144, 120, 4, 2, TEAL);
+}
+function xmLogin(t) { return (cx, w, h) => { const s = w / 480, H2 = h / s;
+  const g = cx.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#E6F6F7'); g.addColorStop(1, '#fff'); cx.fillStyle = g; cx.fillRect(0, 0, w, h);
+  statusBar(cx, s, w); iconXM(cx, s, 170, 110, 140);
+  tx(cx, s, 'Welcome back', 240, 310, 28, 800, '#0F172A', 'center'); tx(cx, s, 'Sign in to XMart Track', 240, 344, 17, 500, '#64748B', 'center');
+  const user = 'imran.fleet', nU = Math.floor(clamp((t - 26.3) / 0.7) * user.length), nP = Math.floor(clamp((t - 27.0) / 0.45) * 8);
+  box(cx, s, 40, 390, 400, 64, 14, '#fff'); cx.strokeStyle = nU > 0 && nP === 0 ? TEAL : '#CBD5E1'; cx.lineWidth = 2 * s; K.rr(cx, 40 * s, 390 * s, 400 * s, 64 * s, 14 * s); cx.stroke();
+  tx(cx, s, nU ? user.slice(0, nU) : 'Username', 62, 430, 19, 600, nU ? '#0F172A' : '#94A3B8');
+  box(cx, s, 40, 470, 400, 64, 14, '#fff'); cx.strokeStyle = nP > 0 ? TEAL : '#CBD5E1'; K.rr(cx, 40 * s, 470 * s, 400 * s, 64 * s, 14 * s); cx.stroke();
+  tx(cx, s, nP ? '•'.repeat(nP) : 'Password', 62, 512, 19, 700, nP ? '#0F172A' : '#94A3B8');
+  const tick = t > 27.6; box(cx, s, 44, 556, 30, 30, 8, tick ? TEAL : '#fff'); cx.strokeStyle = TEAL; K.rr(cx, 44 * s, 556 * s, 30 * s, 30 * s, 8 * s); cx.stroke();
+  if (tick) tx(cx, s, '✓', 59, 579, 22, 800, '#fff', 'center'); tx(cx, s, 'Remember me', 88, 578, 18, 600, '#0F172A');
+  const press = t > 28.2 && t < 28.45; box(cx, s, 40, 616, 400, 70, 16, press ? TEALD : TEAL); tx(cx, s, 'Login', 240, 660, 22, 800, '#fff', 'center');
+  tx(cx, s, 'Android & iPhone • Web', 240, H2 - 60, 15, 600, '#94A3B8', 'center');
+}; }
+const ROUTE = [[90, 900], [90, 760], [240, 760], [240, 610], [390, 610], [390, 460], [390, 310]];
+const FLEET = [['corolla', 240, 330, 1.57], ['civic', 90, 480, 0], ['bluecar', 390, 800, 3.14], ['hino', 165, 610, 1.57], ['suv', 315, 160, 1.57]];
+function xmMap(t, { follow = false, banner = [], calendar = false } = {}) { return (cx, w, h) => { const s = w / 480, H2 = h / s;
+  const p = clamp((t - 28.7) / 16);
+  const car = along(ROUTE, p);
+  let ox = 15, oy = 10;
+  if (follow) { ox = 15 - (car.x - 240) * 0.6; oy = 10 - (car.y - 470) * 0.6; }
+  cx.save(); cx.translate(0, 0);
+  mapIn(cx, s, w, h, ox, oy);
+  cx.save(); cx.translate((ox - 15) * s, (oy - 10) * s);
+  trailIn(cx, s, ROUTE, p, TEAL, 7);
+  FLEET.forEach(([im, x, y, a], i) => { const wob = Math.sin(t * 0.8 + i) * 6; vehicleAt(cx, s, im, x + (a % 3.14 ? wob : 0), y + (a % 3.14 ? 0 : wob), a, 48); });
+  vehicleAt(cx, s, 'hilux', car.x, car.y, car.ang, 58);
+  // label
+  const upd = 1 + (Math.floor(t * 1.3) % 2);
+  K.font(cx, 15 * s, 800); const lab = `LEA-4521 · ${follow ? 48 + Math.round(Math.sin(t) * 4) : 46} km/h`; const lw = cx.measureText(lab).width / s + 26;
+  box(cx, s, car.x - lw / 2, car.y - 66, lw, 32, 16, '#0F172A'); tx(cx, s, lab, car.x, car.y - 44, 15, 800, '#fff', 'center');
+  if (follow) { cx.strokeStyle = 'rgba(0,112,128,.35)'; cx.lineWidth = 3 * s; cx.beginPath(); cx.arc(car.x * s, car.y * s, (34 + (t * 30) % 30) * s, 0, 6.283); cx.stroke(); }
+  cx.restore(); cx.restore();
+  xmHeader(cx, s, w);
+  box(cx, s, 16, 166, 96, 34, 17, GREEN); tx(cx, s, '● Live', 64, 189, 16, 800, '#fff', 'center');
+  box(cx, s, 300, 166, 164, 34, 17, '#fff'); tx(cx, s, `Updated ${upd} s ago`, 382, 189, 14, 800, TEAL, 'center');
+  // bottom sheet
+  box(cx, s, 0, H2 - 220, w / s, 230, 26, '#fff'); box(cx, s, 210, H2 - 208, 60, 6, 3, '#CBD5E1');
+  tx(cx, s, 'LEA-4521 Hilux', 28, H2 - 168, 21, 800, '#0F172A');
+  box(cx, s, 340, H2 - 190, 112, 32, 16, '#DCFCE7'); tx(cx, s, 'Moving', 396, H2 - 168, 15, 800, GREEN, 'center');
+  tx(cx, s, 'ACC ON · Main Boulevard, Gulberg', 28, H2 - 138, 15, 500, '#64748B');
+  [['48', 'km/h'], ['±3 m', 'GPS'], ['62 km', 'today'], ['ON', 'engine']].forEach(([v, l], i) => {
+    const x = 28 + i * 110; box(cx, s, x, H2 - 120, 100, 76, 14, '#F1F5F9');
+    tx(cx, s, v, x + 50, H2 - 84, 20, 800, i === 3 ? GREEN : '#0F172A', 'center'); tx(cx, s, l, x + 50, H2 - 58, 13, 600, '#64748B', 'center'); });
+  // push banners
+  banner.forEach((b, i) => { const a = out(prog(t, b.at, b.at + 0.3)); if (a <= 0) return;
+    const y = lerp(-140, 40 + i * 116, a); cx.save(); cx.globalAlpha = a;
+    cx.shadowColor = 'rgba(0,0,0,.3)'; cx.shadowBlur = 20 * s; box(cx, s, 14, y, 452, 104, 22, 'rgba(255,255,255,.98)'); cx.shadowBlur = 0;
+    if (b.red) box(cx, s, 14, y, 8, 104, 4, RED);
+    iconXM(cx, s, 30, y + 22, 58); tx(cx, s, 'XMART TRACK', 102, y + 34, 13, 700, '#64748B'); tx(cx, s, 'abhi abhi', 452, y + 34, 13, 700, '#64748B', 'right');
+    tx(cx, s, b.title, 102, y + 64, 19, 800, b.red ? '#B91C1C' : '#0F172A', 'left', 340); tx(cx, s, b.body, 102, y + 90, 15, 500, '#475569', 'left', 340);
+    cx.restore(); });
+}; }
+// calendar + playback
+const KM = [12, 87, 105, 0, 64, 33, 91, 120, 76, 0, 58, 140, 98, 44, 0, 77, 101, 66, 39, 85, 112, 0, 148, 0];
+const PB = [[80, 870], [80, 720], [230, 720], [230, 570], [380, 570], [380, 420], [230, 420], [230, 270], [380, 270]];
+function xmPlayback(t) { return (cx, w, h) => { const s = w / 480, H2 = h / s;
+  const phase = prog(t, 42.3, 42.6); // 0 calendar, 1 route
+  if (phase < 1) { cx.save(); cx.globalAlpha = 1 - phase;
+    cx.fillStyle = '#fff'; cx.fillRect(0, 0, w, h); statusBar(cx, s, w);
+    tx(cx, s, '‹  Playback', 24, 92, 22, 800, '#0F172A'); tx(cx, s, 'December 2026', 240, 150, 22, 800, '#0F172A', 'center');
+    'MTWTFSS'.split('').forEach((d, i) => tx(cx, s, d, 50 + i * 63, 196, 15, 700, '#94A3B8', 'center'));
+    for (let d = 1; d <= 24; d++) { const i = d - 1 + 1, col = i % 7, row = Math.floor(i / 7), x = 50 + col * 63, y = 240 + row * 92;
+      const sel = d === 23 && t > 42.0; if (sel) box(cx, s, x - 28, y - 30, 56, 78, 14, TEAL);
+      tx(cx, s, String(d), x, y, 19, 800, sel ? '#fff' : '#0F172A', 'center');
+      tx(cx, s, KM[d - 1] ? KM[d - 1] + ' km' : '—', x, y + 30, 12, 700, sel ? '#E0F7F8' : (KM[d - 1] ? TEAL : '#CBD5E1'), 'center'); }
+    if (t > 41.6 && t < 42.3) { const k = prog(t, 41.9, 42.2); cx.fillStyle = 'rgba(255,255,255,.6)'; cx.strokeStyle = 'rgba(0,0,0,.25)'; cx.lineWidth = 3 * s;
+      cx.beginPath(); cx.arc(113 * s, 534 * s, (26 - 6 * Math.sin(Math.PI * k)) * s, 0, 6.283); cx.fill(); cx.stroke(); }
+    cx.restore(); }
+  if (phase > 0) { cx.save(); cx.globalAlpha = phase;
+    mapIn(cx, s, w, h, 5, 20);
+    const p = clamp((t - 42.6) / 1.9); const cols = ['#16A34A', '#16A34A', '#F59E0B', '#16A34A', '#E5484D', '#16A34A', '#16A34A', '#F59E0B'];
+    let L = 0; const seg = []; for (let i = 1; i < PB.length; i++) { const d = Math.hypot(PB[i][0] - PB[i - 1][0], PB[i][1] - PB[i - 1][1]); seg.push(d); L += d; }
+    let acc = 0; for (let i = 0; i < seg.length; i++) { const f = clamp((p * L - acc) / seg[i]); if (f > 0) trailIn(cx, s, [PB[i], [lerp(PB[i][0], PB[i + 1][0], f), lerp(PB[i][1], PB[i + 1][1], f)]], 1, cols[i], 8); acc += seg[i]; }
+    [[2, '35m'], [5, '1h 38m']].forEach(([i, l], k) => { if (p * L < seg.slice(0, i).reduce((a, b) => a + b, 0)) return;
+      const [x, y] = PB[i]; box(cx, s, x - 18, y - 52, 36, 36, 18, '#2563EB'); tx(cx, s, 'P', x, y - 27, 18, 800, '#fff', 'center');
+      box(cx, s, x + 22, y - 50, 70, 28, 14, '#fff'); tx(cx, s, l, x + 57, y - 31, 13, 800, '#2563EB', 'center'); });
+    const car = along(PB, p); vehicleAt(cx, s, 'hilux', car.x, car.y, car.ang, 52);
+    box(cx, s, 0, 0, w / s, 110, 0, '#fff'); statusBar(cx, s, w); tx(cx, s, '‹  23 Dec 2026', 24, 92, 21, 800, '#0F172A');
+    box(cx, s, 360, 66, 90, 34, 17, ORANGE); tx(cx, s, '16x ▶', 405, 89, 15, 800, '#fff', 'center');
+    box(cx, s, 0, H2 - 150, w / s, 160, 24, '#fff');
+    [['148 km', 'distance'], ['4h 12m', 'driving'], ['86 km/h', 'max'], ['2 P', 'stops']].forEach(([v, l], i) => { const x = 22 + i * 112;
+      tx(cx, s, v, x + 50, H2 - 92, 20, 800, i === 0 ? TEAL : '#0F172A', 'center'); tx(cx, s, l, x + 50, H2 - 64, 13, 600, '#64748B', 'center'); });
+    cx.restore(); }
+}; }
+
+// ---------- backgrounds ----------
+function darkRoom(t, tint = 0) {
+  const g = ctx.createRadialGradient(W / 2, H * 0.5, 50, W / 2, H * 0.5, H * 0.75);
+  g.addColorStop(0, `rgb(${30 + tint * 40},${36 - tint * 10},${52 - tint * 20})`); g.addColorStop(1, '#05070C'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+}
+function tealBg() {
+  const g = ctx.createRadialGradient(W / 2, H * 0.45, 50, W / 2, H * 0.45, H * 0.8);
+  g.addColorStop(0, '#0B6A72'); g.addColorStop(0.6, '#03363C'); g.addColorStop(1, '#011A1E'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+}
+function glowUnder(alpha, color = 'rgba(160,190,255,.25)') { // screen light spilling around the phone
+  ctx.save(); ctx.globalAlpha = alpha; const g = ctx.createRadialGradient(W / 2, H * 0.55, 100, W / 2, H * 0.55, 700 * S);
+  g.addColorStop(0, color); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); ctx.restore();
+}
+const PW = 580, PX = (1080 - PW) / 2, PY = 420;
+function phoneAt(draw, { y = PY, tilt = 0, scale = 1, dx = 0, alpha = 1 } = {}) {
+  const w = PW * scale; K.phone(ctx, (540 - w / 2 + dx) * S, y * S, w * S, draw, { tilt, alpha });
+}
+function stamp(text, t0, t, color = RED) {
+  const k = prog(t, t0, t0 + 0.18); if (k <= 0) return;
+  const sc = lerp(2.2, 1, out(k)); ctx.save(); ctx.globalAlpha = Math.min(1, k * 1.5); ctx.translate(540 * S, 1060 * S); ctx.rotate(-0.16); ctx.scale(sc, sc);
+  K.font(ctx, 92 * S, 900); const tw = ctx.measureText(text).width + 70 * S;
+  ctx.strokeStyle = color; ctx.lineWidth = 12 * S; K.rr(ctx, -tw / 2, -78 * S, tw, 140 * S, 18 * S); ctx.stroke();
+  ctx.fillStyle = 'rgba(229,72,77,.12)'; ctx.fill();
+  ctx.fillStyle = color; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(text, 0, 0); ctx.restore();
+}
+function shakeAt(t, times, amp = 14) { let dx = 0; for (const b of times) { const k = t - b; if (k >= 0 && k < 0.35) dx += Math.sin(k * 90) * amp * Math.exp(-k * 10); } return dx; }
+
+// ---------- scenes ----------
+function sHook(t) { // 0 - 3.5
+  darkRoom(t); glowUnder(0.9);
+  const z = 1 + 0.06 * ease(prog(t, 0, 3.5));
+  ctx.save(); ctx.translate(W / 2, H * 0.55); ctx.scale(z, z); ctx.translate(-W / 2, -H * 0.55);
+  phoneAt(oldLoading(t), { tilt: -0.03 });
+  ctx.restore();
+  K.caption(ctx, W, H, prog(t, 0.2, 0.6), 'Gaari kahan hai?', 'App ko bhi nahi pata.', { accent: RED });
+}
+function sChapter(t) { // 3.5 - 5
+  ctx.fillStyle = '#05070C'; ctx.fillRect(0, 0, W, H);
+  const l1 = 'Imran — 6 gaariyan, Lahore', n = Math.floor(clamp((t - 3.6) / 0.6) * l1.length);
+  T(l1.slice(0, n) + (Math.floor(t * 4) % 2 && n < l1.length ? '|' : ''), 540, 900, 64, { weight: 800 });
+  T('Teen saal. Teen tracking apps.', 540, 1000, 40, { weight: 600, color: '#9CA3AF', alpha: prog(t, 4.3, 4.6) });
+}
+const MONT = [
+  [5, oldWrong, 'GHALAT!', 'Location ghalat.', 'Gaari kahin, map kahin aur.'],
+  [7, oldLogin, 'PHIR LOGIN?', 'Har roz login.', 'Session expired… phir se.'],
+  [9, oldLate, '2 GHANTE LATE', 'Alert ghanton baad.', 'Jab tak pata chala, der ho chuki.'],
+  [11, oldOffline, 'OFFLINE', 'Tracker band, kisi ko pata nahi.', 'Not reporting — 4 din se.'],
+  [13, oldSupport, 'INTEZAR…', 'Support? Intezar karein.', 'Complaint number 48213.'],
+];
+function sMontage(t) { // 5 - 15
+  const i = Math.min(4, Math.floor((t - 5) / 2)), [t0, scr, st, cap, sub] = MONT[i], lt = t - t0;
+  darkRoom(t, 0.25 + i * 0.15); glowUnder(0.6, 'rgba(255,120,120,.18)');
+  const dx = shakeAt(t, MONT.map((m) => m[0] + 0.9));
+  const tilt = [-0.05, 0.04, -0.03, 0.05, -0.04][i];
+  const slide = out(prog(lt, 0, 0.25));
+  phoneAt(scr(t), { tilt, dx: dx + (1 - slide) * (i % 2 ? -700 : 700) });
+  stamp(st, t0 + 0.9, t);
+  K.caption(ctx, W, H, prog(lt, 0.05, 0.3), cap, sub, { accent: RED });
+  // calendar page in the corner: the days go by
+  const day = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'][i];
+  ctx.save(); ctx.translate(920 * S, 1720 * S); ctx.rotate(0.08);
+  ctx.fillStyle = '#fff'; rr(-70, -80, 140, 150, 14); ctx.fill(); ctx.fillStyle = RED; rr(-70, -80, 140, 42, 14); ctx.fill(); ctx.fillRect(-70 * S, -50 * S, 140 * S, 12 * S);
+  T(day, 0, -50, 26, { weight: 800 }); T(String(14 + i), 0, 30, 64, { weight: 900, color: '#111827' }); ctx.restore();
+}
+function homeScreen(t) { return (cx, w, h) => { const s = w / 480, H2 = h / s;
+  const g = cx.createLinearGradient(0, 0, w, h); g.addColorStop(0, '#334155'); g.addColorStop(1, '#0F172A'); cx.fillStyle = g; cx.fillRect(0, 0, w, h);
+  statusBar(cx, s, w, true, '11:52');
+  const cols = ['#F59E0B', '#3B82F6', '#10B981', '#EF4444', '#8B5CF6', '#EC4899', '#14B8A6', '#F97316', '#6366F1', '#84CC16', '#06B6D4'];
+  const drag = prog(t, 15.5, 16.6), gone = t > 16.7;
+  for (let k = 0; k < 16; k++) { const col = k % 4, row = Math.floor(k / 4), x = 40 + col * 106, y = 150 + row * 130;
+    if (k === 5) continue; box(cx, s, x, y, 76, 76, 18, cols[k % cols.length]); box(cx, s, x + 22, y + 92, 32, 6, 3, 'rgba(255,255,255,.35)'); }
+  // uninstall bin at the top
+  const binA = prog(t, 15.3, 15.6) * (1 - prog(t, 17.3, 17.6));
+  cx.save(); cx.globalAlpha = binA; box(cx, s, 0, 46, w / s, 70, 0, drag > 0.85 ? 'rgba(229,72,77,.9)' : 'rgba(229,72,77,.55)'); tx(cx, s, '🗑  Uninstall', 240, 92, 22, 800, '#fff', 'center'); cx.restore();
+  if (!gone) { const x = lerp(146, 202, ease(drag)), y = lerp(280, 60, ease(drag)), sc = 1 + 0.15 * Math.sin(Math.PI * drag);
+    cx.save(); cx.translate((x + 38) * s, (y + 38) * s); cx.scale(sc, sc); cx.translate(-(x + 38) * s, -(y + 38) * s); oldIcon(cx, s, x, y, 76); cx.restore();
+    if (drag > 0) { cx.fillStyle = 'rgba(255,255,255,.55)'; cx.beginPath(); cx.arc((x + 50) * s, (y + 56) * s, 26 * s, 0, 6.283); cx.fill(); } }
+  const pr = prog(t, 16.7, 17.9);
+  if (t > 16.7) { cx.save(); cx.globalAlpha = 1 - prog(t, 18.1, 18.3);
+    box(cx, s, 40, 400, 400, 150, 18, 'rgba(255,255,255,.97)'); tx(cx, s, 'Uninstalling "Old Tracker"…', 240, 452, 19, 800, '#111827', 'center');
+    box(cx, s, 70, 486, 340, 16, 8, '#E5E7EB'); box(cx, s, 70, 486, 340 * pr, 16, 8, RED); tx(cx, s, pr >= 1 ? 'Done' : Math.round(pr * 100) + '%', 240, 530, 15, 700, '#6B7280', 'center'); cx.restore(); }
+  if (t > 18.2) { cx.fillStyle = `rgba(0,0,0,${prog(t, 18.2, 18.5)})`; cx.fillRect(0, 0, w, h); }
+}; }
+function sBreak(t) { // 15 - 19
+  darkRoom(t, 0.6); glowUnder(0.5);
+  const big = prog(t, 17.1, 17.35);
+  phoneAt(homeScreen(t), { tilt: 0.02 * Math.sin(t * 2), y: lerp(PY, PY + 60, big) });
+  if (big > 0) { ctx.save(); ctx.fillStyle = `rgba(0,0,0,${0.55 * big})`; ctx.fillRect(0, 0, W, H); ctx.restore();
+    const sc = lerp(1.6, 1, out(big)); ctx.save(); ctx.translate(540 * S, 940 * S); ctx.scale(sc, sc);
+    T('Bas.', 0, -40, 150, { weight: 900, alpha: big }); T('Bohat ho gaya.', 0, 110, 104, { weight: 900, color: '#FCA5A5', alpha: prog(t, 17.4, 17.7) }); ctx.restore(); }
+  else K.caption(ctx, W, H, prog(t, 15.1, 15.4), 'Teesri app bhi wahi kahani.', 'Ab bas.', { accent: RED });
+}
+function blackNotif(t) { return (cx, w, h) => { const s = w / 480;
+  cx.fillStyle = '#000'; cx.fillRect(0, 0, w, h);
+  const a = out(prog(t, 19.6, 19.95)); if (a <= 0) return;
+  cx.fillStyle = `rgba(20,30,40,${a})`; cx.fillRect(0, 0, w, h); statusBar(cx, s, w, true, '11:58');
+  cx.save(); cx.globalAlpha = a; cx.translate(0, (1 - a) * -50 * s);
+  box(cx, s, 18, 300, 444, 130, 24, 'rgba(255,255,255,.97)'); iconXM(cx, s, 36, 326, 72);
+  tx(cx, s, 'XMART TRACK', 124, 340, 14, 700, '#64748B'); tx(cx, s, 'now', 446, 340, 14, 700, '#64748B', 'right');
+  tx(cx, s, 'Imran, ab XMart Track try karein', 124, 374, 19, 800, '#0F172A', 'left', 320); tx(cx, s, 'Live location • Foran alerts • Aasaan app', 124, 404, 15, 500, '#475569', 'left', 320);
+  cx.restore();
+}; }
+function sNotif(t) { // 19 - 22
+  ctx.fillStyle = '#020305'; ctx.fillRect(0, 0, W, H); glowUnder(prog(t, 19.6, 20.2) * 0.7, 'rgba(63,208,201,.22)');
+  phoneAt(blackNotif(t), { scale: lerp(1, 1.12, ease(prog(t, 19.5, 22))), y: lerp(PY, PY - 70, ease(prog(t, 19.5, 22))) });
+  K.caption(ctx, W, H, prog(t, 20.1, 20.4), 'Phir aik din…', '', { accent: MINT });
+  if (t > 21.6) { ctx.fillStyle = `rgba(255,255,255,${prog(t, 21.6, 22)})`; ctx.fillRect(0, 0, W, H); }
+}
+function sLogo(t) { K.logo(ctx, W, H, t - 22, { tagline: 'Phir mila XMart Track', sub: 'Pakistan ka apna tracking platform', dur: 4 }); }
+function sLogin(t) { // 26 - 31
+  tealBg();
+  const open = prog(t, 28.5, 28.9);
+  if (open < 1) phoneAt(xmLogin(t), { alpha: 1 });
+  if (open > 0) phoneAt(xmMap(t), { alpha: open });
+  if (t > 27.4 && t < 28.6) { // finger
+    const fx = t < 27.9 ? 540 - PW / 2 + 59 * PW / 480 : 540, fy = t < 27.9 ? PY + 571 * PW / 480 + 12 : PY + 651 * PW / 480 + 12;
+    K.pointer(ctx, fx * S, fy * S, t, t < 27.9 ? 27.6 : 28.2, { kind: 'tap', S });
+  }
+  K.caption(ctx, W, H, prog(t, 26.2, 26.5), 'Login aik dafa. Bas.', 'Phir har dafa seedha map.', { accent: ORANGE });
+}
+function sLive(t) { // 31 - 36
+  tealBg(); phoneAt(xmMap(t, { follow: true }), { tilt: -0.02 * ease(prog(t, 31, 36)) });
+  // floating chips around the phone
+  const a = out(prog(t, 32, 32.4)), b = out(prog(t, 32.6, 33));
+  ctx.save(); ctx.globalAlpha = a; ctx.fillStyle = '#fff'; rr(40, 1100 - 30 * a, 220, 84, 42); ctx.fill(); T('Har 1 second', 150, 1152 - 30 * a, 30, { weight: 800, color: TEAL }); ctx.restore();
+  ctx.save(); ctx.globalAlpha = b; ctx.fillStyle = ORANGE; rr(820, 760 - 30 * b, 220, 84, 42); ctx.fill(); T('±3 m sahi', 930, 812 - 30 * b, 30, { weight: 800 }); ctx.restore();
+  K.caption(ctx, W, H, prog(t, 31.1, 31.4), 'Live location, har second update.', 'Asli jagah. Asli speed.', { accent: MINT });
+}
+function sAlerts(t) { // 36 - 41
+  tealBg();
+  phoneAt(xmMap(t, { banner: [{ at: 36.9, title: 'Ignition ON · Corolla 22', body: '08:05:12 · Model Town, Lahore' }, { at: 38.2, title: 'Geofence se bahar · Office', body: 'Civic 19 · Gulberg III · 08:07:40', red: true }] }));
+  const sm = out(prog(t, 39.2, 39.5)), wa = out(prog(t, 39.8, 40.1));
+  ctx.save(); ctx.globalAlpha = sm; ctx.translate((1 - sm) * -60 * S, 0);
+  ctx.shadowColor = 'rgba(0,0,0,.3)'; ctx.shadowBlur = 20 * S; ctx.fillStyle = '#E5E7EB'; rr(40, 1270, 520, 150, 30); ctx.fill(); ctx.shadowBlur = 0;
+  T('SMS', 76, 1316, 24, { weight: 800, color: '#475569', align: 'left' }); T('XMart: Corolla 22 ignition ON', 76, 1360, 27, { weight: 700, color: '#0F172A', align: 'left' }); T('08:05 · Model Town', 76, 1398, 24, { weight: 500, color: '#475569', align: 'left' }); ctx.restore();
+  ctx.save(); ctx.globalAlpha = wa; ctx.translate((1 - wa) * 60 * S, 0);
+  ctx.shadowColor = 'rgba(0,0,0,.3)'; ctx.shadowBlur = 20 * S; ctx.fillStyle = '#DCF8C6'; rr(520, 1450, 520, 150, 30); ctx.fill(); ctx.shadowBlur = 0;
+  T('WhatsApp', 556, 1496, 24, { weight: 800, color: '#15803D', align: 'left' }); T('Civic 19 geofence se bahar', 556, 1540, 27, { weight: 700, color: '#0F172A', align: 'left' }); T('08:07 · Gulberg III  ✓✓', 556, 1578, 24, { weight: 500, color: '#475569', align: 'left' }); ctx.restore();
+  K.caption(ctx, W, H, prog(t, 36.1, 36.4), 'Alert foran — app, SMS, WhatsApp.', 'Seconds mein, ghanton mein nahi.', { accent: ORANGE });
+}
+function sPlayback(t) { // 41 - 45
+  tealBg(); phoneAt(xmPlayback(t), { tilt: 0.02 });
+  K.caption(ctx, W, H, prog(t, 41.1, 41.4), 'Har din ka record.', 'Har km ka hisaab — calendar par.', { accent: MINT });
+}
+const ROWS = [['Location', 'Ghanton purani', 'Har second'], ['Alerts', 'Late', 'Foran'], ['Login', 'Har roz', 'Aik dafa'], ['Support', 'Complaint number', 'WhatsApp par seedha']];
+function cross(x, y, r, a) { ctx.save(); ctx.globalAlpha = a; ctx.fillStyle = RED; ctx.beginPath(); ctx.arc(x * S, y * S, r * S, 0, 6.283); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 6 * S; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo((x - r * 0.4) * S, (y - r * 0.4) * S); ctx.lineTo((x + r * 0.4) * S, (y + r * 0.4) * S); ctx.moveTo((x + r * 0.4) * S, (y - r * 0.4) * S); ctx.lineTo((x - r * 0.4) * S, (y + r * 0.4) * S); ctx.stroke(); ctx.restore(); }
+function tick(x, y, r, a) { ctx.save(); ctx.globalAlpha = a; ctx.fillStyle = GREEN; ctx.beginPath(); ctx.arc(x * S, y * S, r * S, 0, 6.283); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 6 * S; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.beginPath(); ctx.moveTo((x - r * 0.45) * S, y * S); ctx.lineTo((x - r * 0.1) * S, (y + r * 0.35) * S); ctx.lineTo((x + r * 0.45) * S, (y - r * 0.35) * S); ctx.stroke(); ctx.restore(); }
+function sBoard(t) { // 45 - 49
+  tealBg();
+  T('Farq khud dekh lein', 540, 330, 66, { weight: 900, alpha: prog(t, 45.1, 45.4) });
+  const ha = out(prog(t, 45.3, 45.6));
+  ctx.save(); ctx.globalAlpha = ha;
+  ctx.fillStyle = 'rgba(255,255,255,.08)'; rr(60, 420, 470, 1100, 30); ctx.fill(); ctx.fillStyle = 'rgba(255,255,255,.96)'; rr(550, 420, 470, 1100, 30); ctx.fill();
+  T('Purani app', 295, 500, 40, { weight: 800, color: '#9CA3AF' });
+  ctx.save(); K.rr(ctx, 690 * S, 460 * S, 56 * S, 56 * S, 12 * S); ctx.clip(); if (K.img.icon) ctx.drawImage(K.img.icon, 690 * S, 460 * S, 56 * S, 56 * S); ctx.restore();
+  T('XMart', 840, 500, 40, { weight: 900, color: TEAL }); ctx.restore();
+  ROWS.forEach(([lab, bad, good], i) => { const at = 45.6 + i * 0.7, a = out(prog(t, at, at + 0.3)); if (a <= 0) return; const y = 640 + i * 230;
+    ctx.save(); ctx.globalAlpha = a; ctx.translate(0, (1 - a) * 40 * S);
+    K.font(ctx, 24 * S, 800); const lw = ctx.measureText(lab.toUpperCase()).width / S + 40;
+    ctx.fillStyle = ORANGE; rr(540 - lw / 2, y - 66, lw, 44, 22); ctx.fill(); T(lab.toUpperCase(), 540, y - 36, 24, { weight: 800 });
+    cross(120, y + 30, 30, 1); T(bad, 170, y + 42, 34, { weight: 700, color: '#CBD5E1', align: 'left', maxW: 340 * S });
+    tick(610, y + 30, 30, 1); T(good, 660, y + 42, 34, { weight: 800, color: '#0F172A', align: 'left', maxW: 340 * S });
+    ctx.restore(); });
+}
+function sQuote(t) { // 49 - 50.5
+  ctx.fillStyle = '#04161A'; ctx.fillRect(0, 0, W, H); glowUnder(0.7, 'rgba(63,208,201,.18)');
+  const a = out(prog(t, 49.05, 49.4));
+  T('“', 540, 760, 220, { weight: 900, color: ORANGE, alpha: a });
+  T('Ab neend aati hai.', 540, 900, 76, { weight: 900, alpha: a });
+  T('Gaari bhi nazar mein hai.', 540, 1000, 64, { weight: 800, color: MINT, alpha: prog(t, 49.3, 49.6) });
+  T('— Imran (kahani)', 540, 1110, 34, { weight: 600, color: '#94A3B8', alpha: prog(t, 49.5, 49.8) });
+}
+function sEnd(t) { K.endCard(ctx, W, H, t - 50.5, { headline: 'Thak gaye? XMart try karein', sub: 'Live location • Foran alerts • Aasaan app', small: 'Android & iPhone app  •  Web dashboard' }); }
+
+const SCENES = [[0, 3.5, sHook], [3.5, 5, sChapter], [5, 15, sMontage], [15, 19, sBreak], [19, 22, sNotif], [22, 26, sLogo],
+  [26, 31, sLogin], [31, 36, sLive], [36, 41, sAlerts], [41, 45, sPlayback], [45, 49, sBoard], [49, 50.5, sQuote], [50.5, 54.01, sEnd]];
+const XF = 0.3, HARD = [3.5, 5, 15, 19, 22]; // hard cuts at these
+window.render = function (t) {
+  ctx.globalAlpha = 1; ctx.clearRect(0, 0, W, H);
+  const i = SCENES.findIndex(([a, b]) => t >= a && t < b); if (i < 0) return;
+  const [a, , f] = SCENES[i];
+  if (i > 0 && t < a + XF && !HARD.includes(a)) { SCENES[i - 1][2](t); ctx.save(); ctx.globalAlpha = prog(t, a, a + XF); f(t); ctx.restore(); }
+  else f(t);
+  ctx.globalAlpha = 1;
+  // fade in from black and a light film vignette
+  if (t < 0.4) { ctx.fillStyle = `rgba(0,0,0,${1 - t / 0.4})`; ctx.fillRect(0, 0, W, H); }
+  if (t > 53.3) { ctx.fillStyle = `rgba(0,0,0,${prog(t, 53.3, 54)})`; ctx.fillRect(0, 0, W, H); }
+};
+</script>
+</body></html>

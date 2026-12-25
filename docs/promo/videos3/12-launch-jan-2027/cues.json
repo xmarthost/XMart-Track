@@ -1,0 +1,5 @@
+{"calm_until": 6.0, "breaks": [[36.0, 38.5]],
+ "fx": [[0.0,"click"],[1.0,"click"],[2.0,"click"],[3.75,"hit"],[6.0,"whoosh"],[9.0,"ding"],[12.0,"whoosh"],
+  [17.3,"hit"],[22.3,"hit"],[22.9,"ding"],[23.9,"alarm"],[24.9,"ding"],[27.3,"hit"],[29.6,"alarm"],[32.3,"hit"],[33.7,"click"],[34.4,"power_down"],
+  [36.0,"hit"],[36.5,"riser"],[39.3,"hit"],[40.3,"hit"],[41.0,"hit"]],
+ "end_hit": 44.3}

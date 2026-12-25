@@ -1,0 +1,305 @@
+<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;overflow:hidden;background:#000}</style>
+</head>
+<body><canvas id="c"></canvas>
+<script src="../../videos2/shared/d3.min.js"></script><script src="../../videos2/shared/topojson-client.min.js"></script>
+<script src="../../videos2/shared/world50.js"></script><script src="../../videos2/shared/kit.js"></script>
+<script>
+// XMart Track promo 12 — "The Launch — January 2027". Film-shoot style teaser. 1080x1920, 48 s, English + one Roman Urdu line.
+const c = document.getElementById('c'); c.width = innerWidth; c.height = innerHeight;
+const ctx = c.getContext('2d'), W = c.width, H = c.height, S = W / 1080;
+const K = KIT, prog = K.prog, ease = K.ease, out = K.out, back = K.back, lerp = K.lerp, clamp = K.clamp;
+const V = '../../videos2/shared/assets/vehicles/';
+window.READY = K.load({ hilux: V + 'pickup-white.png', corolla: V + 'sedan-white.png', civic: V + 'sedan-red.png', bluecar: V + 'sedan-blue.png', hino: V + 'truck-yellow.png' });
+const TEAL = '#007080', TEALD = '#00525E', MINT = '#3FD0C9', RED = '#E5484D', GREEN = '#16A34A', ORANGE = '#FF8A1F', GOLD = '#FFD199';
+
+function hash(a, b) { let h = (a * 374761393 + b * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967295; }
+const T = (s, x, y, size, o = {}) => K.text(ctx, s, x * S, y * S, Object.assign({ size: size * S }, o));
+function rr(x, y, w, h, r) { K.rr(ctx, x * S, y * S, w * S, h * S, r * S); }
+// phone-local (design width 480)
+function tx(cx, s, str, x, y, size, weight = 600, color = '#0F172A', align = 'left', maxW) {
+  cx.fillStyle = color; K.font(cx, size * s, weight); cx.textAlign = align; cx.textBaseline = 'alphabetic';
+  if (maxW) cx.fillText(str, x * s, y * s, maxW * s); else cx.fillText(str, x * s, y * s);
+}
+function box(cx, s, x, y, w, h, r, fill) { cx.fillStyle = fill; K.rr(cx, x * s, y * s, w * s, h * s, r * s); cx.fill(); }
+function statusBar(cx, s, w) { tx(cx, s, '9:41', 34, 34, 17, 700); tx(cx, s, '4G ▮▮▮ 92%', w / s - 28, 34, 15, 700, '#0F172A', 'right'); }
+function iconXM(cx, s, x, y, size) { if (!K.img.icon) return; cx.save(); K.rr(cx, x * s, y * s, size * s, size * s, size * 0.22 * s); cx.clip(); cx.drawImage(K.img.icon, x * s, y * s, size * s, size * s); cx.restore(); }
+function vehicleAt(cx, s, img, x, y, ang, size = 54) {
+  if (!K.img[img]) return; cx.save(); cx.translate(x * s, y * s); cx.rotate(ang);
+  cx.shadowColor = 'rgba(0,0,0,.35)'; cx.shadowBlur = 8 * s; cx.shadowOffsetY = 3 * s; cx.drawImage(K.img[img], -size / 2 * s, -size / 2 * s, size * s, size * s); cx.restore();
+}
+function along(pts, p) {
+  let L = 0; const seg = []; for (let i = 1; i < pts.length; i++) { const d = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); seg.push(d); L += d; }
+  let d = clamp(p) * L;
+  for (let i = 0; i < seg.length; i++) { if (d <= seg[i] || i === seg.length - 1) { const k = seg[i] ? Math.min(1, d / seg[i]) : 0, a = pts[i], b = pts[i + 1];
+    return { x: lerp(a[0], b[0], k), y: lerp(a[1], b[1], k), ang: Math.atan2(b[0] - a[0], -(b[1] - a[1])) }; } d -= seg[i]; }
+}
+function trailIn(cx, s, pts, p, color, width = 7) {
+  let L = 0; for (let i = 1; i < pts.length; i++) L += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+  cx.save(); cx.strokeStyle = color; cx.lineWidth = width * s; cx.lineCap = 'round'; cx.lineJoin = 'round';
+  cx.setLineDash([L * clamp(p) * s, 99999]); cx.beginPath(); pts.forEach((q, i) => (i ? cx.lineTo(q[0] * s, q[1] * s) : cx.moveTo(q[0] * s, q[1] * s))); cx.stroke(); cx.restore();
+}
+const G = 150;
+function mapIn(cx, s, w, h, ox, oy) {
+  const W2 = w / s, H2 = h / s, R = 26; cx.fillStyle = '#EEF1F4'; cx.fillRect(0, 0, w, h);
+  for (let i = -1; i <= Math.ceil(W2 / G) + 1; i++) for (let j = -1; j <= Math.ceil(H2 / G) + 1; j++) {
+    const bx = ox + i * G + R / 2, by = oy + j * G + R / 2, bw = G - R;
+    if (hash(i + 50, j + 50) < 0.16) { box(cx, s, bx, by, bw, bw, 10, '#CDEBC9'); continue; }
+    for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) { const q = hash(i * 7 + a, j * 13 + b); if (q < 0.15) continue;
+      box(cx, s, bx + 6 + a * bw / 2, by + 6 + b * bw / 2, bw / 2 - 12 - q * 8, bw / 2 - 12 - (1 - q) * 8, 4, '#E1E5EA'); }
+  }
+  cx.fillStyle = '#fff';
+  for (let i = -1; i <= Math.ceil(W2 / G) + 1; i++) cx.fillRect((ox + i * G - R / 2) * s, 0, R * s, h);
+  for (let j = -1; j <= Math.ceil(H2 / G) + 1; j++) cx.fillRect(0, (oy + j * G - R / 2) * s, w, R * s);
+  cx.strokeStyle = 'rgba(250,204,21,.75)'; cx.lineWidth = 2 * s; cx.setLineDash([10 * s, 9 * s]); cx.beginPath();
+  for (let i = -1; i <= Math.ceil(W2 / G) + 1; i++) { cx.moveTo((ox + i * G) * s, 0); cx.lineTo((ox + i * G) * s, h); } cx.stroke(); cx.setLineDash([]);
+}
+function xmHeader(cx, s, w) {
+  box(cx, s, 0, 0, w / s, 150, 0, '#fff'); statusBar(cx, s, w);
+  iconXM(cx, s, 22, 54, 40); tx(cx, s, 'XMart Track', 72, 82, 21, 800);
+  tx(cx, s, 'List', 130, 132, 17, 700, '#64748B', 'center'); tx(cx, s, 'Map', 350, 132, 17, 700, TEAL, 'center'); box(cx, s, 290, 144, 120, 4, 2, TEAL);
+}
+function banner(cx, s, t, at, i, title, body, red = false) {
+  const a = out(prog(t, at, at + 0.3)); if (a <= 0) return; const y = lerp(-140, 40 + i * 116, a);
+  cx.save(); cx.globalAlpha = a; cx.shadowColor = 'rgba(0,0,0,.3)'; cx.shadowBlur = 20 * s; box(cx, s, 14, y, 452, 104, 22, '#fff'); cx.shadowBlur = 0;
+  if (red) box(cx, s, 14, y, 8, 104, 4, RED);
+  iconXM(cx, s, 30, y + 22, 58); tx(cx, s, 'XMART TRACK', 102, y + 34, 13, 700, '#64748B'); tx(cx, s, 'now', 452, y + 34, 13, 700, '#64748B', 'right');
+  tx(cx, s, title, 102, y + 64, 19, 800, red ? '#B91C1C' : '#0F172A', 'left', 340); tx(cx, s, body, 102, y + 90, 15, 500, '#475569', 'left', 340); cx.restore();
+}
+const ROUTE = [[90, 900], [90, 760], [240, 760], [240, 610], [390, 610], [390, 460], [390, 310]];
+// map screen used for scenes 2, 3, 5 and the set shot. mode: 'live' | 'alerts' | 'engine'
+function mapScreen(t, mode = 'live') { return (cx, w, h) => { const s = w / 480, H2 = h / s;
+  let p = ((t * 0.06) % 1);
+  let stop = 1; if (mode === 'engine') { p = 0.55 + 0.12 * (1 - Math.pow(1 - clamp((t - 32) / 2.6), 2)); stop = 1 - prog(t, 34.2, 34.6); }
+  const car = along(ROUTE, p);
+  mapIn(cx, s, w, h, 15, 10); trailIn(cx, s, ROUTE, p, TEAL, 7);
+  vehicleAt(cx, s, 'corolla', 240, 330, 1.57, 48); vehicleAt(cx, s, 'civic', 90, 480 + Math.sin(t) * 8, 0, 48); vehicleAt(cx, s, 'hino', 165, 610, 1.57, 52);
+  vehicleAt(cx, s, 'hilux', car.x, car.y, car.ang, 58);
+  const off = mode === 'engine' && t > 34.4, spd = off ? 0 : Math.round(46 * stop + Math.sin(t) * 3 * stop);
+  K.font(cx, 15 * s, 800); const lab = `LEA-4521 · ${spd} km/h`, lw = cx.measureText(lab).width / s + 26;
+  box(cx, s, car.x - lw / 2, car.y - 66, lw, 32, 16, off ? RED : '#0F172A'); tx(cx, s, lab, car.x, car.y - 44, 15, 800, '#fff', 'center');
+  xmHeader(cx, s, w);
+  box(cx, s, 16, 166, 96, 34, 17, GREEN); tx(cx, s, '● Live', 64, 189, 16, 800, '#fff', 'center');
+  box(cx, s, 300, 166, 164, 34, 17, '#fff'); tx(cx, s, `Updated ${1 + Math.floor(t * 1.3) % 2} s ago`, 382, 189, 14, 800, TEAL, 'center');
+  box(cx, s, 0, H2 - 220, w / s, 230, 26, '#fff'); box(cx, s, 210, H2 - 208, 60, 6, 3, '#CBD5E1');
+  tx(cx, s, 'LEA-4521 Hilux', 28, H2 - 168, 21, 800);
+  box(cx, s, 340, H2 - 190, 112, 32, 16, off ? '#FEE2E2' : '#DCFCE7'); tx(cx, s, off ? 'Engine OFF' : 'Moving', 396, H2 - 168, 15, 800, off ? RED : GREEN, 'center');
+  tx(cx, s, 'ACC ON · Main Boulevard, Gulberg', 28, H2 - 138, 15, 500, '#64748B');
+  [[String(spd), 'km/h'], ['±3 m', 'GPS'], ['62 km', 'today'], [off ? 'OFF' : 'ON', 'engine']].forEach(([v, l], i) => { const x = 28 + i * 110; box(cx, s, x, H2 - 120, 100, 76, 14, '#F1F5F9');
+    tx(cx, s, v, x + 50, H2 - 84, 20, 800, i === 3 ? (off ? RED : GREEN) : '#0F172A', 'center'); tx(cx, s, l, x + 50, H2 - 58, 13, 600, '#64748B', 'center'); });
+  if (mode === 'alerts') { banner(cx, s, t, 22.9, 0, 'Ignition ON · Corolla 22', '08:05:12 · Model Town, Lahore'); banner(cx, s, t, 23.9, 1, 'Overspeed · 102 km/h', 'Civic 19 · Ring Road', true); banner(cx, s, t, 24.9, 2, 'Geofence exit · Home', 'LEA-4521 Hilux · DHA Phase 5'); }
+  if (mode === 'engine') { // commands sheet → confirm → reply
+    const sh = out(prog(t, 32.3, 32.6)) * (1 - prog(t, 35.4, 35.7));
+    if (sh > 0) { cx.fillStyle = `rgba(0,0,0,${0.35 * sh})`; cx.fillRect(0, 0, w, h);
+      const y = lerp(H2, H2 - 430, sh); box(cx, s, 0, y, w / s, 440, 26, '#fff'); tx(cx, s, 'Commands — LEA-4521', 28, y + 50, 20, 800);
+      [['Engine Cut-off', RED], ['Restore Engine', GREEN], ['Locate now', TEAL]].forEach(([l, col], i) => { const yy = y + 80 + i * 80, hot = i === 0 && t > 32.9;
+        box(cx, s, 20, yy, 440, 64, 14, hot ? '#FEE2E2' : '#F1F5F9'); box(cx, s, 36, yy + 16, 32, 32, 16, col); tx(cx, s, l, 84, yy + 40, 18, 700, hot ? RED : '#0F172A'); }); }
+    const dl = out(prog(t, 33.2, 33.4)) * (1 - prog(t, 35.2, 35.5));
+    if (dl > 0) { cx.save(); cx.globalAlpha = dl; box(cx, s, 50, 330, 380, 230, 20, '#fff');
+      if (t < 34.0) { tx(cx, s, 'Engine Cut-off?', 240, 390, 22, 800, '#0F172A', 'center'); tx(cx, s, 'Gaari safely ruk jayegi.', 240, 424, 15, 500, '#64748B', 'center');
+        box(cx, s, 80, 460, 150, 56, 12, '#F1F5F9'); tx(cx, s, 'Cancel', 155, 495, 17, 700, '#64748B', 'center'); box(cx, s, 250, 460, 150, 56, 12, t > 33.7 ? '#B91C1C' : RED); tx(cx, s, 'Send', 325, 495, 17, 800, '#fff', 'center'); }
+      else if (t < 34.6) { cx.lineWidth = 6 * s; cx.strokeStyle = TEAL; cx.beginPath(); cx.arc(240 * s, 420 * s, 30 * s, t * 7, t * 7 + 4.5); cx.stroke(); tx(cx, s, 'Sending command…', 240, 500, 18, 700, '#0F172A', 'center'); }
+      else { cx.fillStyle = GREEN; cx.beginPath(); cx.arc(240 * s, 415 * s, 36 * s, 0, 6.283); cx.fill(); tx(cx, s, '✓', 240, 430, 40, 900, '#fff', 'center'); tx(cx, s, 'Reply: Engine stopped', 240, 500, 18, 800, '#0F172A', 'center'); }
+      cx.restore(); }
+  }
+}; }
+// AI dash cam screen (two live tiles + AI box + alert)
+function camScreen(t) { return (cx, w, h) => { const s = w / 480, H2 = h / s;
+  cx.fillStyle = '#0B1220'; cx.fillRect(0, 0, w, h);
+  tx(cx, s, '9:41', 34, 34, 17, 700, '#fff'); tx(cx, s, '‹  LEA-4521 · Live video', 24, 92, 20, 800, '#fff');
+  box(cx, s, 380, 68, 76, 30, 15, RED); tx(cx, s, '● LIVE', 418, 89, 14, 800, '#fff', 'center');
+  // CH1 road
+  const y1 = 120, th = 330; cx.save(); K.rr(cx, 16 * s, y1 * s, 448 * s, th * s, 16 * s); cx.clip();
+  const sky = cx.createLinearGradient(0, y1 * s, 0, (y1 + th) * s); sky.addColorStop(0, '#1E3A5F'); sky.addColorStop(0.45, '#F59E0B'); sky.addColorStop(0.46, '#374151'); sky.addColorStop(1, '#1F2937'); cx.fillStyle = sky; cx.fillRect(16 * s, y1 * s, 448 * s, th * s);
+  const hz = y1 + th * 0.46; cx.fillStyle = '#4B5563'; cx.beginPath(); cx.moveTo(220 * s, hz * s); cx.lineTo(260 * s, hz * s); cx.lineTo(470 * s, (y1 + th) * s); cx.lineTo(10 * s, (y1 + th) * s); cx.fill();
+  cx.strokeStyle = '#F8FAFC'; cx.lineWidth = 4 * s; for (let k = 0; k < 6; k++) { const f = ((k / 6) + t * 0.9) % 1, z0 = Math.pow(f, 2), z1 = Math.pow(Math.min(1, f + 0.06), 2);
+    cx.beginPath(); cx.moveTo(240 * s, lerp(hz, y1 + th, z0) * s); cx.lineTo(240 * s, lerp(hz, y1 + th, z1) * s); cx.lineWidth = lerp(1, 8, z1) * s; cx.stroke(); }
+  // car ahead
+  box(cx, s, 210, hz + 50, 60, 40, 8, '#111827'); box(cx, s, 214, hz + 76, 12, 8, 3, RED); box(cx, s, 254, hz + 76, 12, 8, 3, RED);
+  cx.strokeStyle = MINT; cx.lineWidth = 3 * s; cx.strokeRect(200 * s, (hz + 40) * s, 80 * s, 58 * s); tx(cx, s, 'Car 18 m', 200, hz + 34, 13, 800, MINT);
+  cx.restore(); tx(cx, s, 'CH1 · Road', 30, y1 + th - 14, 15, 800, '#fff');
+  // CH2 driver
+  const y2 = y1 + th + 16; cx.save(); K.rr(cx, 16 * s, y2 * s, 448 * s, th * s, 16 * s); cx.clip(); cx.fillStyle = '#1F2937'; cx.fillRect(16 * s, y2 * s, 448 * s, th * s);
+  cx.fillStyle = '#374151'; cx.fillRect(16 * s, (y2 + th * 0.7) * s, 448 * s, th * 0.3 * s);
+  const fx = 240, fy = y2 + 150, sleep = prog(t, 28.6, 29.4);
+  cx.fillStyle = '#4B5563'; cx.beginPath(); cx.ellipse(fx * s, (fy + 170) * s, 130 * s, 90 * s, 0, 0, 6.283); cx.fill();
+  cx.fillStyle = '#C68B59'; cx.beginPath(); cx.ellipse(fx * s, (fy + 6 * sleep) * s, 66 * s, 82 * s, 0.12 * sleep, 0, 6.283); cx.fill();
+  cx.fillStyle = '#1F2937'; cx.beginPath(); cx.ellipse(fx * s, (fy - 54) * s, 70 * s, 40 * s, 0, Math.PI, 0); cx.fill();
+  [-26, 26].forEach((d) => { cx.fillStyle = '#111827'; cx.beginPath(); cx.ellipse((fx + d) * s, (fy - 4 + 6 * sleep) * s, 11 * s, lerp(7, 1.5, sleep) * s, 0, 0, 6.283); cx.fill(); });
+  cx.strokeStyle = '#7C4A2D'; cx.lineWidth = 4 * s; cx.beginPath(); cx.arc(fx * s, (fy + 38) * s, 18 * s, 0.2, Math.PI - 0.2); cx.stroke();
+  const alarm = sleep > 0.9; cx.strokeStyle = alarm ? RED : MINT; cx.lineWidth = 4 * s; cx.strokeRect((fx - 92) * s, (fy - 112) * s, 184 * s, 220 * s);
+  box(cx, s, fx - 92, fy - 146, alarm ? 184 : 130, 32, 6, alarm ? RED : MINT); tx(cx, s, alarm ? 'DROWSY 96%' : 'FACE OK', fx - 82, fy - 124, 15, 800, alarm ? '#fff' : '#003B40');
+  cx.restore(); tx(cx, s, 'CH2 · Driver', 30, y2 + th - 14, 15, 800, '#fff');
+  if (t > 29.6) { const a = out(prog(t, 29.6, 29.9)); cx.save(); cx.globalAlpha = a; box(cx, s, 14, H2 - 250 + (1 - a) * 60, 452, 120, 22, '#fff'); box(cx, s, 14, H2 - 250 + (1 - a) * 60, 8, 120, 4, RED);
+    iconXM(cx, s, 32, H2 - 226 + (1 - a) * 60, 60); tx(cx, s, 'Driver tired / sleeping', 106, H2 - 196 + (1 - a) * 60, 20, 800, '#B91C1C'); tx(cx, s, 'LEA-4521 · photo saved · 72 km/h', 106, H2 - 166 + (1 - a) * 60, 15, 500, '#475569'); cx.restore();
+    if (Math.floor(t * 4) % 2) { cx.strokeStyle = 'rgba(229,72,77,.8)'; cx.lineWidth = 12 * s; cx.strokeRect(0, 0, w, h); } }
+}; }
+
+// ---------- film devices ----------
+function grain(t, a = 0.06) {
+  const f = Math.floor(t * 24); ctx.save(); ctx.globalAlpha = a;
+  for (let i = 0; i < 260; i++) { const x = hash(f, i) * W, y = hash(i, f + 7) * H, v = hash(f + i, 3) > 0.5 ? 255 : 0; ctx.fillStyle = `rgb(${v},${v},${v})`; ctx.fillRect(x, y, 3 * S, 3 * S); }
+  if (hash(f, 99) > 0.8) { ctx.globalAlpha = 0.25; ctx.fillStyle = '#fff'; ctx.fillRect(hash(f, 5) * W, 0, 2 * S, H); } // scratch
+  ctx.restore();
+}
+function vignette(a = 0.6) { const g = ctx.createRadialGradient(W / 2, H / 2, H * 0.3, W / 2, H / 2, H * 0.75); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, `rgba(0,0,0,${a})`); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
+function tc(t) { const f = Math.floor(t * 24) % 24, sec = Math.floor(t); return `00:00:${String(sec).padStart(2, '0')}:${String(f).padStart(2, '0')}`; }
+function viewfinder(t, label, sub = '') {
+  ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 5 * S; const m = 60, L = 80, top = 200, bot = 1700;
+  [[m, top, 1, 1], [1080 - m, top, -1, 1], [m, bot, 1, -1], [1080 - m, bot, -1, -1]].forEach(([x, y, dx, dy]) => { ctx.beginPath(); ctx.moveTo(x * S, (y + dy * L) * S); ctx.lineTo(x * S, y * S); ctx.lineTo((x + dx * L) * S, y * S); ctx.stroke(); });
+  ctx.lineWidth = 3 * S; ctx.beginPath(); ctx.moveTo(510 * S, 950 * S); ctx.lineTo(570 * S, 950 * S); ctx.moveTo(540 * S, 920 * S); ctx.lineTo(540 * S, 980 * S); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,.15)'; ctx.lineWidth = 2 * S; ctx.beginPath(); [400, 680].forEach((x) => { ctx.moveTo(x * S, top * S); ctx.lineTo(x * S, bot * S); }); [700, 1200].forEach((y) => { ctx.moveTo(m * S, y * S); ctx.lineTo((1080 - m) * S, y * S); }); ctx.stroke();
+  ctx.restore();
+  if (Math.floor(t * 2) % 2 === 0) { ctx.fillStyle = RED; ctx.beginPath(); ctx.arc(110 * S, 262 * S, 14 * S, 0, 6.283); ctx.fill(); }
+  T('REC', 140, 274, 32, { weight: 800, align: 'left' }); T(tc(t), 540, 274, 32, { weight: 700, family: 'monospace' });
+  T('4K  24fps', 1020, 274, 28, { weight: 700, align: 'right' });
+  T('ISO 800   1/48   f2.8', 110, 1660, 26, { weight: 700, align: 'left', color: 'rgba(255,255,255,.85)' });
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 3 * S; rr(900, 1636, 80, 34, 6); ctx.stroke(); ctx.fillStyle = '#fff'; rr(906, 1642, 56, 22, 3); ctx.fill(); rr(982, 1645, 8, 16, 2); ctx.fill();
+  if (label) { ctx.fillStyle = 'rgba(0,0,0,.55)'; K.font(ctx, 34 * S, 800); const lw = ctx.measureText(label).width / S + 60; rr(540 - lw / 2, 1470, lw, 70, 12); ctx.fill(); T(label, 540, 1518, 34, { weight: 800, color: GOLD }); }
+  if (sub) T(sub, 540, 1592, 40, { weight: 800 });
+}
+function slate(t, t0, scene, take = 1, quick = false) {
+  // swings in from the right, the clapper snaps shut at t0 + snap, swings out
+  const snap = quick ? 0.3 : 0.75, dur = quick ? 0.8 : 3, lt = t - t0; if (lt < 0 || lt > dur) return;
+  const inK = out(prog(lt, 0, quick ? 0.2 : 0.4)), outK = ease(prog(lt, dur - (quick ? 0.2 : 0.35), dur));
+  const x = lerp(1400, 540, inK) + lerp(0, -1000, outK), rot = lerp(0.35, -0.04, inK) - 0.3 * outK;
+  const open = lt < snap ? lerp(0.32, 0.22, prog(lt, 0, snap * 0.8)) * (1 - prog(lt, snap * 0.8, snap)) : 0;
+  const shake = lt > snap && lt < snap + 0.2 ? Math.sin((lt - snap) * 80) * 6 * (1 - (lt - snap) / 0.2) : 0;
+  ctx.save(); ctx.translate(x * S, (960 + shake) * S); ctx.rotate(rot);
+  const bw = 820, bh = 560;
+  ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 50 * S; ctx.fillStyle = '#111'; rr(-bw / 2, -bh / 2 + 60, bw, bh, 16); ctx.fill(); ctx.shadowBlur = 0;
+  ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 3 * S;
+  [[-bw / 2, -bh / 2 + 210, bw / 2, -bh / 2 + 210], [-bw / 2, -bh / 2 + 340, bw / 2, -bh / 2 + 340], [bw / 2 - 170, -bh / 2 + 210, bw / 2 - 170, -bh / 2 + 340], [0, -bh / 2 + 340, 0, -bh / 2 + 470], [-bw / 2, -bh / 2 + 470, bw / 2, -bh / 2 + 470]].forEach(([a, b, cc, d]) => { ctx.beginPath(); ctx.moveTo(a * S, b * S); ctx.lineTo(cc * S, d * S); ctx.stroke(); });
+  const L = (str, x2, y2, size, o = {}) => K.text(ctx, str, x2 * S, y2 * S, Object.assign({ size: size * S, weight: 800, align: 'left', color: '#F5F5F4' }, o));
+  L('PROD.', -bw / 2 + 24, -bh / 2 + 120, 22, { color: '#A8A29E' }); L('XMART TRACK', -bw / 2 + 24, -bh / 2 + 180, 62, { family: K.FONT });
+  L('SCENE', -bw / 2 + 24, -bh / 2 + 248, 22, { color: '#A8A29E' }); L(scene, -bw / 2 + 24, -bh / 2 + 312, 44, { maxW: (bw - 220) * S });
+  L('TAKE', bw / 2 - 150, -bh / 2 + 248, 22, { color: '#A8A29E' }); L(String(take), bw / 2 - 150, -bh / 2 + 312, 52);
+  L('DIRECTOR', -bw / 2 + 24, -bh / 2 + 378, 22, { color: '#A8A29E' }); L('XMart Group', -bw / 2 + 24, -bh / 2 + 432, 40);
+  L('DATE', 24, -bh / 2 + 378, 22, { color: '#A8A29E' }); L('JAN 2027', 24, -bh / 2 + 432, 40, { color: ORANGE });
+  L('ROLL A007   •   CAM A   •   24 FPS', -bw / 2 + 24, -bh / 2 + 540, 24, { color: '#A8A29E' });
+  // clapper sticks: bottom one fixed on the board, top one hinged at the left
+  const stick = (y2) => { ctx.fillStyle = '#F5F5F4'; rr(-bw / 2, y2, bw, 54, 6); ctx.fill(); ctx.fillStyle = '#111';
+    for (let k = 0; k < 8; k++) { ctx.beginPath(); const x0 = -bw / 2 + 20 + k * 104; ctx.moveTo(x0 * S, y2 * S); ctx.lineTo((x0 + 52) * S, y2 * S); ctx.lineTo((x0 + 22) * S, (y2 + 54) * S); ctx.lineTo((x0 - 30) * S, (y2 + 54) * S); ctx.closePath(); ctx.fill(); } };
+  stick(-bh / 2 + 4);
+  ctx.save(); ctx.translate(-bw / 2 * S, -bh / 2 * S); ctx.rotate(-open); ctx.translate(bw / 2 * S, bh / 2 * S); stick(-bh / 2 - 54); ctx.restore();
+  ctx.restore();
+  if (lt > snap && lt < snap + 0.08) { ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.fillRect(0, 0, W, H); }
+}
+function leader(t) { // 0 - 3 film countdown
+  const n = 3 - Math.floor(t), f = t % 1;
+  const g = ctx.createRadialGradient(W / 2, H / 2, 50, W / 2, H / 2, H * 0.7); g.addColorStop(0, '#A8A29E'); g.addColorStop(1, '#3F3B37'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  const cx = W / 2, cy = H / 2;
+  ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, 1400 * S, -Math.PI / 2, -Math.PI / 2 + f * 6.283); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = '#F5F5F4'; ctx.lineWidth = 6 * S; [300, 380].forEach((r) => { ctx.beginPath(); ctx.arc(cx, cy, r * S, 0, 6.283); ctx.stroke(); });
+  ctx.lineWidth = 3 * S; ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+  if (n >= 1) T(String(n), 540, 1090, 440, { weight: 900, color: '#F5F5F4' });
+  grain(t, 0.14); vignette(0.8);
+  if (f < 0.08) { ctx.fillStyle = 'rgba(255,255,255,.18)'; ctx.fillRect(0, 0, W, H); }
+}
+// on-set wide shot: dark studio, softboxes on stands, camera on a slider, phone on a stand
+function softbox(x, y, side, t) {
+  ctx.save(); ctx.strokeStyle = '#374151'; ctx.lineWidth = 8 * S; ctx.beginPath(); ctx.moveTo(x * S, (y + 120) * S); ctx.lineTo(x * S, 1560 * S); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x * S, 1560 * S); ctx.lineTo((x - 90) * S, 1640 * S); ctx.moveTo(x * S, 1560 * S); ctx.lineTo((x + 90) * S, 1640 * S); ctx.moveTo(x * S, 1560 * S); ctx.lineTo(x * S, 1650 * S); ctx.stroke();
+  ctx.translate(x * S, y * S); ctx.rotate(side * 0.35);
+  const fl = 0.9 + 0.1 * Math.sin(t * 13 + x); const g = ctx.createRadialGradient(0, 0, 10, 0, 0, 520 * S); g.addColorStop(0, `rgba(255,240,210,${0.35 * fl})`); g.addColorStop(1, 'rgba(255,240,210,0)');
+  ctx.fillStyle = g; ctx.fillRect(-520 * S, -520 * S, 1040 * S, 1040 * S);
+  ctx.fillStyle = '#1F2937'; ctx.beginPath(); ctx.moveTo(-150 * S, -110 * S); ctx.lineTo(150 * S, -110 * S); ctx.lineTo(90 * S, 110 * S); ctx.lineTo(-90 * S, 110 * S); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = `rgba(255,248,230,${fl})`; ctx.fillRect(-140 * S, -100 * S, 280 * S, 22 * S);
+  ctx.restore();
+}
+function setShot(t) { // 12 - 17
+  const pan = ease(prog(t, 12, 17));
+  const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#0B0F17'); g.addColorStop(0.72, '#111827'); g.addColorStop(0.72, '#1C1917'); g.addColorStop(1, '#0C0A09'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  // backdrop glow (teal) behind the phone
+  const bg = ctx.createRadialGradient(540 * S, 900 * S, 20, 540 * S, 900 * S, 620 * S); bg.addColorStop(0, 'rgba(0,112,128,.55)'); bg.addColorStop(1, 'rgba(0,112,128,0)'); ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+  ctx.save(); ctx.translate(lerp(40, -40, pan) * S, 0);
+  softbox(150, 520, -1, t); softbox(930, 560, 1, t);
+  // phone on a stand
+  ctx.strokeStyle = '#4B5563'; ctx.lineWidth = 12 * S; ctx.beginPath(); ctx.moveTo(540 * S, 1330 * S); ctx.lineTo(540 * S, 1560 * S); ctx.stroke(); ctx.fillStyle = '#374151'; rr(440, 1550, 200, 24, 10); ctx.fill();
+  K.phone(ctx, 370 * S, 640 * S, 340 * S, mapScreen(t));
+  // crew tags
+  [['LIGHTS', 150, 1420], ['DOP', 830, 1500], ['SOUND', 930, 1420]].forEach(([l, x, y]) => { ctx.fillStyle = 'rgba(255,255,255,.9)'; rr(x - 70, y - 30, 140, 44, 8); ctx.fill(); T(l, x, y, 24, { weight: 800, color: '#111827' }); });
+  ctx.restore();
+  // camera on slider in the foreground (moves faster: parallax)
+  ctx.save(); ctx.translate(lerp(-120, 160, pan) * S, 0);
+  ctx.fillStyle = '#0A0A0A'; rr(60, 1700, 960, 26, 8); ctx.fill();
+  ctx.fillStyle = '#111827'; rr(330, 1520, 260, 170, 20); ctx.fill(); ctx.fillStyle = '#1F2937'; rr(590, 1560, 120, 100, 14); ctx.fill();
+  ctx.fillStyle = '#030712'; ctx.beginPath(); ctx.arc(710 * S, 1610 * S, 52 * S, 0, 6.283); ctx.fill(); ctx.strokeStyle = 'rgba(63,208,201,.5)'; ctx.lineWidth = 4 * S; ctx.beginPath(); ctx.arc(710 * S, 1610 * S, 36 * S, 0, 6.283); ctx.stroke();
+  ctx.fillStyle = RED; ctx.beginPath(); ctx.arc(370 * S, 1550 * S, 9 * S, 0, 6.283); ctx.fill();
+  ctx.restore();
+  vignette(0.7);
+  K.caption(ctx, W, H, prog(t, 12.3, 12.6), "We're shooting something big.", 'XMart Track — the launch film', { accent: ORANGE });
+}
+function vfPhone(t, screen, label, sub, blurUntil) { // viewfinder close-up on the phone
+  const g = ctx.createRadialGradient(W / 2, H * 0.5, 50, W / 2, H * 0.5, H * 0.7); g.addColorStop(0, '#0E4A52'); g.addColorStop(1, '#020B0D'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  const bl = blurUntil ? Math.max(0, 1 - prog(t, blurUntil - 0.9, blurUntil)) : 0;
+  if (bl > 0.01) ctx.filter = `blur(${Math.round(bl * 14 * S)}px)`;
+  const z = 1 + 0.04 * Math.sin(t * 0.6);
+  ctx.save(); ctx.translate(540 * S, 980 * S); ctx.scale(z, z); ctx.translate(-540 * S, -980 * S);
+  K.phone(ctx, 300 * S, 380 * S, 480 * S, screen); ctx.restore(); ctx.filter = 'none';
+  viewfinder(t, label, sub);
+}
+function wrap(t) { // 36 - 38.5 director's monitor
+  ctx.fillStyle = '#050505'; ctx.fillRect(0, 0, W, H);
+  const k = prog(t, 36.0, 36.3); const sc = lerp(1.4, 1, out(k));
+  ctx.save(); ctx.translate(540 * S, 860 * S); ctx.scale(sc, sc);
+  T('CUT!', 0, 0, 200, { weight: 900, color: '#F5F5F4', alpha: k }); T("That's a wrap.", 0, 140, 72, { weight: 800, color: GOLD, alpha: prog(t, 36.4, 36.7) }); ctx.restore();
+  // quick flashes of the 4 scenes
+  const fl = [[37.2, 'SC 02 LIVE'], [37.45, 'SC 03 ALERTS'], [37.7, 'SC 04 AI CAM'], [37.95, 'SC 05 ENGINE OFF']];
+  fl.forEach(([at, l]) => { if (t >= at && t < at + 0.12) { ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.fillRect(0, 0, W, H); T(l, 540, 1300, 60, { weight: 900, color: '#111' }); } });
+  T('Almost ready…', 540, 1300, 44, { weight: 700, color: '#9CA3AF', alpha: prog(t, 36.8, 37.1) * (t < 37.2 || t > 38.1 ? 1 : 0) });
+  grain(t, 0.1);
+}
+function metalText(str, x, y, size, alpha, scale = 1) {
+  ctx.save(); ctx.globalAlpha = alpha; ctx.translate(x * S, y * S); ctx.scale(scale, scale);
+  K.font(ctx, size * S, 900); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const g = ctx.createLinearGradient(0, -size * 0.6 * S, 0, size * 0.6 * S); g.addColorStop(0, '#FFFFFF'); g.addColorStop(0.45, '#D6E4E8'); g.addColorStop(0.55, '#8FA7AE'); g.addColorStop(1, '#F1F5F9');
+  ctx.shadowColor = 'rgba(63,208,201,.6)'; ctx.shadowBlur = 30 * S; ctx.fillStyle = g; ctx.fillText(str, 0, 0); ctx.restore();
+}
+function title(t) { // 38.5 - 44
+  const g = ctx.createRadialGradient(W / 2, H * 0.42, 30, W / 2, H * 0.42, H * 0.7); g.addColorStop(0, '#0A5D63'); g.addColorStop(0.6, '#022A30'); g.addColorStop(1, '#000'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  for (let i = 0; i < 120; i++) { const x = hash(i, 1) * W, y = hash(i, 2) * H, tw = 0.4 + 0.6 * Math.sin(t * 2 + i); ctx.fillStyle = `rgba(255,255,255,${0.5 * tw})`; ctx.fillRect(x, y, 2 * S, 2 * S); }
+  // logo
+  const la = out(prog(t, 38.6, 39.2)), ls = 300 * (0.85 + 0.15 * back(la));
+  if (K.img.logo) { ctx.save(); ctx.globalAlpha = la; ctx.shadowColor = 'rgba(63,208,201,.7)'; ctx.shadowBlur = 60 * S; K.rr(ctx, (540 - ls / 2) * S, (560 - ls / 2) * S, ls * S, ls * S, ls * 0.2 * S); ctx.clip(); ctx.drawImage(K.img.logo, (540 - ls / 2) * S, (560 - ls / 2) * S, ls * S, ls * S); ctx.restore(); }
+  const slam = (at) => { const k = prog(t, at, at + 0.22); return [k > 0 ? 1 : 0, lerp(1.7, 1, out(k))]; };
+  let [a, sc] = slam(39.3); metalText('XMART TRACK', 540, 860, 120, a * Math.min(1, prog(t, 39.3, 39.4) * 3), sc);
+  [a, sc] = slam(40.3); metalText('LAUNCHING', 540, 1010, 84, a, sc);
+  [a, sc] = slam(41.0); ctx.save(); ctx.globalAlpha = a; ctx.translate(540 * S, 1150 * S); ctx.scale(sc, sc); K.font(ctx, 110 * S, 900); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.shadowColor = 'rgba(255,138,31,.8)'; ctx.shadowBlur = 40 * S; ctx.fillStyle = ORANGE; ctx.fillText('JANUARY 2027', 0, 0); ctx.restore();
+  T("Pakistan's own smart GPS tracking", 540, 1290, 38, { weight: 600, color: '#CFE8F0', alpha: prog(t, 41.6, 42) });
+  T('Ab intezar khatam hone wala hai.', 540, 1380, 46, { weight: 800, color: GOLD, alpha: prog(t, 42.2, 42.6) });
+  // lens flare sweep
+  const fx = lerp(-300, 1400, ease(prog(t, 38.8, 40.4)));
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  const fg = ctx.createLinearGradient(0, 0, W, 0); fg.addColorStop(clamp((fx - 500) / 1080), 'rgba(63,208,201,0)'); fg.addColorStop(clamp(fx / 1080), 'rgba(160,240,255,.55)'); fg.addColorStop(clamp((fx + 500) / 1080), 'rgba(63,208,201,0)');
+  ctx.fillStyle = fg; ctx.fillRect(0, 752 * S, W, 10 * S);
+  const rg = ctx.createRadialGradient(fx * S, 757 * S, 0, fx * S, 757 * S, 200 * S); rg.addColorStop(0, 'rgba(255,255,255,.6)'); rg.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = rg; ctx.fillRect(0, 0, W, H);
+  ctx.restore();
+  // letterbox
+  ctx.fillStyle = '#000'; const lb = 230 * out(prog(t, 38.5, 39)); ctx.fillRect(0, 0, W, lb * S); ctx.fillRect(0, H - lb * S, W, lb * S);
+  grain(t, 0.05);
+}
+
+// ---------- timeline ----------
+window.render = function (t) {
+  ctx.globalAlpha = 1; ctx.filter = 'none'; ctx.clearRect(0, 0, W, H);
+  if (t < 3) leader(t);
+  else if (t < 6) { ctx.fillStyle = '#0A0A0A'; ctx.fillRect(0, 0, W, H); vignette(0.6); slate(t, 3.0, '01 — FROM SPACE', 1); grain(t, 0.08);
+    T('Scene one. Take one.', 540, 1560, 40, { weight: 700, color: '#D6D3D1', alpha: prog(t, 3.8, 4.1) * (1 - prog(t, 5.5, 5.8)) }); }
+  else if (t < 12) { K.earth(ctx, W, H, t - 6, { city: 'lahore', cityName: 'Lahore', satellites: true, hud: false, dur: 6.2 }); viewfinder(t, 'SC 01 — From space to street'); grain(t, 0.05); }
+  else if (t < 17) { setShot(t); grain(t, 0.05); }
+  else if (t < 22) { vfPhone(t, mapScreen(t, 'live'), 'SC 02 — Live tracking', 'Every second.', 18.2); slate(t, 17.0, '02 — LIVE TRACKING', 3, true); grain(t, 0.04); }
+  else if (t < 27) { vfPhone(t, mapScreen(t, 'alerts'), 'SC 03 — Alerts', 'The moment it happens.', 23.0); slate(t, 22.0, '03 — ALERTS', 2, true); grain(t, 0.04); }
+  else if (t < 32) { vfPhone(t, camScreen(t), 'SC 04 — AI Dash Cam', 'It watches the road with you.', 28.0); slate(t, 27.0, '04 — AI DASH CAM', 1, true); grain(t, 0.04); }
+  else if (t < 36) { vfPhone(t, mapScreen(t, 'engine'), 'SC 05 — Engine OFF', 'Your car. Your control.', 0); slate(t, 32.0, '05 — ENGINE OFF', 4, true); grain(t, 0.04);
+    if (t > 32.85 && t < 33.75) { const tp = t < 33.3 ? [540 - 270 + 160 * 540 / 480, 420 + 0] : [0, 0]; } }
+  else if (t < 38.5) wrap(t);
+  else if (t < 44) title(t);
+  else { K.endCard(ctx, W, H, t - 44, { headline: 'Launching January 2027', sub: 'Coming to Google Play & App Store', small: 'Android & iPhone app  •  Web dashboard' }); grain(t, 0.03); }
+  // transitions
+  const flashes = [6, 12, 38.5, 44];
+  for (const f of flashes) if (t >= f && t < f + 0.25) { ctx.fillStyle = `rgba(255,255,255,${1 - (t - f) / 0.25})`; ctx.fillRect(0, 0, W, H); }
+  if (t > 47.3) { ctx.fillStyle = `rgba(0,0,0,${prog(t, 47.3, 48)})`; ctx.fillRect(0, 0, W, H); }
+};
+</script>
+</body></html>
