@@ -25,6 +25,7 @@ import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -55,6 +56,16 @@ public class VideoStreamManager {
         DeviceStream stream = streams.computeIfAbsent(
                 deviceId + "_" + channel, k -> new DeviceStream("device " + deviceId + " CH" + channel));
         stream.addFrame(nalData, timestamp, isKeyFrame, payloadType);
+    }
+
+    // sound of the camera (JT/T 1078 data type 3); played together with the video of the same channel
+    public void handleAudio(long deviceId, int channel, ByteBuf data, long timestamp, int payloadType) {
+        DeviceStream stream = streams.get(deviceId + "_" + channel);
+        if (stream != null) {
+            byte[] bytes = new byte[data.readableBytes()];
+            data.getBytes(data.readerIndex(), bytes);
+            stream.addAudio(bytes, timestamp, payloadType);
+        }
     }
 
     // called when an app or browser asks for the stream, or when the video is requested
@@ -144,7 +155,7 @@ public class VideoStreamManager {
 
     static class DeviceStream {
 
-        private record Segment(ByteBuf data, long duration) { }
+        private record Segment(ByteBuf data, long duration, boolean discontinuity) { }
 
         private final String name;
         private ByteBuf pending;
@@ -152,8 +163,18 @@ public class VideoStreamManager {
         private boolean pendingKeyFrame;
         private int pendingPayloadType;
         private int framesWithoutKey;
-        private boolean started;
+        private volatile boolean started;
         private int targetDuration = 1;
+
+        // sound: transcoder, time of its first sample (camera clock, ms) and samples sent / received
+        private AudioTranscoder audio;
+        private boolean audioFailed;
+        private volatile boolean withAudio;
+        private boolean nextDiscontinuity;
+        private int discontinuitySequence;
+        private long audioStart = -1;
+        private long audioInputBytes;
+        private long audioOutputFrames;
 
         DeviceStream(String name) {
             this.name = name;
@@ -163,9 +184,9 @@ public class VideoStreamManager {
         private final LinkedHashMap<Integer, Segment> segments = new LinkedHashMap<>();
         private ByteBuf currentSegment;
         private int segmentIndex;
-        private long firstTimestamp;
-        private long segmentTimestamp;
-        private boolean released;
+        private volatile long firstTimestamp;
+        private volatile long segmentTimestamp;
+        private volatile boolean released;
         private OutputStream recorder;
 
         synchronized void setRecorder(OutputStream output) {
@@ -208,6 +229,91 @@ public class VideoStreamManager {
             pendingTimestamp = timestamp;
             pendingKeyFrame = key;
             pendingPayloadType = payloadType;
+        }
+
+        // not synchronized: writing to ffmpeg must not hold the stream while ffmpeg hands back sound
+        void addAudio(byte[] data, long timestamp, int payloadType) {
+            AudioTranscoder transcoder;
+            synchronized (this) {
+                if (released || audioFailed || !started) {
+                    return; // sound before the first picture has no time to go with
+                }
+                if (audio != null && audio.getPayloadType() != payloadType) {
+                    audio.close();
+                    audio = null;
+                }
+                if (audio == null || audio.isClosed()) {
+                    audio = new AudioTranscoder(name, payloadType, this::addAudioFrame);
+                    if (!audio.start()) {
+                        audio = null;
+                        audioFailed = true;
+                        return;
+                    }
+                    audioStart = -1;
+                    audioInputBytes = 0;
+                    audioOutputFrames = 0;
+                }
+                transcoder = audio;
+            }
+            byte[] bytes = AudioTranscoder.stripHisiHeader(data);
+            if (payloadType == 26) {
+                bytes = AudioTranscoder.decodeAdpcm(bytes);
+            }
+            int rate = AudioTranscoder.bytesPerSecond(payloadType);
+            synchronized (this) {
+                if (audioStart < 0) {
+                    audioStart = timestamp;
+                } else if (rate > 0) {
+                    // a gap in the sound (lost pieces): fill it with silence so sound and picture stay together
+                    long expected = audioStart + audioInputBytes * 1000 / rate;
+                    long gap = timestamp - expected;
+                    if (gap > 200 && gap < 3000) {
+                        int fill = (int) (gap * rate / 1000) & ~1;
+                        byte silence = payloadType == 6 ? (byte) 0xD5 : payloadType == 7 ? (byte) 0xFF : 0;
+                        byte[] quiet = new byte[fill];
+                        Arrays.fill(quiet, silence);
+                        audioInputBytes += fill;
+                        transcoder.write(quiet);
+                    } else if (gap >= 3000) {
+                        audioStart = timestamp - audioInputBytes * 1000 / rate;
+                    }
+                }
+                audioInputBytes += bytes.length;
+            }
+            transcoder.write(bytes);
+        }
+
+        // an AAC frame from ffmpeg
+        synchronized void addAudioFrame(byte[] adts) {
+            if (released || audioStart < 0) {
+                return;
+            }
+            long pts = audioStart - firstTimestamp
+                    + audioOutputFrames * AudioTranscoder.SAMPLES_PER_FRAME * 1000 / AudioTranscoder.OUTPUT_RATE;
+            audioOutputFrames += 1;
+            if (!withAudio) {
+                // the pieces made so far say "no sound": start again with sound at the next key frame
+                withAudio = true;
+                writer.setWithAudio(true);
+                for (Segment segment : segments.values()) {
+                    segment.data().release();
+                }
+                segments.clear();
+                if (currentSegment != null) {
+                    currentSegment.release();
+                    currentSegment = null;
+                }
+                nextDiscontinuity = segmentIndex > 0;
+                return;
+            }
+            if (currentSegment == null) {
+                return;
+            }
+            try {
+                writer.writeAudio(currentSegment, adts, pts);
+            } catch (IndexOutOfBoundsException e) {
+                release();
+            }
         }
 
         private void flushPending() {
@@ -261,18 +367,27 @@ public class VideoStreamManager {
                     closeRecorder();
                 }
             }
-            segments.put(segmentIndex++, new Segment(currentSegment, timestamp - segmentTimestamp));
+            segments.put(segmentIndex++, new Segment(currentSegment, timestamp - segmentTimestamp, nextDiscontinuity));
+            nextDiscontinuity = false;
             currentSegment = null;
 
             while (segments.size() > MAX_SEGMENTS) {
                 Integer oldest = segments.keySet().iterator().next();
-                segments.remove(oldest).data().release();
+                Segment removed = segments.remove(oldest);
+                if (removed.discontinuity()) {
+                    discontinuitySequence += 1;
+                }
+                removed.data().release();
             }
         }
 
         synchronized void release() {
             released = true;
             closeRecorder();
+            if (audio != null) {
+                audio.close();
+                audio = null;
+            }
             if (pending != null) {
                 pending.release();
                 pending = null;
@@ -307,8 +422,14 @@ public class VideoStreamManager {
             sb.append("#EXT-X-VERSION:3\n");
             sb.append("#EXT-X-TARGETDURATION:").append(targetDuration).append("\n");
             sb.append("#EXT-X-MEDIA-SEQUENCE:").append(firstIndex).append("\n");
+            if (discontinuitySequence > 0) {
+                sb.append("#EXT-X-DISCONTINUITY-SEQUENCE:").append(discontinuitySequence).append("\n");
+            }
 
             for (Map.Entry<Integer, Segment> entry : segments.entrySet()) {
+                if (entry.getValue().discontinuity()) {
+                    sb.append("#EXT-X-DISCONTINUITY\n");
+                }
                 sb.append("#EXTINF:").append(entry.getValue().duration() / 1000.0).append(",\n");
                 sb.append(entry.getKey()).append(".ts\n");
             }

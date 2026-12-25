@@ -89,7 +89,7 @@ public class Jt1078ProtocolDecoder extends BaseMediaProtocolDecoder {
 
         int bodyLength = buf.readUnsignedShort();
 
-        if (bodyLength == 0 || dataType > 2) {
+        if (bodyLength == 0 || dataType > 3) {
             return null;
         }
 
@@ -113,6 +113,15 @@ public class Jt1078ProtocolDecoder extends BaseMediaProtocolDecoder {
             return null;
         }
         streams.add(new Pair<>(streamDeviceId, videoChannel));
+
+        if (dataType == 3) {
+            // sound: small frames, sent whole
+            if (subpackageType == 0) {
+                streamManager.handleAudio(
+                        streamDeviceId, videoChannel, buf.readSlice(bodyLength), timestamp, payloadType);
+            }
+            return null;
+        }
 
         ByteBuf body = buf.readRetainedSlice(bodyLength);
 

@@ -63,7 +63,7 @@ export DEBIAN_FRONTEND=noninteractive
 apt-get update -y
 apt-get install -y --no-install-recommends \
   ca-certificates curl git unzip xz-utils openssl python3 ufw nginx mariadb-server \
-  openjdk-21-jdk-headless certbot python3-certbot-nginx
+  openjdk-21-jdk-headless certbot python3-certbot-nginx ffmpeg
 
 # the web build tools need Node 22.13 or newer; install the newest Node 22 release when older
 node_ok() {

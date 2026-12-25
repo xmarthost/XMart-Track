@@ -45,6 +45,7 @@ import org.traccar.handler.PostProcessHandler;
 import org.traccar.handler.SpeedLimitHandler;
 import org.traccar.handler.TimeHandler;
 import org.traccar.handler.XmartGeofenceCut;
+import org.traccar.handler.XmartIgnitionHandler;
 import org.traccar.handler.XmartStateHandler;
 import org.traccar.handler.events.AlarmEventHandler;
 import org.traccar.handler.events.BaseEventHandler;
@@ -125,6 +126,7 @@ public class ProcessingHandler extends ChannelInboundHandlerAdapter implements B
                 ComputedAttributesHandler.Late.class,
                 DriverHandler.class,
                 CopyAttributesHandler.class,
+                XmartIgnitionHandler.class,
                 EngineHoursHandler.class,
                 XmartStateHandler.class,
                 PositionForwardingHandler.class,

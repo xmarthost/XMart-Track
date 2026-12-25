@@ -26,10 +26,75 @@ public class VideoStreamWriter {
     private static final int VIDEO_PID = 0x0100;
     private static final int STREAM_TYPE_H264 = 0x1B;
     private static final int STREAM_TYPE_H265 = 0x24;
+    private static final int AUDIO_PID = 0x0101;
+    private static final int STREAM_TYPE_AAC = 0x0F;
 
     private int patContinuityCounter;
     private int pmtContinuityCounter;
     private int videoContinuityCounter;
+    private int audioContinuityCounter;
+    // the table of streams names a sound stream only once the camera's sound really comes
+    private boolean withAudio;
+
+    public void setWithAudio(boolean withAudio) {
+        this.withAudio = withAudio;
+    }
+
+    // one AAC (ADTS) frame of sound, pts in milliseconds like the video
+    public void writeAudio(ByteBuf output, byte[] adts, long pts) {
+        long pts90k = Math.max(0, pts) * 90;
+        ByteBuf pes = Unpooled.buffer(adts.length + 14);
+        try {
+            pes.writeMedium(0x000001);
+            pes.writeByte(0xC0); // stream id (audio)
+            pes.writeShort(adts.length + 8);
+            pes.writeByte(0x80);
+            pes.writeByte(0x80); // PTS only
+            pes.writeByte(0x05);
+            pes.writeByte(0x21 | (int) ((pts90k >> 29) & 0x0E));
+            pes.writeByte((int) (pts90k >> 22));
+            pes.writeByte(0x01 | (int) ((pts90k >> 14) & 0xFE));
+            pes.writeByte((int) (pts90k >> 7));
+            pes.writeByte(0x01 | (int) ((pts90k << 1) & 0xFE));
+            pes.writeBytes(adts);
+
+            int length = pes.readableBytes();
+            int offset = 0;
+            boolean first = true;
+            while (offset < length) {
+                int start = output.writerIndex();
+                output.writeByte(0x47);
+                output.writeShort(AUDIO_PID | (first ? 0x4000 : 0));
+                int remaining = length - offset;
+                int headerSize = 4;
+                if (remaining < TS_PACKET_SIZE - 4) {
+                    int stuffing = TS_PACKET_SIZE - 4 - remaining;
+                    output.writeByte(0x30 | (audioContinuityCounter++ & 0x0F));
+                    if (stuffing == 1) {
+                        output.writeByte(0x00);
+                    } else {
+                        output.writeByte(stuffing - 1);
+                        output.writeByte(0x00);
+                        for (int i = 0; i < stuffing - 2; i++) {
+                            output.writeByte(0xFF);
+                        }
+                    }
+                    headerSize += stuffing;
+                } else {
+                    output.writeByte(0x10 | (audioContinuityCounter++ & 0x0F));
+                }
+                int payload = Math.min(remaining, TS_PACKET_SIZE - headerSize);
+                output.writeBytes(pes, pes.readerIndex() + offset, payload);
+                while (output.writerIndex() - start < TS_PACKET_SIZE) {
+                    output.writeByte(0xFF);
+                }
+                offset += payload;
+                first = false;
+            }
+        } finally {
+            pes.release();
+        }
+    }
 
     public void write(ByteBuf output, ByteBuf nalData, long pts, boolean isKeyFrame, int payloadType) {
         boolean isH265 = payloadType == 99;
@@ -95,7 +160,7 @@ public class VideoStreamWriter {
         // PMT table
         int tableStart = output.writerIndex();
         output.writeByte(0x02); // table id
-        output.writeShort(0xB012); // section syntax indicator + section length (18)
+        output.writeShort(0xB000 | (withAudio ? 23 : 18)); // section syntax indicator + section length
         output.writeShort(0x0001); // program number
         output.writeByte(0xC1); // reserved + version 0 + current
         output.writeByte(0x00); // section number
@@ -107,6 +172,11 @@ public class VideoStreamWriter {
         output.writeByte(isH265 ? STREAM_TYPE_H265 : STREAM_TYPE_H264);
         output.writeShort(0xE000 | VIDEO_PID);
         output.writeShort(0xF000); // reserved + ES info length (0)
+        if (withAudio) {
+            output.writeByte(STREAM_TYPE_AAC);
+            output.writeShort(0xE000 | AUDIO_PID);
+            output.writeShort(0xF000);
+        }
 
         // CRC32
         output.writeInt(Checksum.crc32(

@@ -46,7 +46,18 @@ The IMEI of the vehicle in XMart Track must be the number the camera sends.
   `videoChannels` = number of cameras.
 - If times of recordings look shifted, the camera's time zone differs from the server's `decoder.timezone`
   (UTC): set the camera to GMT+0, or the vehicle attribute `decoder.timezone`.
-- Sound: the video is requested without sound (saves data); the mute button is there for later audio support.
+- Sound (v2.29.0): live video and recordings are asked with sound. The camera's sound (G.711A/U, G.726, HiSilicon
+  ADPCM, AAC or MP3; a HiSilicon 4-byte header is removed) is turned into AAC 16 kHz by ffmpeg (one process per
+  watched camera, installed by install.sh) and put into the HLS pieces next to the picture. The app and website start
+  muted: tap the speaker. No sound while unmuted: check the server log for "sound" lines (codec, or "needs ffmpeg"),
+  and in the camera's own settings (`http://192.168.1.1:442/set`) that audio recording / audio for the channel is on
+  and the camera has a microphone (AHD cameras without a mic have no sound).
+- Ignition (v2.29.0): dash cams are often wired with ACC on constant power, so they always say ACC ON and a parked car
+  showed Idle for hours. For video cameras the server now decides engine ON from the charging voltage (above 13.2 V,
+  26.4 V for trucks) or movement in the last 5 minutes; ACC OFF from the camera is always trusted; the camera's own value
+  is kept as `accWire`. Vehicle setting "Ignition (engine ON / OFF)" (attribute `xm.ignitionFrom` = `acc` or `auto`)
+  switches back to the ACC wire, e.g. when the camera's ACC wire is on a switched fuse. Best fix on the car: put the
+  camera's ACC wire on a fuse that has power only with the key ON (test with a meter: 0 V with the key OFF).
 
 ## SMS
 

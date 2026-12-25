@@ -93,6 +93,7 @@ public class VideoStreamResource extends BaseResource {
         boolean playback = from != null && !from.isEmpty();
         Map<String, Object> attributes = new HashMap<>();
         attributes.put("stream", playback ? (stream == 1 ? 2 : 0) : stream);
+        attributes.put("audio", true); // picture and sound; the app starts muted
         if (playback) {
             put(attributes, "from", from);
             put(attributes, "to", to);

@@ -27,6 +27,12 @@ const blank = { id: null, name: '', uniqueId: '', phone: '', model: 'WanWay G19S
 const WA_NUMBERS = 'xm.whatsappNumbers';
 const WA_ALSO_ACCOUNT = 'xm.whatsappAlsoAccount'; // old setting, removed on save
 const PARK_ALARM = 'xm.parkAlarm';
+// where engine on/off comes from: the tracker's ACC wire, or (dash cams with ACC on constant power) voltage and movement
+const IGNITION_FROM = 'xm.ignitionFrom';
+const ignitionOptions = [
+  { value: 'acc', label: 'Tracker ACC wire' },
+  { value: 'auto', label: 'Voltage & movement' },
+];
 const toEditing = (device) => ({
   ...blank,
   ...device,
@@ -227,6 +233,19 @@ export default function Devices() {
           <PhoneList value={editing.whatsapp || []} onChange={(whatsapp) => setEditing({ ...editing, whatsapp })} />
           <Text style={[ui.help, { marginTop: 8 }]}>
             Only these numbers receive this vehicle's alerts.
+          </Text>
+        </Card>
+        <Card
+          title="Ignition (engine ON / OFF)"
+          subtitle="Dash cams are often wired with ACC on constant power so the cameras work while parked. They then always say ACC ON and a parked car shows Idle."
+        >
+          <Chips
+            options={ignitionOptions}
+            value={editing.attributes?.[IGNITION_FROM] || (findModel(editing.model)?.video ? 'auto' : 'acc')}
+            onChange={(value) => setEditing({ ...editing, attributes: { ...editing.attributes, [IGNITION_FROM]: value } })}
+          />
+          <Text style={[ui.help, { marginTop: 8 }]}>
+            Voltage & movement: engine ON while the battery shows charging voltage (above 13.2 V, trucks 26.4 V) or the vehicle moved in the last 5 minutes. ACC OFF from the tracker is always trusted. Video cameras use this by default.
           </Text>
         </Card>
         <Card title="Theft protection" subtitle="Alert when this vehicle moves while ACC is OFF (towing, theft at night).">
