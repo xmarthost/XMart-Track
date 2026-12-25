@@ -63,7 +63,7 @@ Objects list with subscription expiry, TV Mode for the office. Dealers: own port
 the login in one tap, add a tracker with ready SMS setup commands, see all customers' vehicles with one
 switch, enter a customer's account from the top button, SMS / WhatsApp alerts on/off per dealer, renewals.
 Family: one vehicle, many phones (share the login), login with phone number. Web dashboard + Android +
-iPhone app. Website **xmarttrack.site**.
+iPhone app. Website **xmarttrack.com**.
 
 ## 2. The ten videos at a glance
 
@@ -105,7 +105,7 @@ card between ~4 s and ~10 s (via `KIT.logo`) and again on the end card (`KIT.end
 | 35–41 | Split: CH1 Road + CH2 Driver live tiles; then notification with driver photo "😴 Driver tired / sleeping" | "AI Dash Cam — live video + AI alarms" | alarm beep |
 | 41–47 | Laptop (web dashboard) with fleet counts, and a TV in an office with TV Mode | "Web dashboard • Reports • TV Mode" | clicks |
 | 47–52 | Dealer portal: customers list with counts, "Switched to Ahmed Traders" banner | "For owners, fleets and dealers" | — |
-| 52–60 | End card (`KIT.endCard`, headline "From space to your street", sub "Track. Protect. Relax.") | xmarttrack.site • Android & iPhone app | logo hit at 52.3, fade |
+| 52–60 | End card (`KIT.endCard`, headline "From space to your street", sub "Track. Protect. Relax.") | xmarttrack.com • Android & iPhone app | logo hit at 52.3, fade |
 
 ---
 
@@ -127,7 +127,7 @@ card between ~4 s and ~10 s (via `KIT.logo`) and again on the end card (`KIT.end
 | 31–39 | Thumb taps "Engine Cut-off" → dialog "Stop the engine of Civic 19?" → "Stop engine" → "Sending…" → "Reply: Engine stopped ✅"; car slows to 0, status "Static" | "Aik tap — engine band" | power-down |
 | 39–45 | Police light (blue/red glow) arrives at the pin, map shows "Recovered 02:58 AM ✅" card; owner's relieved face (flat) | "17 minute mein gaari wapas" | relief chord |
 | 45–52 | Feature row (4 cards): "Power cut alert", "Tow / vibration alert", "Geofence auto cut-off", "Command log" | "Chor taar kaate ya gaari uthaye — aap ko pata chal jayega" | ding per card |
-| 52–60 | `KIT.endCard` headline "Apni gaari ko mehfooz banayein", cta "xmarttrack.site", small "Android & iPhone app" | — | end hit 52.3 |
+| 52–60 | `KIT.endCard` headline "Apni gaari ko mehfooz banayein", cta "xmarttrack.com", small "Android & iPhone app" | — | end hit 52.3 |
 
 Note: the 17-minute recovery is a story, not a claim — add a tiny line "Dramatised story" at the bottom of
 the 39–45 s scene.
@@ -151,7 +151,7 @@ the 39–45 s scene.
 | 30–37 | Road scene with AI boxes: car ahead box "Too close 0.8 s", lane lines turning red "Leaving the lane", pedestrian box "Pedestrian ahead", road sign "60" with "Faster than the road sign" | "Road camera watches the road" | beeps |
 | 37–45 | App Video screen on a laptop + phone: CH1 Road and CH2 Driver live tiles, "HD 720p", KB/s ticking, buttons Recordings / Photos | "Live HD video from anywhere" | clicks |
 | 45–51 | Alarm list in the app: rows with photo thumbnails; tap one → full-screen photo | "Every alarm saved with its photo" | — |
-| 51–60 | `KIT.endCard` headline "Safer drivers. Safer roads.", sub "XMart Track + H20P AI Dash Cam" | xmarttrack.site • Android & iPhone app | end hit 51.3 |
+| 51–60 | `KIT.endCard` headline "Safer drivers. Safer roads.", sub "XMart Track + H20P AI Dash Cam" | xmarttrack.com • Android & iPhone app | end hit 51.3 |
 
 ---
 
@@ -173,7 +173,7 @@ the 39–45 s scene.
 | 37–45 | 6:30 PM — Reports page: trips table filling in, Export → PDF; the PDF page flies out | "Report aik click mein — PDF / Excel" / "Trips, stops, summary" | ding |
 | 45–51 | 9:00 PM — office TV with TV Mode: big counts, live map | "Office ki TV par poori fleet live" / "TV Mode" | — |
 | 51–53 | 11:00 PM — owner's phone on a pillow, all vehicles "Static" in their depot, moon | "Sab gaariyan ghar. Ab sukoon ki neend." | soft chord |
-| 53–60 | `KIT.endCard` headline "Run your fleet from one app", sub "Web • Android • iPhone" | xmarttrack.site | end hit 53.3 |
+| 53–60 | `KIT.endCard` headline "Run your fleet from one app", sub "Web • Android • iPhone" | xmarttrack.com | end hit 53.3 |
 
 ---
 
@@ -189,10 +189,10 @@ the 39–45 s scene.
 | 7–10 | `KIT.logo` tagline "Apna tracking business — XMart Track ke saath" | — | hit |
 | 10–17 | Problem: installer with a box of trackers; three floating chat bubbles: "App ka naam kya hai?", "Login bhool gaya", "Gaari nazar nahi aa rahi" | "Customer ko app, login aur support — sab aap ne dena hai" | — |
 | 17–25 | Dealer portal (web): "Add customer" form fills itself (Ahmed Traders, phone 03XX-XXXXXXX), Create → "Customer created" → "Copy login" → "Copied ✓" | "Naya customer sirf 30 second mein" | typing, click |
-| 25–33 | "Add vehicle": choose model (4G tracker / H20P AI Dash Cam), IMEI, SIM; ready SMS setup commands list, each turns green "Sent • Reply OK" (use `SERVER,1,xmarttrack.site,5023,0#`, `APN,internet#`, `TIMER,10,300#` — **no RELAY command**) | "Tracker setup ke SMS pehle se tayyar" | ticks |
+| 25–33 | "Add vehicle": choose model (4G tracker / H20P AI Dash Cam), IMEI, SIM; ready SMS setup commands list, each turns green "Sent • Reply OK" (use `SERVER,1,xmarttrack.com,5023,0#`, `APN,internet#`, `TIMER,10,300#` — **no RELAY command**) | "Tracker setup ke SMS pehle se tayyar" | ticks |
 | 33–41 | Dealer's phone: "My customers 48" list with vehicle counts; switch "All vehicles" → 612 vehicles on the map; tap the top profile button → choose "Ahmed Traders" → banner "Switched to Ahmed Traders" | "Har customer ka account aik tap par" | click |
 | 41–49 | Control tiles: SMS alerts ON/OFF, WhatsApp alerts ON/OFF for all customers; "Expiring in 7 days" list with Renew buttons; counter "Renewals this month 23" | "Alerts, renewals aur poora network — aap ke control mein" | ding |
-| 49–58 | `KIT.endCard` headline "XMart Track dealer banein", sub "Web • Android • iPhone", cta "xmarttrack.site" | — | end hit 49.3 |
+| 49–58 | `KIT.endCard` headline "XMart Track dealer banein", sub "Web • Android • iPhone", cta "xmarttrack.com" | — | end hit 49.3 |
 
 ---
 
@@ -209,7 +209,7 @@ the 39–45 s scene.
 | 22–29 | Parking pins "P" pop in with labels "Parked 42 min 11:05", "Parked 1 h 15 m 14:20" | "Every stop, with how long" | pops |
 | 29–37 | Player: tap 16x; car icon races along the route, timestamp racing, speed graph under the map with a moving marker | "Replay at up to 16x" | fast whoosh |
 | 37–44 | Trip list slides up: Trip 1 07:42–08:31 18.4 km, Trip 2 …; tap a trip → map zooms to it | "Every trip, start to end" | click |
-| 44–52 | `KIT.endCard` headline "Your car's diary, every day", sub "Playback in the XMart Track app" | xmarttrack.site | end hit 44.3 |
+| 44–52 | `KIT.endCard` headline "Your car's diary, every day", sub "Playback in the XMart Track app" | xmarttrack.com | end hit 44.3 |
 
 ---
 
@@ -225,7 +225,7 @@ the 39–45 s scene.
 | 7.5–40 | 8 "alert stories", ~4 s each. Each: a small scene illustration (left/top) + the real-looking notification (bottom) + one caption line: 1) Ignition on 08:05 AM — "Know when it starts"; 2) Overspeed 102 km/h — "Know when it speeds"; 3) Geofence enter "School" — "Know when it arrives"; 4) Geofence exit "Home" — "Know when it leaves"; 5) Moving while ACC is OFF — "Know when it's towed or stolen"; 6) Power cut — "Know if the wire is cut"; 7) Vibration / tow — "Know if someone touches it"; 8) Offline — "Know if the tracker loses signal" | as listed | ding per alert (alarm for 5–7) |
 | 40–46 | Three columns: App push / SMS / WhatsApp-style chat (generic green bubble) with the same message in the XMart format (🚘 vehicle, alert, ⏰ Pakistan time, 📍 address, map link) | "App, SMS and WhatsApp — your choice" | — |
 | 46–50 | Alert settings screen: toggles per alert type, quiet off | "Turn each alert on or off" | clicks |
-| 50–55 | `KIT.endCard` headline "Never miss what matters" | xmarttrack.site | end hit 50.3 |
+| 50–55 | `KIT.endCard` headline "Never miss what matters" | xmarttrack.com | end hit 50.3 |
 
 ---
 
@@ -245,7 +245,7 @@ the 39–45 s scene.
 | 28–36 | Step 3: the packet reaches the XMart server (a stylised cloud / server rack with the logo), it checks alerts: geofence, overspeed, ignition; small icons light up | "3 · XMart server checks alerts in a split second" | ticks |
 | 36–46 | Step 4: lines fan out to a phone (app map with moving car), a laptop (web dashboard), and an SMS/chat bubble | "4 · You see it live — app, web, SMS, WhatsApp" | dings |
 | 46–52 | Reverse: tap "Engine Cut-off" on the phone → command travels back phone → server → tower → tracker; car stops | "And your commands travel back — engine off in seconds" | power-down |
-| 52–60 | `KIT.endCard` headline "Space technology. In your pocket." | xmarttrack.site | end hit 52.3 |
+| 52–60 | `KIT.endCard` headline "Space technology. In your pocket." | xmarttrack.com | end hit 52.3 |
 
 ---
 
@@ -283,4 +283,4 @@ the 39–45 s scene.
 | 22–29 | Map style switcher: normal → satellite-style (drawn dark green fields, roads) → night | "Map, satellite ya night" / "Map styles" | whoosh |
 | 29–36 | Commands sheet for a vehicle: Engine cut-off, Resume engine, Upload interval (10 s), Locate now; tap Locate → reply "Location sent" | "Commands aik tap par" / "Commands from the app" | clicks |
 | 36–43 | Bike scene: delivery rider; geofence "Area A"; exit alert; "Rider left the delivery area" | "Delivery bikes bhi control mein" / "Geofence alerts for bikes" | ding |
-| 43–52 | `KIT.endCard` headline "Har gaari, aik app", sub "Car • Bike • Truck • Bus • Machinery" | xmarttrack.site | end hit 43.3 |
+| 43–52 | `KIT.endCard` headline "Har gaari, aik app", sub "Car • Bike • Truck • Bus • Machinery" | xmarttrack.com | end hit 43.3 |

@@ -290,31 +290,89 @@
     if (o.sub) K.text(ctx, o.sub, cx, ty + 70 * S, { size: 34 * S, weight: 600, color: o.light ? K.C.grey : '#9FD9DF', alpha: K.prog(u, 1.4, 2.0), maxW: W * 0.85 });
   };
 
-  /** End card: logo, headline, CTA pill (xmarttrack.site), store line. opts: {headline, sub, cta, small} */
+  // ---------- store badges (shapes from simple-icons, CC0) ----------
+  const GP = [
+    ['#FFC107', 'M22.018 13.298l-3.919 2.218-3.515-3.493 3.543-3.521 3.891 2.202a1.49 1.49 0 0 1 0 2.594z'],
+    ['#00A0FF', 'M1.337.924a1.486 1.486 0 0 0-.112.568v21.017c0 .217.045.419.124.6l11.155-11.087L1.337.924z'],
+    ['#00D26A', 'M13.544 10.989l3.258-3.238L3.45.195a1.466 1.466 0 0 0-.946-.179l11.04 10.973z'],
+    ['#F4364C', 'M13.544 13.056l-11 10.933c.298.036.612-.016.906-.183l13.324-7.54-3.23-3.21z'],
+  ];
+  const APPLE = 'M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701';
+  /** One store badge at (x, y) top-left, height h. kind 'play' | 'apple'. Returns its width. */
+  K.storeBadge = (ctx, x, y, h, kind) => {
+    const w = h * 3.05, r = h * 0.2;
+    ctx.save();
+    ctx.fillStyle = '#000'; ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = Math.max(1.5, h * 0.025);
+    K.rr(ctx, x, y, w, h, r); ctx.fill(); ctx.stroke();
+    const isz = h * 0.56, ix = x + h * 0.24, iy = y + (h - isz) / 2;
+    ctx.save(); ctx.translate(ix, iy); ctx.scale(isz / 24, isz / 24);
+    if (kind === 'play') GP.forEach(([c, d]) => { ctx.fillStyle = c; ctx.fill(new Path2D(d)); });
+    else { ctx.fillStyle = '#fff'; ctx.fill(new Path2D(APPLE)); }
+    ctx.restore();
+    const tx = ix + isz + h * 0.17;
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    K.font(ctx, h * 0.19, 600); ctx.fillText(kind === 'play' ? 'GET IT ON' : 'Download on the', tx, y + h * 0.4);
+    K.font(ctx, h * 0.36, 700); ctx.fillText(kind === 'play' ? 'Google Play' : 'App Store', tx, y + h * 0.78, x + w - tx - h * 0.12);
+    ctx.restore();
+    return w;
+  };
+  /** Both badges side by side, centred on cx (or starting at cx when align 'left'). */
+  K.storeBadges = (ctx, cx, y, h, alpha = 1, align = 'center') => {
+    const w = h * 3.05, gap = h * 0.28, total = 2 * w + gap;
+    const x0 = align === 'left' ? cx : cx - total / 2;
+    ctx.save(); ctx.globalAlpha *= alpha;
+    K.storeBadge(ctx, x0, y, h, 'play'); K.storeBadge(ctx, x0 + w + gap, y, h, 'apple');
+    ctx.restore();
+    return total;
+  };
+  K.SITE = 'xmarttrack.com';
+  K.PROJECT = 'A project of XMart Group of Companies';
+
+  /** End card: logo, headline, sub, site pill, store badges, small line, "A project of XMart Group of Companies". */
   K.endCard = (ctx, W, H, u, opts = {}) => {
-    const o = Object.assign({ headline: 'Start tracking today', sub: '', cta: 'xmarttrack.site', small: 'Android & iPhone app  •  Web dashboard' }, opts);
+    const o = Object.assign({ headline: 'Start tracking today', sub: '', small: 'Android & iPhone app  •  Web dashboard' }, opts);
+    o.cta = K.SITE; // always the .com address
     const S = Math.min(W, H) / 1080, cx = W / 2, port = H > W;
     const bg = ctx.createRadialGradient(cx, H * 0.4, 10, cx, H * 0.4, Math.max(W, H) * 0.8);
     bg.addColorStop(0, '#0A5D63'); bg.addColorStop(0.55, '#003B40'); bg.addColorStop(1, '#00161A');
     ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
     drawStars(ctx, W, H, u, 0.25);
-    const a = K.prog(u, 0, 0.7); const size = (port ? 420 : 360) * S * (0.7 + 0.3 * K.back(a));
-    const ly = port ? H * 0.33 : H * 0.36;
+    const a = K.prog(u, 0, 0.7);
+    const size = (port ? 360 : 400) * S * (0.7 + 0.3 * K.back(a));
+    // layout: portrait = one centred column; landscape = logo left, text column right
+    const lx = port ? cx : W * 0.27, ly = port ? H * 0.255 : H * 0.44;
+    const tx = port ? cx : W * 0.47, align = port ? 'center' : 'left', maxW = port ? W * 0.86 : W * 0.48;
     if (K.img.logo) {
       ctx.save(); ctx.globalAlpha = a; ctx.shadowColor = 'rgba(0,0,0,.5)'; ctx.shadowBlur = 40 * S;
-      K.rr(ctx, cx - size / 2, ly - size / 2, size, size, size * 0.2); ctx.clip();
-      ctx.drawImage(K.img.logo, cx - size / 2, ly - size / 2, size, size); ctx.restore();
+      K.rr(ctx, lx - size / 2, ly - size / 2, size, size, size * 0.2); ctx.clip();
+      ctx.drawImage(K.img.logo, lx - size / 2, ly - size / 2, size, size); ctx.restore();
     }
-    let y = ly + size / 2 + 100 * S;
+    let y = port ? ly + 360 * S / 2 + 95 * S : H * 0.23;
     const h1 = K.prog(u, 0.4, 1.0);
-    y += K.text(ctx, o.headline, cx, y + (1 - K.out(h1)) * 30 * S, { size: (port ? 66 : 64) * S, weight: 900, alpha: h1, maxW: W * 0.86 });
-    if (o.sub) y += K.text(ctx, o.sub, cx, y, { size: 36 * S, weight: 600, color: '#9FD9DF', alpha: K.prog(u, 0.7, 1.2), maxW: W * 0.85 });
+    y += K.text(ctx, o.headline, tx, y + (1 - K.out(h1)) * 30 * S, { size: (port ? 62 : 60) * S, weight: 900, alpha: h1, maxW, align });
+    if (o.sub) y += K.text(ctx, o.sub, tx, y - 4 * S, { size: 34 * S, weight: 600, color: '#9FD9DF', alpha: K.prog(u, 0.7, 1.2), maxW, align });
+    // site pill
     const pa = K.prog(u, 0.9, 1.5); ctx.save(); ctx.globalAlpha = pa; K.font(ctx, 46 * S, 800);
-    const pw = ctx.measureText(o.cta).width + 110 * S, ph = 96 * S, py = y + 10 * S, pulse = 1 + 0.025 * Math.sin(u * 5);
-    ctx.translate(cx, py + ph / 2); ctx.scale(pulse, pulse);
+    const pw = ctx.measureText(o.cta).width + 110 * S, ph = 92 * S, py = y + 6 * S, pulse = 1 + 0.025 * Math.sin(u * 5);
+    const pcx = port ? cx : tx + pw / 2;
+    ctx.translate(pcx, py + ph / 2); ctx.scale(pulse, pulse);
     ctx.fillStyle = K.C.orange; ctx.shadowColor = 'rgba(255,138,31,.6)'; ctx.shadowBlur = 40 * S; K.rr(ctx, -pw / 2, -ph / 2, pw, ph, ph / 2); ctx.fill();
     ctx.shadowBlur = 0; ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(o.cta, 0, 2 * S); ctx.restore();
-    K.text(ctx, o.small, cx, py + ph + 80 * S, { size: 32 * S, weight: 600, color: '#CFE8F0', alpha: K.prog(u, 1.2, 1.8), maxW: W * 0.86 });
+    // store badges
+    const bh = (port ? 96 : 84) * S, by = py + ph + 40 * S, ba = K.prog(u, 1.2, 1.8);
+    K.storeBadges(ctx, tx, by + (1 - K.out(ba)) * 20 * S, bh, ba, align);
+    // small line
+    let sy = by + bh + 62 * S;
+    if (o.small) sy += K.text(ctx, o.small, tx, sy, { size: 30 * S, weight: 600, color: '#CFE8F0', alpha: K.prog(u, 1.4, 2.0), maxW, align });
+    // project line, bottom centre (above the 9:16 unsafe zone)
+    const pyy = port ? Math.max(sy + 40 * S, H * 0.80) : H - 60 * S;
+    const pja = K.prog(u, 1.6, 2.2);
+    ctx.save(); ctx.globalAlpha = pja; ctx.strokeStyle = 'rgba(255,170,60,.55)'; ctx.lineWidth = 2 * S;
+    K.font(ctx, 30 * S, 700); const pjw = ctx.measureText(K.PROJECT).width;
+    ctx.beginPath(); ctx.moveTo(cx - pjw / 2 - 90 * S, pyy - 10 * S); ctx.lineTo(cx - pjw / 2 - 24 * S, pyy - 10 * S);
+    ctx.moveTo(cx + pjw / 2 + 24 * S, pyy - 10 * S); ctx.lineTo(cx + pjw / 2 + 90 * S, pyy - 10 * S); ctx.stroke();
+    ctx.restore();
+    K.text(ctx, K.PROJECT, cx, pyy, { size: 30 * S, weight: 700, color: '#FFD199', alpha: pja });
   };
 
   /** Caption bar (lower third). lines: [main, sub]. pos: 'top'|'bottom'. Keeps out of the 9:16 unsafe zones. */

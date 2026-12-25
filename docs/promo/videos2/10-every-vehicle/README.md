@@ -11,7 +11,7 @@
 | 22–29 | Map type sheet: Normal → Satellite → Night with circular wipes, cars keep moving | Map, satellite ya night / Map styles |
 | 29–36 | TRK-07 Hino card → Commands sheet (Engine cut-off, Resume engine, Upload interval 10 s, Locate now) → Sending… → "Location sent" | Commands aik tap par / Commands from the app |
 | 36–43 | Delivery bike in geofence "Area A", leaves it → push banner, red fence, "Rider left the delivery area", App / SMS / WhatsApp | Delivery bikes bhi control mein / Geofence alerts for bikes |
-| 43–52 | `KIT.endCard` "Har gaari, aik app", "Car • Bike • Truck • Bus • Machinery", xmarttrack.site, vehicle parade | — |
+| 43–52 | `KIT.endCard` "Har gaari, aik app", "Car • Bike • Truck • Bus • Machinery", xmarttrack.com, vehicle parade | — |
 
 ## Rebuild
 ```

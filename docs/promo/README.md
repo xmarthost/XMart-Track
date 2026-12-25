@@ -20,3 +20,10 @@ cd docs/promo/source && ffmpeg -y -framerate 30 -i frames/%05d.jpg -i music.wav 
 Build steps for the 100 s version: `python3 music.py` (writes music3.wav, the base track), then
 `python3 music-final.py` (adds the satellite and voice-monitoring parts, writes music4.wav). The page
 `promo.html` loads `lib/` (d3, topojson-client, world-atlas countries-50m, public map shapes).
+
+## End card (all promo videos, December 2026)
+
+Every video (this reel, `videos/` and `videos2/`) ends with the same card from `videos2/shared/kit.js` (`KIT.endCard`):
+real logo, headline, **xmarttrack.com**, Google Play and App Store badges, and "A project of XMart Group of Companies".
+The older pages draw it with an overlay canvas at the end of their `promo.html`. Re-render one video with the same audio:
+`node videos2/shared/render.js video promo.html W H DURATION out.mp4 audio.wav` (run inside the video's folder).

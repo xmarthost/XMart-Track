@@ -359,7 +359,7 @@ function scene4(u) {
 }
 
 // ======================= SCENE 5: add vehicle + SMS setup (25–33) =======================
-const CMDS = ['SERVER,1,xmarttrack.site,5023,0#', 'APN,internet#', 'TIMER,10,300#'];
+const CMDS = ['SERVER,1,xmarttrack.com,5023,0#', 'APN,internet#', 'TIMER,10,300#'];
 const CMD_T = [4.6, 5.3, 6.0]; // reply OK times
 const S5cam = [[0, 1.0, 720, 470], [0.7, 1.15, 720, 470], [3.7, 1.15, 720, 470], [4.4, 1.32, 900, 450], [8, 1.36, 900, 450]];
 const S5ptr = [[0, 1050, 700], [0.4, 1290, 140], [0.6, 1290, 140], [1.1, 380, 260], [1.3, 380, 260], [3.9, 1150, 718], [4.2, 1160, 720], [8, 1180, 800]];
@@ -639,7 +639,7 @@ const SCENES = [
   [0, 7, scene1],
   [7, 10, (u) => { K.logo(ctx, W, H, u, { tagline: 'Apna tracking business — XMart Track ke saath', dur: 3 }); }],
   [10, 17, scene3], [17, 25, scene4], [25, 33, scene5], [33, 41, scene6], [41, 49, scene7],
-  [49, 58, (u) => K.endCard(ctx, W, H, u, { headline: 'XMart Track dealer banein', sub: 'Web • Android • iPhone', cta: 'xmarttrack.site', small: 'Dealer portal  •  SMS setup  •  Renewals' })],
+  [49, 58, (u) => K.endCard(ctx, W, H, u, { headline: 'XMart Track dealer banein', sub: 'Web • Android • iPhone', cta: 'xmarttrack.com', small: 'Dealer portal  •  SMS setup  •  Renewals' })],
 ];
 const XF = 0.4; // cross-fade length
 window.render = (t) => {

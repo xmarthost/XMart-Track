@@ -11,7 +11,7 @@
 | 22–29 | Sheet lowers, "P" pins pop in with "Parked 42 min 11:05", "Parked 1 h 15 m 14:20" … |
 | 29–37 | Tap 1x → 16x; car races along the route (follow camera), clock and speed race, graph marker moves |
 | 37–44 | Trip list slides up (5 trips), tap Trip 2 → map zooms to it (A/B markers, trip card) |
-| 44–52 | `KIT.endCard` "Your car's diary, every day" / "Playback in the XMart Track app" / xmarttrack.site |
+| 44–52 | `KIT.endCard` "Your car's diary, every day" / "Playback in the XMart Track app" / xmarttrack.com |
 
 Demo data only (LEA-4521 Hilux, December 2026).
 

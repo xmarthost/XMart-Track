@@ -14,7 +14,7 @@ with a clock in the corner the whole way.
 | 37–45 | 6:30 PM: Reports (trips table, totals), Export → PDF, the PDF flies out |
 | 45–51 | 9:00 PM: office TV in TV Mode: counts, live night map, alert ticker |
 | 51–53 | 11:00 PM: phone on a pillow, all 24 vehicles Static, moon |
-| 53–60 | End card (`KIT.endCard`) "Run your fleet from one app" / "Web • Android • iPhone" / xmarttrack.site |
+| 53–60 | End card (`KIT.endCard`) "Run your fleet from one app" / "Web • Android • iPhone" / xmarttrack.com |
 
 Rebuild:
 ```

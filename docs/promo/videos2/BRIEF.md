@@ -36,7 +36,7 @@ window.render = (t) => { /* draw the frame for time t (seconds), deterministic, 
 - `KIT.earth(ctx,W,H,u,{city:'lahore'|'karachi'|..., cityName, satellites, hud, dur, startFromSatellite})` —
   space → spinning Earth → satellites + beams → GPS lock HUD → dive into the city, ends in a white flash.
 - `KIT.logo(ctx,W,H,u,{tagline, sub, light})` — the **real logo** reveal (3–3.5 s). Every video uses it.
-- `KIT.endCard(ctx,W,H,u,{headline, sub, cta:'xmarttrack.site', small})`.
+- `KIT.endCard(ctx,W,H,u,{headline, sub, cta:'xmarttrack.com', small})`.
 - `KIT.caption(ctx,W,H,alpha,main,sub,{pos:'top'|'bottom'})`, `KIT.phone(ctx,x,y,w,drawScreen,{tilt})`,
   `KIT.pointer(ctx,x,y,u,clickAt,{kind:'tap'|'mouse',S})`, `KIT.text(...)`, `KIT.rr`, easing helpers
   `KIT.prog/ease/out/back/fade/lerp`, colours `KIT.C` (teal #007080, orange #FF8A1F, status colours).

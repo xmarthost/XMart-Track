@@ -14,7 +14,7 @@ const path = require('path');
   p.on('pageerror', (e) => console.error('PAGE ERROR:', e.message));
   await p.goto('file://' + path.resolve(page));
   await p.evaluate(async () => { if (window.READY) await window.READY; if (window.KIT) await window.KIT.ready; });
-  await p.waitForTimeout(300);
+  await p.waitForTimeout(1000);
   if (mode === 'test') {
     fs.mkdirSync('check', { recursive: true });
     for (const t of a.split(',').map(Number)) {

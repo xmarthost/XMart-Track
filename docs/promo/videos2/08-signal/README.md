@@ -15,7 +15,7 @@ command travels back → end card "Space technology. In your pocket."
 | 28–36 | Step 3: XMart server rack, 5 alert checks (geofence, overspeed, ignition ALERT, power, tow) |
 | 36–46 | Step 4: fan-out to phone app (notification), web dashboard (toast), SMS + WhatsApp bubbles |
 | 46–52 | Engine cut-off: confirm → sending → phone → server → tower → tracker, car stops, "Engine stopped" |
-| 52–60 | `KIT.endCard` "Space technology. In your pocket." xmarttrack.site |
+| 52–60 | `KIT.endCard` "Space technology. In your pocket." xmarttrack.com |
 
 Rebuild:
 ```

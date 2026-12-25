@@ -665,7 +665,7 @@ function pdfPage(g, w) {
   g.fillStyle = C.teal; g.fillRect(24, 206, w - 48, 26); T(g, 'Vehicle        Start     End      km      Max', 34, 224, 12, 800, '#fff');
   TRIPS.forEach((r, i) => { const y = 232 + i * 30; if (i % 2) { g.fillStyle = '#F8FAFC'; g.fillRect(24, y, w - 48, 30); } T(g, r[0], 34, y + 20, 12, 700); T(g, r[1], 34 + (w - 48) * 0.36, y + 20, 12, 600); T(g, r[2], 34 + (w - 48) * 0.53, y + 20, 12, 600); T(g, r[3], 34 + (w - 48) * 0.7, y + 20, 12, 800, C.teal); T(g, r[4], 34 + (w - 48) * 0.87, y + 20, 12, 600); });
   g.fillStyle = '#E2E8F0'; for (let i = 0; i < 4; i++) g.fillRect(24, h - 120 + i * 20, (w - 48) * (0.9 - i * 0.15), 8);
-  T(g, 'xmarttrack.site', w / 2, h - 24, 12, 700, '#94A3B8', 'center');
+  T(g, 'xmarttrack.com', w / 2, h - 24, 12, 700, '#94A3B8', 'center');
 }
 function sceneG(g, t) {
   const u = t - 37;
@@ -781,7 +781,7 @@ function sceneI(g, t) {
 const SCENES = [
   [0, 4, sceneA], [4, 7.5, (g, t) => K.logo(g, W, H, t - 4, { tagline: 'Fleet ka control, aap ke haath mein' })],
   [7.5, 15, sceneC], [15, 22, sceneD], [22, 29, sceneE], [29, 37, sceneF], [37, 45, sceneG], [45, 51, sceneH], [51, 53, sceneI],
-  [53, 60.5, (g, t) => K.endCard(g, W, H, t - 53, { headline: 'Run your fleet from one app', sub: 'Web • Android • iPhone', cta: 'xmarttrack.site', small: 'Android & iPhone app  •  Web dashboard' })],
+  [53, 60.5, (g, t) => K.endCard(g, W, H, t - 53, { headline: 'Run your fleet from one app', sub: 'Web • Android • iPhone', cta: 'xmarttrack.com', small: 'Android & iPhone app  •  Web dashboard' })],
 ];
 const CAPS = [
   [0.4, 3.7, 'Subah 7 baje. 24 gaariyan. Aik banda.', '7 AM. 24 vehicles. One owner.'],

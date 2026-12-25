@@ -15,7 +15,7 @@ upbeat corporate music with subtle clicks.
 | 12–20 s | "Add vehicle" wizard: pick "4G tracker" (also H20P AI Dash Cam, 2G tracker), IMEI + SIM (03XX-XXXXXXX) type in, then 5 SMS setup commands sent one by one with green checks, "All set ✓". Caption "Add trackers with ready SMS setup". |
 | 20–28 s | Phone app: tap customers button → "My customers 48" with vehicle counts (Ahmed Traders 12, City School 8, Rehman Logistics 23 …) → tap Ahmed Traders → "Switched to Ahmed Traders" + their live map. Caption "Open any customer's account in one tap". |
 | 28–34 s | Dealer dashboard: counters (48 customers, 612 vehicles, 571 online, 14 expiring), SMS and WhatsApp alerts toggled ON for all customers, "Expiring in 7 days" list, renew button. Caption "Control alerts, renewals and your whole network". |
-| 34–40 s | End card: logo, "Become an XMart Track dealer", xmarttrack.site, "Web • Android • iPhone". |
+| 34–40 s | End card: logo, "Become an XMart Track dealer", xmarttrack.com, "Web • Android • iPhone". |
 
 ## Rebuild
 ```

@@ -13,7 +13,7 @@
 | 35–41 | AI dash cam: CH1 Road + CH2 Driver live tiles, eyes close → "Driver tired / sleeping" alarm with photo |
 | 41–47 | Laptop web dashboard (counters, map, Reports with PDF/Excel) + office TV in TV Mode |
 | 47–52 | Dealer portal: customers list → "Switched to Ahmed Traders" |
-| 52–60 | `KIT.endCard` "From space to your street" / "Track. Protect. Relax." / xmarttrack.site |
+| 52–60 | `KIT.endCard` "From space to your street" / "Track. Protect. Relax." / xmarttrack.com |
 
 Rebuild:
 ```

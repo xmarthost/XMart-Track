@@ -14,7 +14,7 @@ Captions are Roman Urdu exactly as written in the script; app UI text stays in E
 | 31–39 | Tap "Engine Cut-off" → "Stop the engine of Civic 19?" → "Stop engine" → "Sending…" → "Engine stopped ✅"; car slows to 0, status Static | Aik tap — engine band |
 | 39–45 | Full-screen map, police car with red/blue lights arrives, "Recovered ✅ 02:58 AM" card with relieved owner (flat); "Dramatised story" | 17 minute mein gaari wapas |
 | 45–52 | Four cards: Power cut alert, Tow / vibration alert, Geofence auto cut-off, Command log | Chor taar kaate ya gaari uthaye — aap ko pata chal jayega |
-| 52–60 | KIT.endCard "Apni gaari ko mehfooz banayein", xmarttrack.site, Android & iPhone app | — |
+| 52–60 | KIT.endCard "Apni gaari ko mehfooz banayein", xmarttrack.com, Android & iPhone app | — |
 
 ## Rebuild
 ```

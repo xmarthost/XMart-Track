@@ -172,7 +172,7 @@ function notifCard(x,y,w,a,kind,t){
     X.restore();return h;
   }
   const green=kind==='chat';
-  const lines=['XMart Track Alert','🚗 Vehicle: Civic 19','⚠️ Alert: Moving, ACC OFF','🕑 Time: 24-12-2026 02:41 AM','📍 Main Blvd, Model Town, Lahore','🗺️ Map: xmarttrack.site/l/8F2K'];
+  const lines=['XMart Track Alert','🚗 Vehicle: Civic 19','⚠️ Alert: Moving, ACC OFF','🕑 Time: 24-12-2026 02:41 AM','📍 Main Blvd, Model Town, Lahore','🗺️ Map: xmarttrack.com/l/8F2K'];
   const h=green?318:318;
   // header label
   txt(green?'💬  Chat alert':'✉️  SMS · XMART',x+8,y+30,24,'rgba(255,255,255,.8)',700);
@@ -415,7 +415,7 @@ function scene6(t){
   const a1=eo(seg(lt,0.5,0.95));X.save();X.globalAlpha=a1;txt('XMart Track',W/2,960+(1-a1)*20,80,'#fff',800,'center');X.restore();
   const a2=eo(seg(lt,0.8,1.25));X.save();X.globalAlpha=a2;txt('Protect your car 24/7',W/2,1080+(1-a2)*20,62,MINT,800,'center');X.restore();
   const a3=back(seg(lt,1.2,1.65));
-  if(a3>0){X.save();X.translate(W/2,1220);X.scale(a3,a3);rr(-300,-60,600,120,60);X.fillStyle='#fff';X.fill();txt('xmarttrack.site',0,20,54,TEALD,800,'center');X.restore()}
+  if(a3>0){X.save();X.translate(W/2,1220);X.scale(a3,a3);rr(-300,-60,600,120,60);X.fillStyle='#fff';X.fill();txt('xmarttrack.com',0,20,54,TEALD,800,'center');X.restore()}
   const a4=eo(seg(lt,1.6,2.0));X.save();X.globalAlpha=a4;
   rr(W/2-290,1340,580,96,48);X.strokeStyle='rgba(255,255,255,.7)';X.lineWidth=3;X.stroke();
   txt('📱 Android & iPhone app',W/2,1403,40,'#fff',700,'center');
@@ -440,4 +440,10 @@ function render(t){
 document.fonts&&document.fonts.load('800 40px Inter');
 render(0.5);
 </script>
+<canvas id="xov" style="position:fixed;left:0;top:0;width:1080px;height:1920px;z-index:2147483647;pointer-events:none"></canvas>
+<script src="../../videos2/shared/d3.min.js"></script><script src="../../videos2/shared/topojson-client.min.js"></script><script src="../../videos2/shared/world50.js"></script><script src="../../videos2/shared/kit.js"></script>
+<script>(()=>{ // new end card: xmarttrack.com, store badges, "A project of XMart Group of Companies"
+ const c=document.getElementById('xov');c.width=1080;c.height=1920;const g=c.getContext('2d');const R=window.render;const TE=26.0;
+ window.render=function(t){R(t);g.clearRect(0,0,1080,1920);if(t>=TE){g.save();g.globalAlpha=Math.min(1,(t-TE)/0.5);KIT.endCard(g,1080,1920,t-TE,{"headline": "Protect your car 24/7", "sub": "Live tracking \u2022 Alerts \u2022 Engine cut-off", "small": "Android & iPhone app  \u2022  Web dashboard"});g.restore();}};
+})();</script>
 </body></html>

@@ -9,7 +9,7 @@
 | 7.5–40 | 8 alert stories (~4 s each): illustration + real-format push notification + caption: ignition on, overspeed 102 km/h, geofence enter School, geofence exit Home, moving while ACC OFF (tow), power cut, vibration, offline |
 | 40–46 | Same alert as App push / SMS / WhatsApp-style chat (texts in the real XmartMessages formats) |
 | 46–50 | Alert settings screen with toggles per alert type, channel chips, quiet hours Off |
-| 50–55 | `KIT.endCard` — "Never miss what matters", xmarttrack.site |
+| 50–55 | `KIT.endCard` — "Never miss what matters", xmarttrack.com |
 
 Rebuild:
 ```

@@ -16,7 +16,7 @@ synth, soft beat, soft notification chimes. Demo data only (Corolla 22, made-up 
 | 9–14 s | Push notifications stack softly with chimes: Vehicle started (ACC ON) 8:05 PM · Overspeed 102 km/h · Entered Home 9:42 PM | "Know when it starts, speeds, arrives" · Push alerts · SMS · WhatsApp |
 | 14–21 s | Playback: December calendar with km under each date (busiest day highlighted), tap today (24), route replays coloured by speed with "P" parking pins, 16x, day stats and trip list | "Where did it go today?" · Replay the whole day. |
 | 21–25 s | Background turns teal/white; map zooms in, the car reaches Home, green "✓ Home 9:42 PM" badge; badges Urdu-friendly support · Pakistan time · Android & iPhone | "Gaari kahan hai? Ab har waqt pata hai." |
-| 25–30 s | End card: logo, "Family safety starts here", xmarttrack.site, "Android & iPhone app" | — |
+| 25–30 s | End card: logo, "Family safety starts here", xmarttrack.com, "Android & iPhone app" | — |
 
 ## How to rebuild
 ```

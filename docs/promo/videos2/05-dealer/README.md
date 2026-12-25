@@ -11,7 +11,7 @@
 | 25–33 | Add vehicle: 4G tracker / H20P, IMEI, SIM; SMS setup commands SERVER / APN / TIMER turn "Sent • Reply OK"; phone with SMS thread | Tracker setup ke SMS pehle se tayyar |
 | 33–41 | Dealer's phone: My customers 48 → All vehicles 612 on the map → customer picker → "Switched to Ahmed Traders" | Har customer ka account aik tap par |
 | 41–49 | SMS / WhatsApp alert switches, Expiring in 7 days + Renew, Renewals this month 23 | Alerts, renewals aur poora network — aap ke control mein |
-| 49–58 | `KIT.endCard` "XMart Track dealer banein", Web • Android • iPhone, xmarttrack.site | — |
+| 49–58 | `KIT.endCard` "XMart Track dealer banein", Web • Android • iPhone, xmarttrack.com | — |
 
 No RELAY command is shown. Demo data only.
 

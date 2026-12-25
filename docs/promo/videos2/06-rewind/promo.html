@@ -592,7 +592,7 @@ window.render = (t) => {
   if (t >= 4.0 && t < 4.35) { ctx.fillStyle = `rgba(255,255,255,${1 - prog(t, 4.0, 4.35)})`; ctx.fillRect(0, 0, W, H); } // flash out of the rewind
   if (t >= 43.9) {
     ctx.save(); ctx.globalAlpha = prog(t, 43.9, 44.4);
-    K.endCard(ctx, W, H, Math.max(0, t - 44.2), { headline: "Your car's diary, every day", sub: 'Playback in the XMart Track app', cta: 'xmarttrack.site' });
+    K.endCard(ctx, W, H, Math.max(0, t - 44.2), { headline: "Your car's diary, every day", sub: 'Playback in the XMart Track app', cta: 'xmarttrack.com' });
     ctx.restore();
   }
 };

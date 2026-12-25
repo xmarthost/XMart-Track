@@ -4,7 +4,7 @@ Made 2026-12-25. One agent per video; each works only in its own folder `docs/pr
 
 ## What XMart Track is (facts to use)
 
-GPS vehicle tracking platform for Pakistan (website xmarttrack.site, Android + iOS app "XMart Track").
+GPS vehicle tracking platform for Pakistan (website xmarttrack.com, Android + iOS app "XMart Track").
 - Live tracking on the map, smooth moving cars, status colours: moving green, stopped blue, idle orange,
   offline red. List shows speed, "idle since", today's km.
 - Playback: calendar first (km driven shown under every date), route coloured by speed, parking "P" pins,
@@ -34,7 +34,7 @@ GPS vehicle tracking platform for Pakistan (website xmarttrack.site, Android + i
   park, water) or d3 shapes in `docs/promo/source/lib`. Do not download map tiles or stock media.
 - Hook in the first 2–3 seconds (problem or strong visual), one message per video, captions large and
   readable with the sound off, keep text out of the bottom 15 % and top 10 % on 9:16 (platform buttons).
-  End card: logo, call to action, **xmarttrack.site**, "Android & iPhone app".
+  End card: logo, call to action, **xmarttrack.com**, "Android & iPhone app".
 - Captions: English, with one short Roman Urdu line where it helps (e.g. "Gaari kahan hai? Ab pata hai.").
 - Music: generate your own with Python (numpy + scipy are installed), like `docs/promo/source/music.py`;
   soft beat, fade in/out, small "ding" sounds for alerts. No voice-over, no third-party audio.

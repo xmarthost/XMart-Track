@@ -13,7 +13,7 @@ const W=1080,H=1920;
 const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 const IMG={};
 function load(k,src){const i=new Image();i.src=src;IMG[k]=i;}
-load('logo','../../source/logo.png');
+load('logo','../../source/logo-full.png');
 load('logoFull','../../source/logo-full.png');
 load('car','../../../../mobile/assets/cars/car-moving@3x.png');
 const FONT='Inter, "Noto Sans", Roboto, Arial, sans-serif';
@@ -433,7 +433,7 @@ function endCard(t){
   text('Family safety',W/2,1090+(1-a1)*30,{w:900,size:92,color:'#0b1b2b',align:'center',alpha:a1});
   text('starts here',W/2,1195+(1-a1)*30,{w:900,size:92,color:'#007080',align:'center',alpha:a1});
   ctx.save();ctx.globalAlpha=a2;const ww=560;rr(W/2-ww/2,1265+(1-a2)*30,ww,100,50);ctx.fillStyle='#007080';shadow(24,'rgba(0,82,94,.4)',8);ctx.fill();noShadow();
-  text('xmarttrack.site',W/2,1332+(1-a2)*30,{w:800,size:52,color:'#fff',align:'center'});ctx.restore();
+  text('xmarttrack.com',W/2,1332+(1-a2)*30,{w:800,size:52,color:'#fff',align:'center'});ctx.restore();
   ctx.save();ctx.globalAlpha=a3;rr(W/2-250,1400,500,76,38);ctx.fillStyle='rgba(255,255,255,.9)';ctx.fill();ctx.strokeStyle='#007080';ctx.lineWidth=3;ctx.stroke();
   // tiny phone glyph
   ctx.strokeStyle='#007080';ctx.lineWidth=4;rr(W/2-205,1418,26,42,6);ctx.stroke();
@@ -459,4 +459,10 @@ function render(t){
 window.render=render;
 render(0);
 </script>
+<canvas id="xov" style="position:fixed;left:0;top:0;width:1080px;height:1920px;z-index:2147483647;pointer-events:none"></canvas>
+<script src="../../videos2/shared/d3.min.js"></script><script src="../../videos2/shared/topojson-client.min.js"></script><script src="../../videos2/shared/world50.js"></script><script src="../../videos2/shared/kit.js"></script>
+<script>(()=>{ // new end card: xmarttrack.com, store badges, "A project of XMart Group of Companies"
+ const c=document.getElementById('xov');c.width=1080;c.height=1920;const g=c.getContext('2d');const R=window.render;const TE=25.1;
+ window.render=function(t){R(t);g.clearRect(0,0,1080,1920);if(t>=TE){g.save();g.globalAlpha=Math.min(1,(t-TE)/0.5);KIT.endCard(g,1080,1920,t-TE,{"headline": "Family safety starts here", "sub": "Gaari kahan hai? Ab har waqt pata hai.", "small": "Android & iPhone app  \u2022  Web dashboard"});g.restore();}};
+})();</script>
 </body></html>

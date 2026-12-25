@@ -16,7 +16,7 @@ tense low synth for the hook, upbeat after it. Demo data only (LEA-4521 Hilux), 
 | 8–16 s | 8 AI alarm cards pop in one by one with a rising ding each: Phone use, Smoking, Not looking at road, Seat belt (Driver cam); Collision warning, Leaving the lane, Too close, Pedestrian ahead (Road cam). Line "+ tired • yawning • driver not in seat". Caption **"Driver camera + road camera AI"**. |
 | 16–23 s | App Video screen: live tiles "CH1 Road" and "CH2 Driver", green LIVE dots, "HD 720p", KB/s counters ticking, Recordings / Photos buttons. Caption **"Live HD video — from anywhere"** + "Recordings & photos from the memory card". |
 | 23–27 s | Own drawn map, car drives the route, "😴 Driver tired!" bubble pops (ding). Roman Urdu card: **"Driver so jaye ya phone chalaye — aap ko foran pata chalega."** |
-| 27–32 s | End card: XMart Track logo, "AI Dash Cam + GPS Tracking", **xmarttrack.site**, "Android & iPhone app". |
+| 27–32 s | End card: XMart Track logo, "AI Dash Cam + GPS Tracking", **xmarttrack.com**, "Android & iPhone app". |
 
 ## Rebuild
 ```

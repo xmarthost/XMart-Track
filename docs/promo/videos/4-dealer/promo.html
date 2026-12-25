@@ -96,7 +96,7 @@ function ptrPos(t){
  const l=PTR[PTR.length-1];return [l[1],l[2]];
 }
 const capH=(main,t,t0)=>{const x=EO(P(t,t0,t0+.5));return `<div class="cap" style="opacity:${x};transform:translateY(${(1-x)*-20}px)">${main}</div>`};
-const winFrame=(url,active)=>`<div class="tbar"><i></i><i></i><i></i><div class="url">xmarttrack.site/${url}</div></div>
+const winFrame=(url,active)=>`<div class="tbar"><i></i><i></i><i></i><div class="url">xmarttrack.com/${url}</div></div>
 <div class="ahdr"><img src="${LOGO}"><b>XMart <em>Track</em></b><div class="r"><div>Devices</div><div>Customer</div><div style="border:none;display:flex;align-items:center;gap:10px"><span class="av" style="width:38px;height:38px;font-size:16px;background:#007080">D</span>Dealer</div></div></div>
 <div class="side">${['Dashboard','Monitor','Reports','Geofences','Dealer','Alerts','SMS'].map(n=>`<div class="${n==active?'on':''}"><i></i>${n}</div>`).join('')}</div>`;
 
@@ -141,7 +141,7 @@ function s1(t){
   <div class="abs" style="left:40px;top:84px;width:540px;height:64px;border-radius:12px;background:#e8f6ec;display:flex;align-items:center;gap:14px;padding:0 18px;font-size:20px;color:#14532d"><span class="chk">✓</span>Send these details to Ahmed Traders</div>
   <div class="fl" style="left:40px;top:168px">Login</div><div class="fld" style="left:40px;top:192px;width:540px">ahmed.traders</div>
   <div class="fl" style="left:40px;top:264px">Password</div><div class="fld" style="left:40px;top:288px;width:540px">AT-7k2m9</div>
-  <div class="abs" style="left:40px;top:372px;font-size:18px;color:#64748b">App: XMart Track · Web: xmarttrack.site</div>
+  <div class="abs" style="left:40px;top:372px;font-size:18px;color:#64748b">App: XMart Track · Web: xmarttrack.com</div>
   <div class="btn" style="left:20px;top:432px;width:580px;height:64px;background:${cp?'#16a34a':'#fff'};border:2px solid ${cp?'#16a34a':'#007080'};color:${cp?'#fff':'#007080'};transform:scale(${t>10.35&&t<10.55?.97:1})">${cp?'Copied ✓':'Copy login'}</div></div>`;
  }
  m=`<div class="modal" style="left:715px;top:368px;width:620px;height:520px;transform:scale(${lerp(.85,1,mo)});opacity:${cl(mo*1.2)}">${m}</div>`;
@@ -167,7 +167,7 @@ function s2(t){
   <div class="fl" style="left:30px;top:332px">SIM number</div><div class="fld ${f==1?'f':''}" style="left:30px;top:356px;width:925px">${typed('03XX-XXXXXXX',t,14.6,15.2)}${f==1&&t<15.4?'<i class="caret"></i>':''}</div>
   <div class="fl" style="left:30px;top:432px">Vehicle name</div><div class="fld" style="left:30px;top:456px;width:925px">${t>15.0?'LEA-4521 Hilux':''}</div>`;
  }else{
-  const cmds=['APN,internet#','SERVER,1,xmarttrack.site,5023,0#','TIMER,10,300#','GMT,E,5,0#','RELAY,0#'];
+  const cmds=['APN,internet#','SERVER,1,xmarttrack.com,5023,0#','TIMER,10,300#','GMT,E,5,0#','RELAY,0#'];
   const k=EO(P(t,15.6,16.0));
   m+=`<div style="opacity:${k}"><div class="abs" style="left:30px;top:88px;font-size:19px;color:#475569">Ready commands for <b>4G tracker</b> · SIM 03XX-XXXXXXX</div>`;
   cmds.forEach((c,i)=>{const sent=t>16.6+i*.55, sending=t>16.05&&!sent;const r=EO(P(t,15.7+i*.08,16.1+i*.08));
@@ -255,7 +255,7 @@ function s5(t){
  const a=BK(P(t,34.2,34.9)), b=EO(P(t,34.9,35.5)), c=EO(P(t,35.5,36.1)), d=EO(P(t,36.1,36.7));
  return `<div class="abs" style="left:760px;top:90px;width:400px;height:400px;transform:scale(${a});border-radius:70px;box-shadow:0 0 120px rgba(110,225,235,${.25+.1*Math.sin(t*3)})"><img src="${LOGO}" style="width:400px;height:400px"></div>
  <div class="abs" style="left:0;right:0;top:530px;text-align:center;color:#fff;font-weight:900;font-size:84px;letter-spacing:-2px;opacity:${b};transform:translateY(${(1-b)*30}px)">Become an XMart Track dealer</div>
- <div class="abs" style="left:0;right:0;top:660px;text-align:center;opacity:${c};transform:scale(${lerp(.9,1,c)})"><span style="display:inline-block;background:#007080;color:#fff;font-weight:800;font-size:62px;padding:14px 50px;border-radius:20px;box-shadow:0 10px 40px rgba(0,112,128,.5)">xmarttrack.site</span></div>
+ <div class="abs" style="left:0;right:0;top:660px;text-align:center;opacity:${c};transform:scale(${lerp(.9,1,c)})"><span style="display:inline-block;background:#007080;color:#fff;font-weight:800;font-size:62px;padding:14px 50px;border-radius:20px;box-shadow:0 10px 40px rgba(0,112,128,.5)">xmarttrack.com</span></div>
  <div class="abs" style="left:0;right:0;top:810px;text-align:center;color:#cfe7ea;font-size:40px;font-weight:600;opacity:${d}">Web • Android • iPhone</div>
  <div class="abs" style="left:0;right:0;top:880px;text-align:center;color:#6ee1eb;font-size:30px;font-weight:600;opacity:${d}">Android & iPhone app "XMart Track"</div>`;
 }
@@ -275,4 +275,10 @@ function render(t){
  $('ring').style.opacity=ring*pv;$('ring').style.left=(x-45)+'px';$('ring').style.top=(y-45)+'px';$('ring').style.transform=`scale(${rs})`;
 }
 render(0);
-</script></body></html>
+</script><canvas id="xov" style="position:fixed;left:0;top:0;width:1920px;height:1080px;z-index:2147483647;pointer-events:none"></canvas>
+<script src="../../videos2/shared/d3.min.js"></script><script src="../../videos2/shared/topojson-client.min.js"></script><script src="../../videos2/shared/world50.js"></script><script src="../../videos2/shared/kit.js"></script>
+<script>(()=>{ // new end card: xmarttrack.com, store badges, "A project of XMart Group of Companies"
+ const c=document.getElementById('xov');c.width=1920;c.height=1080;const g=c.getContext('2d');const R=window.render;const TE=34.0;
+ window.render=function(t){R(t);g.clearRect(0,0,1920,1080);if(t>=TE){g.save();g.globalAlpha=Math.min(1,(t-TE)/0.5);KIT.endCard(g,1920,1080,t-TE,{"headline": "Become an XMart Track dealer", "sub": "Web \u2022 Android \u2022 iPhone", "small": "Android & iPhone app \"XMart Track\""});g.restore();}};
+})();</script>
+</body></html>

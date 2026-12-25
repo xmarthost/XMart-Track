@@ -19,7 +19,7 @@ Sound: heartbeat bass at the start, alert dings, a "power down" at engine stop, 
 | 8–15 s | App map (own drawn city): car drives away with a teal trail, leaves the dashed "Home" geofence circle → red "⚠️ Geofence exit — Home" banner. Live speed card "1 s ago · Live". | "Live location, every second." |
 | 15–22 s | Command sheet → tap "Engine Cut-off" → dialog "Stop the engine of Civic 19?" → tap "Stop engine" → "Command sent…" → "Reply: Engine stopped ✅". Car slows and stops, status chip turns blue "Stopped", "Engine OFF". | "One tap. Engine OFF." / "Chor gaari le kar nahi ja sakta." |
 | 22–26 s | Four feature cards pop in: Geofence auto cut-off, Tow / vibration alert, Power cut alert, Command log. | "Full anti-theft protection" |
-| 26–30 s | End card: logo, "XMart Track", "Protect your car 24/7", **xmarttrack.site**, "Android & iPhone app". | — |
+| 26–30 s | End card: logo, "XMart Track", "Protect your car 24/7", **xmarttrack.com**, "Android & iPhone app". | — |
 
 ## Rebuild
 

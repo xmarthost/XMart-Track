@@ -211,7 +211,7 @@ html,body{width:1080px;height:1920px;overflow:hidden;font-family:Inter,"Inter Di
  <div id="cap"></div>
  <div id="phone"><div id="screen">
   <div class="status"><span>9:41</span><span>4G ▮▮▮ 92%</span></div>
-  <div class="hdr"><img src="logo.png"><b>XMart Track</b><div class="hi"><svg viewBox="0 0 24 24"><path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.89 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/></svg><svg viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg></div></div>
+  <div class="hdr"><img src="logo-full.png"><b>XMart Track</b><div class="hi"><svg viewBox="0 0 24 24"><path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.89 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/></svg><svg viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg></div></div>
   <div class="tabs"><div id="tl">List</div><div id="tm">Map</div><i id="tabline"></i></div>
   <div id="map"><div id="world"></div>
    <div id="carwrap"><img id="carimg" src="car-green.png"></div>
@@ -233,7 +233,7 @@ html,body{width:1080px;height:1920px;overflow:hidden;font-family:Inter,"Inter Di
  <div id="proto"></div>
  <div id="features"></div>
  <div id="outro"></div>
- <div id="intro"><div class="blob" style="top:-360px;right:-270px;width:960px;height:960px"></div><div class="blob" style="bottom:-450px;left:-330px;width:1140px;height:1140px;opacity:.06"></div><div class="ctr"><div class="ring" id="ir1"></div><div class="ring" id="ir2"></div><img src="logo-full.png"></div><div class="tg">LIVE GPS VEHICLE TRACKING</div><div class="dots"><div class="dot"></div><div class="dot"></div><div class="dot"></div></div><div class="ft">Version 2.21.2&nbsp;&nbsp;•&nbsp;&nbsp;xmarttrack.site</div></div>
+ <div id="intro"><div class="blob" style="top:-360px;right:-270px;width:960px;height:960px"></div><div class="blob" style="bottom:-450px;left:-330px;width:1140px;height:1140px;opacity:.06"></div><div class="ctr"><div class="ring" id="ir1"></div><div class="ring" id="ir2"></div><img src="logo-full.png"></div><div class="tg">LIVE GPS VEHICLE TRACKING</div><div class="dots"><div class="dot"></div><div class="dot"></div><div class="dot"></div></div><div class="ft">Version 2.21.2&nbsp;&nbsp;•&nbsp;&nbsp;xmarttrack.com</div></div>
  <div id="sat"><svg id="satsvg" width="1080" height="1920"></svg>
   <div id="satcity"><div id="scw"></div><div class="sring" id="sr1"></div><div class="sring" id="sr2"></div><div id="scar"><img id="scari" src="car-green.png"></div><div id="schip">LEA 17 9704 · <span id="schs">46 km/h</span></div><div class="stop"></div></div>
   <div id="satcap"></div>
@@ -442,7 +442,7 @@ $('pbline').setAttribute('points',R.map(p=>p.join(',')).join(' '));
 // ---------- features + outro ----------
 const F=[['Trip Playback','Pura safar dobara dekhein',I.hist,'#0E7C86'],['Geofence','Area se bahar? Alert',I.fence,'#1A73E8'],['Engine Cut-Off','Chori se hifazat',I.power,'#DC2626'],['SMS Alerts','Internet ke baghair bhi',I.sms,'#F28C28'],['Reports','Km, trips, stops',I.chart,'#7C3AED'],['Multi-vehicle','Saari fleet ek app mein',I.car,'#16A34A']];
 $('features').innerHTML=`<h2 id="fh">Aur bohat kuch</h2><div class="sub" id="fs">Sab kuch ek app mein</div><div class="fgrid">${F.map((f,i)=>`<div class="fcard" id="fc${i}"><div class="fi" style="background:${f[3]}">${svg(f[2])}</div><b>${f[0]}</b><span>${f[1]}</span></div>`).join('')}</div>`;
-$('outro').innerHTML=`<img id="ol" src="logo.png"><h1 id="ot">XMart Track</h1><div class="tag" id="og">Smart GPS Vehicle Tracking</div><div id="soon">COMING SOON</div>
+$('outro').innerHTML=`<img id="ol" src="logo-full.png"><h1 id="ot">XMart Track</h1><div class="tag" id="og">Smart GPS Vehicle Tracking</div><div id="soon">COMING SOON</div>
 <div class="by" id="oby"><i></i><small>A PROJECT BY</small><b>XMart <span>Group of Companies</span></b></div><div class="plat" id="op"><div class="pb"><svg viewBox="0 0 24 24"><path fill="#3DDC84" d="M17.6 9.48l1.84-3.18c.16-.31.04-.69-.26-.85a.637.637 0 0 0-.83.22l-1.88 3.24a11.43 11.43 0 0 0-8.94 0L5.65 5.67a.643.643 0 0 0-.87-.2c-.28.18-.37.54-.22.83L6.4 9.48A10.78 10.78 0 0 0 1 18h22a10.78 10.78 0 0 0-5.4-8.52zM7 15.25a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5zm10 0a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5z"/></svg><div><small>Coming to</small><b>Android</b></div></div>
 <div class="pb"><svg viewBox="0 0 24 24"><path fill="#0F172A" d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M13 3.5c.73-.83 1.94-1.46 2.94-1.5.13 1.17-.34 2.35-1.04 3.19-.69.85-1.83 1.51-2.95 1.42-.15-1.15.41-2.35 1.05-3.11z"/></svg><div><small>Coming to</small><b>iPhone</b></div></div></div>`;
 const notif=(top,c,ic,title,sub)=>`<div class="notif" style="top:${top}px"><div class="ni" style="background:${c}">${svg(ic)}</div><div><b>${title}</b><span>${sub}</span></div><small>now</small></div>`;
@@ -456,7 +456,7 @@ const MINI=`<svg width="580" height="250" viewBox="0 0 580 250"><rect width="580
  <g transform="translate(290 118)"><path d="M0 0C-4-14-22-22-22-40a22 22 0 0 1 44 0C22-22 4-14 0 0z" fill="#EA4335" stroke="#B31412" stroke-width="2"/><circle cy="-40" r="8" fill="#B31412"/></g></svg>`;
 const LINK='https://maps.google.com/?q=31.5161,74.3429';
 const ticks='<svg viewBox="0 0 18 11" style="width:22px;height:14px;vertical-align:middle"><path d="M11.07.65l-6.4 7.8L1.6 5.7.5 6.8l4.2 3.9L12.3 1.6zM16.5.65l-6.4 7.8-.9-.8-1 1.2 2 1.9 7.4-9.1z" fill="#53BDEB"/></svg>';
-$('wa').innerHTML=`<div class="wah">${svg(I.back)}<div class="wav"><img src="logo.png"></div><div><div class="wan">XMart Track ${svg(I.check,'#25D366')}</div><div class="was">Official business account</div></div></div><div class="wabg"></div>
+$('wa').innerHTML=`<div class="wah">${svg(I.back)}<div class="wav"><img src="logo-full.png"></div><div><div class="wan">XMart Track ${svg(I.check,'#25D366')}</div><div class="was">Official business account</div></div></div><div class="wabg"></div>
  <div class="wday">TODAY</div><div class="wenc">🔒 Messages are end-to-end encrypted. This is an official business account.</div>
  <div class="bub" id="wb1" style="top:290px"><div class="mp">${MINI}</div><div class="tx">🔴 <b>Engine OFF</b> — LEA 17 9704<br>Engine cut-off command successful<br>Speed: 0 km/h · 03 Dec 2026, 09:52<br>📍 <a>${LINK}</a></div><div class="tm">09:52</div></div>
  <div class="bub" id="wb2" style="top:810px"><div class="tx">🟢 <b>Ignition ON</b> — LEA 17 9704<br>Gulberg III, Lahore · 09:58<br>📍 <a>${LINK.replace('3429','3466')}</a></div><div class="tm">09:58</div></div>
@@ -694,4 +694,10 @@ window.render=function(t){
 };
 window.TL=T; window.TEXIT=()=>tExit;
 window.render(0);
-</script></body></html>
+</script><canvas id="xov" style="position:fixed;left:0;top:0;width:1080px;height:1920px;z-index:2147483647;pointer-events:none"></canvas>
+<script src="../videos2/shared/d3.min.js"></script><script src="../videos2/shared/topojson-client.min.js"></script><script src="../videos2/shared/world50.js"></script><script src="../videos2/shared/kit.js"></script>
+<script>(()=>{ // new end card: xmarttrack.com, store badges, "A project of XMart Group of Companies"
+ const c=document.getElementById('xov');c.width=1080;c.height=1920;const g=c.getContext('2d');const R=window.render;const TE=85.85;
+ window.render=function(t){R(t);g.clearRect(0,0,1080,1920);if(t>=TE){g.save();g.globalAlpha=Math.min(1,(t-TE)/0.5);KIT.endCard(g,1080,1920,t-TE,{"headline": "XMart Track", "sub": "Smart GPS Vehicle Tracking", "small": "Android & iPhone app  \u2022  Web dashboard"});g.restore();}};
+})();</script>
+</body></html>
