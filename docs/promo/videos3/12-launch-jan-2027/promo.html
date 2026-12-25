@@ -65,14 +65,14 @@ function banner(cx, s, t, at, i, title, body, red = false) {
   iconXM(cx, s, 30, y + 22, 58); tx(cx, s, 'XMART TRACK', 102, y + 34, 13, 700, '#64748B'); tx(cx, s, 'now', 452, y + 34, 13, 700, '#64748B', 'right');
   tx(cx, s, title, 102, y + 64, 19, 800, red ? '#B91C1C' : '#0F172A', 'left', 340); tx(cx, s, body, 102, y + 90, 15, 500, '#475569', 'left', 340); cx.restore();
 }
-const ROUTE = [[90, 900], [90, 760], [240, 760], [240, 610], [390, 610], [390, 460], [390, 310]];
+const ROUTE = [[165, 910], [165, 760], [315, 760], [315, 610], [315, 460], [165, 460], [165, 310]];
 // map screen used for scenes 2, 3, 5 and the set shot. mode: 'live' | 'alerts' | 'engine'
 function mapScreen(t, mode = 'live') { return (cx, w, h) => { const s = w / 480, H2 = h / s;
   let p = ((t * 0.06) % 1);
   let stop = 1; if (mode === 'engine') { p = 0.55 + 0.12 * (1 - Math.pow(1 - clamp((t - 32) / 2.6), 2)); stop = 1 - prog(t, 34.2, 34.6); }
   const car = along(ROUTE, p);
   mapIn(cx, s, w, h, 15, 10); trailIn(cx, s, ROUTE, p, TEAL, 7);
-  vehicleAt(cx, s, 'corolla', 240, 330, 1.57, 48); vehicleAt(cx, s, 'civic', 90, 480 + Math.sin(t) * 8, 0, 48); vehicleAt(cx, s, 'hino', 165, 610, 1.57, 52);
+  vehicleAt(cx, s, 'corolla', 240, 310, 1.57, 48); vehicleAt(cx, s, 'civic', 315, 220 + Math.sin(t) * 8, 0, 48); vehicleAt(cx, s, 'hino', 90, 610, 1.57, 52);
   vehicleAt(cx, s, 'hilux', car.x, car.y, car.ang, 58);
   const off = mode === 'engine' && t > 34.4, spd = off ? 0 : Math.round(46 * stop + Math.sin(t) * 3 * stop);
   K.font(cx, 15 * s, 800); const lab = `LEA-4521 · ${spd} km/h`, lw = cx.measureText(lab).width / s + 26;

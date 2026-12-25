@@ -168,8 +168,8 @@ function xmLogin(t) { return (cx, w, h) => { const s = w / 480, H2 = h / s;
   const press = t > 28.2 && t < 28.45; box(cx, s, 40, 616, 400, 70, 16, press ? TEALD : TEAL); tx(cx, s, 'Login', 240, 660, 22, 800, '#fff', 'center');
   tx(cx, s, 'Android & iPhone • Web', 240, H2 - 60, 15, 600, '#94A3B8', 'center');
 }; }
-const ROUTE = [[90, 900], [90, 760], [240, 760], [240, 610], [390, 610], [390, 460], [390, 310]];
-const FLEET = [['corolla', 240, 330, 1.57], ['civic', 90, 480, 0], ['bluecar', 390, 800, 3.14], ['hino', 165, 610, 1.57], ['suv', 315, 160, 1.57]];
+const ROUTE = [[165, 910], [165, 760], [315, 760], [315, 610], [315, 460], [165, 460], [165, 310]];
+const FLEET = [['corolla', 240, 310, 1.57], ['civic', 315, 235, 0], ['bluecar', 90, 610, 1.57], ['hino', 240, 160, 1.57], ['suv', 390, 460, 1.57]];
 function xmMap(t, { follow = false, banner = [], calendar = false } = {}) { return (cx, w, h) => { const s = w / 480, H2 = h / s;
   const p = clamp((t - 28.7) / 16);
   const car = along(ROUTE, p);
@@ -209,7 +209,7 @@ function xmMap(t, { follow = false, banner = [], calendar = false } = {}) { retu
 }; }
 // calendar + playback
 const KM = [12, 87, 105, 0, 64, 33, 91, 120, 76, 0, 58, 140, 98, 44, 0, 77, 101, 66, 39, 85, 112, 0, 148, 0];
-const PB = [[80, 870], [80, 720], [230, 720], [230, 570], [380, 570], [380, 420], [230, 420], [230, 270], [380, 270]];
+const PB = [[155, 880], [155, 770], [305, 770], [305, 620], [155, 620], [155, 470], [305, 470], [305, 320], [155, 320]];
 function xmPlayback(t) { return (cx, w, h) => { const s = w / 480, H2 = h / s;
   const phase = prog(t, 42.3, 42.6); // 0 calendar, 1 route
   if (phase < 1) { cx.save(); cx.globalAlpha = 1 - phase;
