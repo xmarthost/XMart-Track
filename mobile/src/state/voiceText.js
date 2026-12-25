@@ -17,21 +17,27 @@ const LETTERS = {
   hi: ['ए', 'बी', 'सी', 'डी', 'ई', 'एफ़', 'जी', 'एच', 'आई', 'जे', 'के', 'एल', 'एम', 'एन', 'ओ', 'पी', 'क्यू', 'आर', 'एस', 'टी', 'यू', 'वी', 'डबल्यू', 'एक्स', 'वाई', 'ज़ेड'],
 };
 
-// a vehicle number as people say it (same as the server): "LEA-4521" → "L E A 4521", no "minus"
+// a vehicle number as people say it, calmly (same rules as the server, XmartVoice.spoken): "LEA-19-961" →
+// "L E A, 19, 961" (letters one by one, each number group as a number, a short pause between, no "minus");
+// "ADV-082" → "A D V, 0 8 2"; names without a number stay as they are
 export const spoken = (name, language) => {
-  // a name starting like a number plate ("lea-4521"): its short letter groups are the letters of a number plate (also typed in lower case)
-  const plate = /^[A-Za-z]{1,4}[\s_-]*\d/.test(String(name || '').trim());
-  return String(name || '')
+  const text = String(name || '').trim();
+  if (!text) return '';
+  if (!/\d/.test(text)) return text.replace(/[-_/#]+/g, ' ').replace(/\s+/g, ' ');
+  const pause = language === 'ur' ? '، ' : ', ';
+  return text
     .replace(/[-_/.#,:]+/g, ' ')
     .replace(/([A-Za-z])(?=\d)|(\d)(?=[A-Za-z])/g, '$1$2 ')
     .trim()
     .split(/\s+/)
-    .map((token) =>
-      /^[A-Z]{1,4}$/.test(token) || (plate && /^[A-Za-z]{1,4}$/.test(token))
-        ? [...token.toUpperCase()].map((c) => (LETTERS[language] ? LETTERS[language][c.charCodeAt(0) - 65] : c)).join(' ')
-        : token,
-    )
-    .join(' ');
+    .map((token) => {
+      if (/^[A-Za-z]{1,4}$/.test(token)) {
+        return [...token.toUpperCase()].map((c) => (LETTERS[language] ? LETTERS[language][c.charCodeAt(0) - 65] : c)).join(' ');
+      }
+      if (/^0\d+$/.test(token)) return token.split('').join(' ');
+      return token;
+    })
+    .join(pause);
 };
 
 // the same lines the server sends (XmartVoice.java), announcement style
@@ -42,38 +48,38 @@ export const sampleText = (type, vehicle = 'LEA-4521', place = 'Office') => {
   switch (type) {
     case 'overspeed':
       return {
-        ur: `توجہ فرمائیں! گاڑی ${ur} اس وقت 95 کلومیٹر فی گھنٹہ کی رفتار سے چل رہی ہے، جبکہ مقررہ حد 80 کلومیٹر فی گھنٹہ ہے۔ براہِ کرم رفتار کم کیجیے۔`,
-        hi: `तवज्जो फ़रमाइए! गाड़ी ${hi} इस वक़्त 95 किलोमीटर फ़ी घंटा की रफ़्तार से चल रही है, जबकि मुक़र्ररा हद 80 किलोमीटर फ़ी घंटा है। बराए करम रफ़्तार कम कीजिए।`,
-        en: `Attention please. Vehicle ${en} is now driving at 95 kilometres per hour, while the limit is 80. Please slow down.`,
+        ur: `توجہ فرمائیں! گاڑی، ${ur}، اس وقت 95 کلومیٹر فی گھنٹہ کی رفتار سے چل رہی ہے، جبکہ مقررہ حد 80 کلومیٹر فی گھنٹہ ہے۔ براہِ کرم رفتار کم کیجیے۔`,
+        hi: `तवज्जो फ़रमाइए! गाड़ी, ${hi}, इस वक़्त 95 किलोमीटर फ़ी घंटा की रफ़्तार से चल रही है, जबकि मुक़र्ररा हद 80 किलोमीटर फ़ी घंटा है। बराए करम रफ़्तार कम कीजिए।`,
+        en: `Attention please. Vehicle, ${en}, is now driving at 95 kilometres per hour, while the limit is 80. Please slow down.`,
       };
     case 'geofenceEnter':
       return {
-        ur: `توجہ فرمائیں! گاڑی ${ur} ${place} کی حدود میں داخل ہو چکی ہے۔`,
-        hi: `तवज्जो फ़रमाइए! गाड़ी ${hi} ${place} की हुदूद में दाख़िल हो चुकी है।`,
+        ur: `توجہ فرمائیں! گاڑی، ${ur}، ${place} کی حدود میں داخل ہو چکی ہے۔`,
+        hi: `तवज्जो फ़रमाइए! गाड़ी, ${hi}, ${place} की हुदूद में दाख़िल हो चुकी है।`,
         en: `Attention please. Vehicle ${en} has entered ${place}.`,
       };
     case 'geofenceExit':
       return {
-        ur: `توجہ فرمائیں! گاڑی ${ur} ${place} کی حدود سے باہر نکل چکی ہے۔`,
-        hi: `तवज्जो फ़रमाइए! गाड़ी ${hi} ${place} की हुदूद से बाहर निकल चुकी है।`,
+        ur: `توجہ فرمائیں! گاڑی، ${ur}، ${place} کی حدود سے باہر نکل چکی ہے۔`,
+        hi: `तवज्जो फ़रमाइए! गाड़ी, ${hi}, ${place} की हुदूद से बाहर निकल चुकी है।`,
         en: `Attention please. Vehicle ${en} has left ${place}.`,
       };
     case 'ignitionOn':
       return {
-        ur: `اطلاع: گاڑی ${ur} کا انجن اسٹارٹ کر دیا گیا ہے۔`,
-        hi: `इत्तिला: गाड़ी ${hi} का इंजन स्टार्ट कर दिया गया है।`,
+        ur: `اطلاع: گاڑی، ${ur}، کا انجن اسٹارٹ کر دیا گیا ہے۔`,
+        hi: `इत्तिला: गाड़ी, ${hi}, का इंजन स्टार्ट कर दिया गया है।`,
         en: `Notice. Vehicle ${en}: the engine has been started.`,
       };
     case 'ignitionOff':
       return {
-        ur: `اطلاع: گاڑی ${ur} کا انجن بند کر دیا گیا ہے۔`,
-        hi: `इत्तिला: गाड़ी ${hi} का इंजन बंद कर दिया गया है।`,
+        ur: `اطلاع: گاڑی، ${ur}، کا انجن بند کر دیا گیا ہے۔`,
+        hi: `इत्तिला: गाड़ी, ${hi}, का इंजन बंद कर दिया गया है।`,
         en: `Notice. Vehicle ${en}: the engine has been switched off.`,
       };
     default:
       return {
-        ur: `خبردار! گاڑی ${ur} سے بجلی کٹنے کا الارم موصول ہوا ہے۔ براہِ کرم فوری توجہ دیجیے۔`,
-        hi: `ख़बरदार! गाड़ी ${hi} से बिजली कटने का अलार्म मौसूल हुआ है। बराए करम फ़ौरन तवज्जो दीजिए।`,
+        ur: `خبردار! گاڑی، ${ur}، سے بجلی کٹنے کا الارم موصول ہوا ہے۔ براہِ کرم فوری توجہ دیجیے۔`,
+        hi: `ख़बरदार! गाड़ी, ${hi}, से बिजली कटने का अलार्म मौसूल हुआ है। बराए करम फ़ौरन तवज्जो दीजिए।`,
         en: `Warning! Vehicle ${en} reports a power cut alarm. Please check at once.`,
       };
   }
@@ -94,13 +100,16 @@ export async function phoneVoice(language) {
   return 'en';
 }
 
+// a little slower than normal speech, so the vehicle number is clear
+const RATE = 0.85;
+
 const LOCALES = { ur: 'ur-PK', hi: 'hi-IN', en: 'en-US' };
 
-export async function speakSample(type, language) {
+export async function speakSample(type, language, vehicle) {
   const voice = await phoneVoice(language);
-  const text = sampleText(type)[voice];
+  const text = sampleText(type, vehicle || undefined)[voice];
   Speech.stop();
-  Speech.speak(text, { language: LOCALES[voice], rate: 0.95 });
+  Speech.speak(text, { language: LOCALES[voice], rate: RATE });
   return voice;
 }
 
@@ -120,8 +129,8 @@ export async function phoneVoices() {
 }
 
 // one sample line in a chosen voice
-export function speakWithVoice(type, voice) {
-  const text = sampleText(type)[voice.lang === 'ur' || voice.lang === 'hi' ? voice.lang : 'en'];
+export function speakWithVoice(type, voice, vehicle) {
+  const text = sampleText(type, vehicle || undefined)[voice.lang === 'ur' || voice.lang === 'hi' ? voice.lang : 'en'];
   Speech.stop();
-  Speech.speak(text, { voice: voice.id, language: voice.language, rate: 0.95 });
+  Speech.speak(text, { voice: voice.id, language: voice.language, rate: RATE });
 }

@@ -18,6 +18,7 @@ import org.traccar.model.Position;
 import org.traccar.model.Server;
 import org.traccar.model.User;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -77,6 +78,19 @@ public final class XmartVoice {
         return types != null && Set.of(types.split("[, ]+")).contains(kind);
     }
 
+    /**
+     * Language and phone voice: the account's own, else the administrator's for everyone (server attributes
+     * xm.voice.language / xm.voice.name), so customers need not choose anything.
+     */
+    public static String setting(Server server, User user, String key) {
+        String own = user != null ? user.getString(key) : null;
+        if (own != null && !own.isEmpty()) {
+            return own;
+        }
+        String serverKey = KEY_LANGUAGE.equals(key) ? "xm.voice.language" : "xm.voice.name";
+        return server != null ? server.getString(serverKey) : null;
+    }
+
     private static final String[] LETTERS_UR = {
         "اے", "بی", "سی", "ڈی", "ای", "ایف", "جی", "ایچ", "آئی", "جے", "کے", "ایل", "ایم",
         "این", "او", "پی", "کیو", "آر", "ایس", "ٹی", "یو", "وی", "ڈبلیو", "ایکس", "وائی", "زیڈ"};
@@ -84,44 +98,48 @@ public final class XmartVoice {
         "ए", "बी", "सी", "डी", "ई", "एफ़", "जी", "एच", "आई", "जे", "के", "एल", "एम",
         "एन", "ओ", "पी", "क्यू", "आर", "एस", "टी", "यू", "वी", "डबल्यू", "एक्स", "वाई", "ज़ेड"};
 
-    /**
-     * A vehicle number as people say it: "LEA-4521" is spoken "L E A 4521" (letters one by one, the number as
-     * a number, no "minus" for the dash). Words (e.g. "Office Car") stay as they are.
-     */
-    public static String spoken(String name, String language) {
-        if (name == null) {
-            return "";
-        }
-        String spaced = name.replaceAll("[-_/.#,:]+", " ")
-                .replaceAll("(?<=[A-Za-z])(?=\\d)|(?<=\\d)(?=[A-Za-z])", " ").trim();
-        // a name starting like a number plate ("lea-4521"): its short letter groups are the letters of a number plate (also in lower case)
-        boolean plate = name.trim().matches("[A-Za-z]{1,4}[\\s_-]*\\d.*");
+    private static String letters(String token, String language) {
         StringBuilder result = new StringBuilder();
-        for (String token : spaced.split("\\s+")) {
-            if (token.isEmpty()) {
-                continue;
-            }
+        for (char c : token.toUpperCase(Locale.ROOT).toCharArray()) {
             if (result.length() > 0) {
                 result.append(' ');
             }
-            if (token.matches("[A-Z]{1,4}") || plate && token.matches("[A-Za-z]{1,4}")) {
-                token = token.toUpperCase(Locale.ROOT);
-                for (int i = 0; i < token.length(); i++) {
-                    int index = token.charAt(i) - 'A';
-                    if (i > 0) {
-                        result.append(' ');
-                    }
-                    result.append(switch (language) {
-                        case "ur" -> LETTERS_UR[index];
-                        case "hi" -> LETTERS_HI[index];
-                        default -> String.valueOf(token.charAt(i));
-                    });
-                }
-            } else {
-                result.append(token);
-            }
+            int index = c - 'A';
+            result.append(switch (language) {
+                case "ur" -> LETTERS_UR[index];
+                case "hi" -> LETTERS_HI[index];
+                default -> String.valueOf(c);
+            });
         }
         return result.toString();
+    }
+
+    /**
+     * A vehicle number as people say it, calmly: "LEA-19-961" is spoken "L E A, 19, 961" (letters one by one,
+     * each number group as a number, a short pause between groups, no "minus"); "ADV-082" is "A D V, 0 8 2"
+     * (a group starting with 0 is read digit by digit). Names without a number ("Office Car") stay as they are.
+     */
+    public static String spoken(String name, String language) {
+        if (name == null || name.isBlank()) {
+            return "";
+        }
+        if (!name.matches(".*\\d.*")) {
+            return name.trim().replaceAll("[-_/#]+", " ").replaceAll("\\s+", " ");
+        }
+        String pause = "ur".equals(language) ? "، " : ", ";
+        List<String> groups = new ArrayList<>();
+        String spaced = name.replaceAll("[-_/.#,:]+", " ")
+                .replaceAll("(?<=[A-Za-z])(?=\\d)|(?<=\\d)(?=[A-Za-z])", " ").trim();
+        for (String token : spaced.split("\\s+")) {
+            if (token.matches("[A-Za-z]{1,4}")) {
+                groups.add(letters(token, language));
+            } else if (token.matches("0\\d+")) {
+                groups.add(String.join(" ", token.split("")));
+            } else if (!token.isEmpty()) {
+                groups.add(token);
+            }
+        }
+        return String.join(pause, groups);
     }
 
     private record AlarmWords(String ur, String hi, String en) { }
@@ -159,51 +177,51 @@ public final class XmartVoice {
                 long speed = Math.round(knots * 1.852);
                 long limit = Math.round(event.getDouble(Position.KEY_SPEED_LIMIT) * 1.852);
                 result.put("ur", String.format(Locale.US,
-                        "توجہ فرمائیں! گاڑی %s اس وقت %d کلومیٹر فی گھنٹہ کی رفتار سے چل رہی ہے%s۔"
+                        "توجہ فرمائیں! گاڑی، %s، اس وقت %d کلومیٹر فی گھنٹہ کی رفتار سے چل رہی ہے%s۔"
                         + " براہِ کرم رفتار کم کیجیے۔", ur, speed,
                         limit > 0 ? String.format(Locale.US, "، جبکہ مقررہ حد %d کلومیٹر فی گھنٹہ ہے", limit) : ""));
                 result.put("hi", String.format(Locale.US,
-                        "तवज्जो फ़रमाइए! गाड़ी %s इस वक़्त %d किलोमीटर फ़ी घंटा की रफ़्तार से चल रही है%s।"
+                        "तवज्जो फ़रमाइए! गाड़ी, %s, इस वक़्त %d किलोमीटर फ़ी घंटा की रफ़्तार से चल रही है%s।"
                         + " बराए करम रफ़्तार कम कीजिए।", hi, speed,
                         limit > 0 ? String.format(Locale.US, ", जबकि मुक़र्ररा हद %d किलोमीटर फ़ी घंटा है", limit)
                                 : ""));
                 result.put("en", String.format(Locale.US,
-                        "Attention please. Vehicle %s is now driving at %d kilometres per hour%s. Please slow down.",
+                        "Attention please. Vehicle, %s, is now driving at %d kilometres per hour%s. Please slow down.",
                         en, speed, limit > 0 ? String.format(Locale.US, ", while the limit is %d", limit) : ""));
             }
             case "geofenceEnter" -> {
-                result.put("ur", "توجہ فرمائیں! گاڑی " + ur + " "
+                result.put("ur", "توجہ فرمائیں! گاڑی، " + ur + "، "
                         + (hasPlace ? spoken(geofence, "ur") : "مقررہ علاقے") + " کی حدود میں داخل ہو چکی ہے۔");
-                result.put("hi", "तवज्जो फ़रमाइए! गाड़ी " + hi + " "
+                result.put("hi", "तवज्जो फ़रमाइए! गाड़ी, " + hi + ", "
                         + (hasPlace ? spoken(geofence, "hi") : "मुक़र्ररा इलाक़े")
                         + " की हुदूद में दाख़िल हो चुकी है।");
                 result.put("en", "Attention please. Vehicle " + en + " has entered "
                         + (hasPlace ? spoken(geofence, "en") : "the geofence") + ".");
             }
             case "geofenceExit" -> {
-                result.put("ur", "توجہ فرمائیں! گاڑی " + ur + " "
+                result.put("ur", "توجہ فرمائیں! گاڑی، " + ur + "، "
                         + (hasPlace ? spoken(geofence, "ur") : "مقررہ علاقے") + " کی حدود سے باہر نکل چکی ہے۔");
-                result.put("hi", "तवज्जो फ़रमाइए! गाड़ी " + hi + " "
+                result.put("hi", "तवज्जो फ़रमाइए! गाड़ी, " + hi + ", "
                         + (hasPlace ? spoken(geofence, "hi") : "मुक़र्ररा इलाक़े")
                         + " की हुदूद से बाहर निकल चुकी है।");
                 result.put("en", "Attention please. Vehicle " + en + " has left "
                         + (hasPlace ? spoken(geofence, "en") : "the geofence") + ".");
             }
             case "ignitionOn" -> {
-                result.put("ur", "اطلاع: گاڑی " + ur + " کا انجن اسٹارٹ کر دیا گیا ہے۔");
-                result.put("hi", "इत्तिला: गाड़ी " + hi + " का इंजन स्टार्ट कर दिया गया है।");
+                result.put("ur", "اطلاع: گاڑی، " + ur + "، کا انجن اسٹارٹ کر دیا گیا ہے۔");
+                result.put("hi", "इत्तिला: गाड़ी, " + hi + ", का इंजन स्टार्ट कर दिया गया है।");
                 result.put("en", "Notice. Vehicle " + en + ": the engine has been started.");
             }
             case "ignitionOff" -> {
-                result.put("ur", "اطلاع: گاڑی " + ur + " کا انجن بند کر دیا گیا ہے۔");
-                result.put("hi", "इत्तिला: गाड़ी " + hi + " का इंजन बंद कर दिया गया है।");
+                result.put("ur", "اطلاع: گاڑی، " + ur + "، کا انجن بند کر دیا گیا ہے۔");
+                result.put("hi", "इत्तिला: गाड़ी, " + hi + ", का इंजन बंद कर दिया गया है।");
                 result.put("en", "Notice. Vehicle " + en + ": the engine has been switched off.");
             }
             default -> {
                 AlarmWords words = ALARMS.getOrDefault(event.getString(Position.KEY_ALARM), ANY_ALARM);
-                result.put("ur", "خبردار! گاڑی " + ur + " سے " + words.ur()
+                result.put("ur", "خبردار! گاڑی، " + ur + "، سے " + words.ur()
                         + " کا الارم موصول ہوا ہے۔ براہِ کرم فوری توجہ دیجیے۔");
-                result.put("hi", "ख़बरदार! गाड़ी " + hi + " से " + words.hi()
+                result.put("hi", "ख़बरदार! गाड़ी, " + hi + ", से " + words.hi()
                         + " का अलार्म मौसूल हुआ है। बराए करम फ़ौरन तवज्जो दीजिए।");
                 result.put("en", "Warning! Vehicle " + en + " reports a " + words.en()
                         + " alarm. Please check at once.");

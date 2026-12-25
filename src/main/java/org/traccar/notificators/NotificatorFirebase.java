@@ -43,6 +43,7 @@ import org.traccar.model.Event;
 import org.traccar.model.Geofence;
 import org.traccar.model.ObjectOperation;
 import org.traccar.model.Position;
+import org.traccar.model.Server;
 import org.traccar.model.User;
 import org.traccar.notification.NotificationFormatter;
 import org.traccar.notification.NotificationMessage;
@@ -113,7 +114,8 @@ public class NotificatorFirebase extends Notificator {
 
     // voice alert: a separate data-only message the app speaks (XmVoiceMessagingService), even when it is closed
     private void sendVoice(User user, Event event, Position position, List<String> tokens) {
-        if (!XmartVoice.wanted(cacheManager.getServer(), user, event)) {
+        Server server = cacheManager.getServer();
+        if (!XmartVoice.wanted(server, user, event)) {
             return;
         }
         Device device = cacheManager.getObject(Device.class, event.getDeviceId());
@@ -132,8 +134,9 @@ public class NotificatorFirebase extends Notificator {
                 .putData("xmSpeakUr", texts.get("ur"))
                 .putData("xmSpeakHi", texts.get("hi"))
                 .putData("xmSpeakEn", texts.get("en"))
-                .putData("xmSpeakLang", "en".equals(user.getString(XmartVoice.KEY_LANGUAGE)) ? "en" : "ur");
-        String voiceName = user.getString(XmartVoice.KEY_VOICE);
+                .putData("xmSpeakLang", "en".equals(XmartVoice.setting(server, user, XmartVoice.KEY_LANGUAGE))
+                        ? "en" : "ur");
+        String voiceName = XmartVoice.setting(server, user, XmartVoice.KEY_VOICE);
         if (voiceName != null && !voiceName.isEmpty()) {
             voice.putData("xmSpeakVoice", voiceName);
         }

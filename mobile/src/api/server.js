@@ -13,7 +13,42 @@ export const setBase = (url) => {
 const shortPath = (path) => path.split('?')[0];
 
 // Every request has a time limit so a stalled connection never leaves a screen waiting forever.
-export async function api(path, { timeout = 20000, raw = false, ...options } = {}) {
+// signed out on the server (app just opened, or the server restarted): sign in again once with the saved
+// token, shared by all requests that fail at the same moment
+let relogin = null;
+async function signInAgain() {
+  if (!relogin) {
+    relogin = (async () => {
+      try {
+        const saved = await SecureStore.getItemAsync(SESSION_KEY);
+        const token = saved ? JSON.parse(saved).token : null;
+        if (!token) return false;
+        const response = await fetch(`${base}/api/session?token=${encodeURIComponent(token)}`, {
+          credentials: 'include',
+          headers: { Accept: 'application/json' },
+        });
+        return response.ok;
+      } catch {
+        return false;
+      } finally {
+        setTimeout(() => {
+          relogin = null;
+        }, 2000);
+      }
+    })();
+  }
+  return relogin;
+}
+
+// a short message for the screen: the first line of the server's answer, never a whole Java stack trace
+const shortMessage = (text, status) => {
+  const first = String(text || '').split('\n')[0].trim();
+  const clean = first.replace(/^[\w.$]+(Exception|Error):\s*/, '');
+  if (!clean || /^<|<html/i.test(clean)) return `HTTP ${status}`;
+  return clean.slice(0, 200);
+};
+
+export async function api(path, { timeout = 20000, raw = false, retried = false, ...options } = {}) {
   let response;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeout);
@@ -31,10 +66,13 @@ export async function api(path, { timeout = 20000, raw = false, ...options } = {
   } finally {
     clearTimeout(timer);
   }
+  if (response.status === 401 && !retried && !path.startsWith('api/session') && (await signInAgain())) {
+    return api(path, { timeout, raw, retried: true, ...options });
+  }
   if (!response.ok) {
     const text = await response.text();
     logError('api', `${options.method || 'GET'} ${shortPath(path)} HTTP ${response.status}`, text.slice(0, 200));
-    const error = new Error(text || `HTTP ${response.status}`);
+    const error = new Error(response.status === 401 ? 'Signed out. Pull down to try again.' : shortMessage(text, response.status));
     error.status = response.status;
     throw error;
   }

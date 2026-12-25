@@ -27,7 +27,7 @@ public class XmartVoiceTest {
         Event enter = new Event(Event.TYPE_GEOFENCE_ENTER, 1);
         assertTrue(XmartVoice.texts(enter, "LEA-4521", null, "Office").get("ur").contains("Office کی حدود میں داخل"));
         String line = XmartVoice.texts(event, "LEA-4521", position, null).get("ur");
-        assertTrue(line.contains("ایل ای اے 4521"), line);
+        assertTrue(line.contains("گاڑی، ایل ای اے، 4521، اس وقت"), line);
         assertFalse(line.contains("-"));
 
         Event alarm = new Event(Event.TYPE_ALARM, 1);
@@ -56,11 +56,13 @@ public class XmartVoiceTest {
 
     @Test
     public void testSpoken() {
-        assertEquals("L E A 4521", XmartVoice.spoken("LEA-4521", "en"));
-        assertEquals("L E A 19961", XmartVoice.spoken("LEA19961", "en"));
-        assertEquals("ایل ای اے 19961", XmartVoice.spoken("LEA-19961", "ur"));
+        assertEquals("L E A, 4521", XmartVoice.spoken("LEA-4521", "en"));
+        assertEquals("L E A, 19961", XmartVoice.spoken("LEA19961", "en"));
+        assertEquals("L E A, 19, 961", XmartVoice.spoken("LEA-19-961", "en"));
+        assertEquals("A D V, 0 8 2", XmartVoice.spoken("ADV-082", "en"));
+        assertEquals("ایل ای اے، 19961", XmartVoice.spoken("LEA-19961", "ur"));
+        assertEquals("एल ई, 8720", XmartVoice.spoken("le 8720", "hi"));
         assertEquals("Office Car", XmartVoice.spoken("Office Car", "en"));
-        assertEquals("L E A 4521", XmartVoice.spoken("lea-4521", "en"));
     }
 
 }

@@ -85,13 +85,15 @@ object XmVoice {
         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
         .build()
     )
-    tts.setSpeechRate(0.95f)
+    tts.setSpeechRate(0.85f)
     tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
       override fun onStart(utteranceId: String?) {}
-      override fun onDone(utteranceId: String?) { done.countDown() }
+      override fun onDone(utteranceId: String?) { if (utteranceId != "xm-pause") done.countDown() }
       @Deprecated("Deprecated in Java")
-      override fun onError(utteranceId: String?) { done.countDown() }
+      override fun onError(utteranceId: String?) { if (utteranceId != "xm-pause") done.countDown() }
     })
+    // a short silence first, so the start of the sentence is not cut off
+    tts.playSilentUtterance(400, TextToSpeech.QUEUE_ADD, "xm-pause")
     tts.speak(text, TextToSpeech.QUEUE_ADD, Bundle(), "xm" + System.currentTimeMillis())
     done.await(25, TimeUnit.SECONDS)
   }
