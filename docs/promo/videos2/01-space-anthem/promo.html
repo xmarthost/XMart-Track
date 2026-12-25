@@ -1,0 +1,778 @@
+<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;overflow:hidden;background:#000}</style></head>
+<body><canvas id="c"></canvas>
+<script src="../shared/d3.min.js"></script><script src="../shared/topojson-client.min.js"></script>
+<script src="../shared/world50.js"></script><script src="../shared/kit.js"></script>
+<script>
+// XMart Track promo 1 — "From Space to Your Street" (brand anthem), 1080x1920, 60 s, English.
+const c = document.getElementById('c'); c.width = innerWidth; c.height = innerHeight;
+const ctx = c.getContext('2d'), W = c.width, H = c.height;
+const K = KIT, C = K.C, S = Math.min(W, H) / 1080;
+const buf = document.createElement('canvas'); buf.width = W; buf.height = H; const bctx = buf.getContext('2d');
+const A = '../shared/assets/';
+window.READY = K.load({
+  carG: A + 'car-moving@2x.png', carR: A + 'car-offline@2x.png',
+  carB: A + 'vehicles/sedan-blue.png', carO: A + 'vehicles/sedan-orange.png', carW: A + 'vehicles/suv-white.png',
+  carS: A + 'vehicles/sedan-silver.png', carRed: A + 'vehicles/sedan-red.png', pick: A + 'vehicles/pickup-white.png',
+  truck: A + 'vehicles/truck-orange.png', bus: A + 'vehicles/bus-green.png', bike: A + 'vehicles/motorcycle-red.png',
+  van: A + 'vehicles/van-white.png', suvB: A + 'vehicles/suv-black.png', rick: A + 'vehicles/rickshaw-green.png',
+});
+const P = K.prog, E = K.ease, O = K.out, B = K.back, L = K.lerp;
+const clamp = K.clamp;
+
+// ---------- small helpers ----------
+function T(cx, str, x, y, o = {}) { return K.text(cx, str, x, y, Object.assign({ baseline: 'alphabetic' }, o)); }
+function rrect(cx, x, y, w, h, r, fill, stroke, lw = 1) { K.rr(cx, x, y, w, h, r); if (fill) { cx.fillStyle = fill; cx.fill(); } if (stroke) { cx.strokeStyle = stroke; cx.lineWidth = lw; cx.stroke(); } }
+function circle(cx, x, y, r, fill, stroke, lw = 1) { cx.beginPath(); cx.arc(x, y, r, 0, 6.2832); if (fill) { cx.fillStyle = fill; cx.fill(); } if (stroke) { cx.strokeStyle = stroke; cx.lineWidth = lw; cx.stroke(); } }
+function withA(cx, a, fn) { if (a <= 0.003) return; cx.save(); cx.globalAlpha *= Math.min(1, a); fn(); cx.restore(); }
+let rs = 1; const rnd = () => { rs = (rs * 16807) % 2147483647; return (rs - 1) / 2147483646; };
+function pill(cx, x, y, txt, { bg = C.moving, fg = '#fff', size = 22, pad = 14, h = 0, align = 'left', weight = 800 } = {}) {
+  K.font(cx, size, weight); const w = cx.measureText(txt).width + pad * 2; const hh = h || size * 1.6;
+  const x0 = align === 'center' ? x - w / 2 : align === 'right' ? x - w : x;
+  rrect(cx, x0, y, w, hh, hh / 2, bg); cx.fillStyle = fg; cx.textAlign = 'center'; cx.textBaseline = 'middle';
+  cx.fillText(txt, x0 + w / 2, y + hh / 2 + size * 0.04); cx.textBaseline = 'alphabetic'; return w;
+}
+function img(cx, name, x, y, size, ang = 0, alpha = 1) {
+  const im = K.img[name]; if (!im) return; cx.save(); cx.globalAlpha *= alpha; cx.translate(x, y); cx.rotate(ang);
+  cx.drawImage(im, -size / 2, -size / 2, size, size); cx.restore();
+}
+function logoIcon(cx, x, y, s, r = 0.22) { if (!K.img.logo) return; cx.save(); K.rr(cx, x, y, s, s, s * r); cx.clip(); cx.drawImage(K.img.logo, x, y, s, s); cx.restore(); }
+
+// simple line icons
+function icon(cx, kind, x, y, s, col = '#fff', lw = 0) {
+  cx.save(); cx.translate(x, y); cx.scale(s / 24, s / 24); cx.strokeStyle = col; cx.fillStyle = col; cx.lineWidth = lw || 2.2; cx.lineCap = 'round'; cx.lineJoin = 'round';
+  cx.beginPath();
+  switch (kind) {
+    case 'bell': cx.moveTo(-7, 5); cx.lineTo(-7, -2); cx.quadraticCurveTo(-7, -9, 0, -9); cx.quadraticCurveTo(7, -9, 7, -2); cx.lineTo(7, 5); cx.lineTo(9, 7); cx.lineTo(-9, 7); cx.closePath(); cx.fill(); cx.beginPath(); cx.arc(0, 9.5, 2.6, 0, 6.28); cx.fill(); break;
+    case 'plus': cx.moveTo(-8, 0); cx.lineTo(8, 0); cx.moveTo(0, -8); cx.lineTo(0, 8); cx.stroke(); break;
+    case 'search': cx.arc(-2, -2, 6.5, 0, 6.28); cx.moveTo(3, 3); cx.lineTo(9, 9); cx.stroke(); break;
+    case 'back': cx.moveTo(8, 0); cx.lineTo(-8, 0); cx.moveTo(-2, -6); cx.lineTo(-8, 0); cx.lineTo(-2, 6); cx.stroke(); break;
+    case 'check': cx.moveTo(-7, 0); cx.lineTo(-2, 5); cx.lineTo(8, -6); cx.stroke(); break;
+    case 'key': cx.arc(-4, 0, 5, 0, 6.28); cx.moveTo(1, 0); cx.lineTo(10, 0); cx.moveTo(7, 0); cx.lineTo(7, 4); cx.moveTo(10, 0); cx.lineTo(10, 3); cx.stroke(); break;
+    case 'gauge': cx.arc(0, 3, 9, Math.PI, 0); cx.moveTo(0, 3); cx.lineTo(6, -4); cx.stroke(); break;
+    case 'fence': cx.setLineDash([3, 3]); cx.arc(0, 0, 9, 0, 6.28); cx.stroke(); cx.setLineDash([]); cx.beginPath(); cx.arc(0, 0, 3, 0, 6.28); cx.fill(); break;
+    case 'power': cx.arc(0, 1, 8, -1.1, 4.25); cx.moveTo(0, -10); cx.lineTo(0, 0); cx.stroke(); break;
+    case 'play': cx.moveTo(-5, -8); cx.lineTo(8, 0); cx.lineTo(-5, 8); cx.closePath(); cx.fill(); break;
+    case 'history': cx.arc(0, 0, 9, -2.6, 3.4); cx.moveTo(0, -5); cx.lineTo(0, 0); cx.lineTo(4, 3); cx.stroke(); break;
+    case 'code': cx.moveTo(-4, -6); cx.lineTo(-10, 0); cx.lineTo(-4, 6); cx.moveTo(4, -6); cx.lineTo(10, 0); cx.lineTo(4, 6); cx.stroke(); break;
+    case 'nav': cx.moveTo(0, -10); cx.lineTo(8, 9); cx.lineTo(0, 4); cx.lineTo(-8, 9); cx.closePath(); cx.fill(); break;
+    case 'grid': for (const a of [-7, 2]) for (const b of [-7, 2]) { cx.rect(a, b, 5, 5); } cx.fill(); break;
+    case 'cam': K.rr(cx, -10, -6, 14, 12, 2); cx.fill(); cx.beginPath(); cx.moveTo(5, -2); cx.lineTo(11, -6); cx.lineTo(11, 6); cx.lineTo(5, 2); cx.closePath(); cx.fill(); break;
+    case 'chart': cx.rect(-9, 1, 4, 8); cx.rect(-2, -5, 4, 14); cx.rect(5, -9, 4, 18); cx.fill(); break;
+    case 'tv': K.rr(cx, -11, -8, 22, 14, 2); cx.stroke(); cx.beginPath(); cx.moveTo(-5, 10); cx.lineTo(5, 10); cx.stroke(); break;
+    case 'users': cx.arc(-4, -4, 4, 0, 6.28); cx.fill(); cx.beginPath(); cx.arc(-4, 9, 8, Math.PI, 0); cx.fill(); cx.beginPath(); cx.arc(6, -3, 3.4, 0, 6.28); cx.fill(); cx.beginPath(); cx.arc(7, 9, 6, Math.PI, 0); cx.fill(); break;
+    case 'car': K.rr(cx, -10, -2, 20, 9, 3); cx.fill(); cx.beginPath(); cx.moveTo(-7, -2); cx.lineTo(-4, -8); cx.lineTo(4, -8); cx.lineTo(7, -2); cx.fill(); cx.beginPath(); cx.fillStyle = '#fff'; cx.arc(-5, 7, 2.4, 0, 6.28); cx.arc(5, 7, 2.4, 0, 6.28); cx.fill(); break;
+    case 'truck': cx.rect(-11, -7, 14, 12); cx.rect(4, -3, 7, 8); cx.fill(); cx.beginPath(); cx.fillStyle = '#fff'; cx.arc(-6, 6, 2.4, 0, 6.28); cx.arc(6, 6, 2.4, 0, 6.28); cx.fill(); break;
+    case 'store': cx.rect(-9, -2, 18, 11); cx.fill(); cx.beginPath(); cx.moveTo(-11, -2); cx.lineTo(-8, -9); cx.lineTo(8, -9); cx.lineTo(11, -2); cx.closePath(); cx.fill(); break;
+    case 'sleep': cx.arc(0, 0, 9, 0, 6.28); cx.stroke(); cx.beginPath(); cx.moveTo(-5, -1); cx.quadraticCurveTo(-3, 2, -1, -1); cx.moveTo(1, -1); cx.quadraticCurveTo(3, 2, 5, -1); cx.moveTo(-3, 5); cx.lineTo(3, 5); cx.stroke(); break;
+    case 'msg': K.rr(cx, -10, -8, 20, 14, 4); cx.fill(); cx.beginPath(); cx.moveTo(-5, 6); cx.lineTo(-8, 11); cx.lineTo(0, 6); cx.fill(); break;
+    case 'pdf': K.rr(cx, -8, -10, 16, 20, 2); cx.stroke(); cx.beginPath(); cx.moveTo(-4, -3); cx.lineTo(4, -3); cx.moveTo(-4, 2); cx.lineTo(4, 2); cx.stroke(); break;
+  }
+  cx.restore();
+}
+
+// ---------- city map (world units) ----------
+const RH = [-380, -60, 260, 560, 900, 1200, 1520, 1840, 2150];
+const RV = [-560, -260, 100, 420, 720, 1020, 1300, 1600];
+const MAIN_H = { 560: 'Mall Road', 1200: 'Main Boulevard' }, MAIN_V = { 420: 'Jail Road', 1020: 'Ferozepur Road' };
+const canalPts = []; for (let x = -700; x <= 1800; x += 25) canalPts.push([x, 2050 - (x + 700) * 0.78 + 70 * Math.sin(x / 260)]);
+const BLD = [], PARKS = [];
+rs = 4242;
+for (let i = 0; i < RV.length - 1; i++) for (let j = 0; j < RH.length - 1; j++) {
+  const x0 = RV[i] + 22, x1 = RV[i + 1] - 22, y0 = RH[j] + 22, y1 = RH[j + 1] - 22;
+  if (rnd() < 0.13) { PARKS.push([x0, y0, x1 - x0, y1 - y0]); continue; }
+  const nx = 2 + Math.floor(rnd() * 2), ny = 2 + Math.floor(rnd() * 2), cw = (x1 - x0) / nx, ch = (y1 - y0) / ny;
+  for (let a = 0; a < nx; a++) for (let b = 0; b < ny; b++) {
+    const w = cw * (0.62 + rnd() * 0.3), h = ch * (0.62 + rnd() * 0.3);
+    BLD.push([x0 + a * cw + (cw - w) / 2, y0 + b * ch + (ch - h) / 2, w, h, rnd()]);
+  }
+}
+const POI = [[250, 410, 'Model Town Park', '#16A34A'], [870, 760, 'Liberty Market', '#9333EA'], [560, 1060, 'City Hospital', '#DC2626'], [-120, 700, 'Bank', '#2563EB'], [1150, 1360, 'Fuel Station', '#2563EB'], [560, 120, 'Gulberg', '#64748B']];
+const THEMES = {
+  light: { bg: '#EEF0F3', bld: '#DCE0E6', park: '#CDEBD3', road: '#FFFFFF', casing: '#D3D9E1', main: '#FFFFFF', mainCase: '#C9D1DB', water: '#A7D8F2', bank: '#D6EDDA', label: '#6B7280' },
+  dusk: { bg: '#0C1626', bld: '#16243A', park: '#0F2A22', road: '#23344D', casing: '#0C1626', main: '#3A3A4A', mainCase: '#0C1626', water: '#0E3557', bank: '#10261F', label: '#8FA3BF' },
+  sat: { bg: '#3B4A35', bld: '#6B6A60', park: '#2F5A2F', road: '#9A9A92', casing: '#55574F', main: '#B8B3A3', mainCase: '#55574F', water: '#2B5068', bank: '#36502F', label: '#F1F5F9' },
+};
+function drawCity(cx, vw, vh, view, th, u, { labels = true, glow = false, windows = false } = {}) {
+  const t = THEMES[th];
+  cx.save(); cx.fillStyle = t.bg; cx.fillRect(0, 0, vw, vh);
+  cx.translate(vw / 2, vh / 2); cx.rotate(view.r || 0); cx.scale(view.z, view.z); cx.translate(-view.x, -view.y);
+  const z = view.z;
+  for (const p of PARKS) { cx.fillStyle = t.park; cx.fillRect(p[0], p[1], p[2], p[3]); if (th !== 'dusk') { cx.fillStyle = th === 'sat' ? '#24502A' : '#BFE3C6'; for (let k = 0; k < 6; k++) { cx.beginPath(); cx.arc(p[0] + p[2] * ((k * 37) % 100) / 100, p[1] + p[3] * ((k * 61) % 100) / 100, 16, 0, 6.28); cx.fill(); } } }
+  for (const b of BLD) {
+    cx.fillStyle = th === 'sat' ? (b[4] < 0.5 ? '#7A776B' : '#8E8A7C') : t.bld; cx.fillRect(b[0], b[1], b[2], b[3]);
+    if (windows && b[4] > 0.35) { cx.fillStyle = b[4] > 0.7 ? 'rgba(255,196,110,.55)' : 'rgba(255,214,150,.3)'; for (let k = 0; k < 4; k++) cx.fillRect(b[0] + 6 + (k * 23) % Math.max(10, b[2] - 12), b[1] + 8 + ((k * 41) % Math.max(10, b[3] - 16)), 7, 5); }
+  }
+  // canal
+  cx.lineCap = 'round'; cx.lineJoin = 'round';
+  const cp = () => { cx.beginPath(); canalPts.forEach((p, i) => (i ? cx.lineTo(p[0], p[1]) : cx.moveTo(p[0], p[1]))); };
+  cp(); cx.strokeStyle = t.bank; cx.lineWidth = 120; cx.stroke(); cp(); cx.strokeStyle = t.water; cx.lineWidth = 44; cx.stroke();
+  // roads
+  const roadPass = (wmul, colMinor, colMain) => {
+    for (const y of RH) { const m = MAIN_H[y]; cx.strokeStyle = m ? colMain : colMinor; cx.lineWidth = (m ? 46 : 26) * wmul; cx.beginPath(); cx.moveTo(-900, y); cx.lineTo(2000, y); cx.stroke(); }
+    for (const x of RV) { const m = MAIN_V[x]; cx.strokeStyle = m ? colMain : colMinor; cx.lineWidth = (m ? 46 : 26) * wmul; cx.beginPath(); cx.moveTo(x, -700); cx.lineTo(x, 2400); cx.stroke(); }
+    for (const off of [-70, 70]) { cx.beginPath(); canalPts.forEach((p, i) => (i ? cx.lineTo(p[0] + off * 0.6, p[1] + off * 0.8) : cx.moveTo(p[0] + off * 0.6, p[1] + off * 0.8))); cx.strokeStyle = colMinor; cx.lineWidth = 22 * wmul; cx.stroke(); }
+  };
+  cx.lineCap = 'butt';
+  roadPass(1.25, t.casing, t.mainCase); roadPass(1, t.road, th === 'light' ? '#FFF6D6' : t.main);
+  if (glow) { // dusk street light glow on main roads
+    cx.save(); cx.globalCompositeOperation = 'lighter';
+    for (const y of Object.keys(MAIN_H)) { cx.strokeStyle = 'rgba(255,150,50,.22)'; cx.lineWidth = 90; cx.beginPath(); cx.moveTo(-900, +y); cx.lineTo(2000, +y); cx.stroke(); }
+    for (const x of Object.keys(MAIN_V)) { cx.strokeStyle = 'rgba(255,150,50,.22)'; cx.lineWidth = 90; cx.beginPath(); cx.moveTo(+x, -700); cx.lineTo(+x, 2400); cx.stroke(); }
+    cx.fillStyle = 'rgba(255,190,90,.9)';
+    for (const y of [...Object.keys(MAIN_H)].map(Number)) for (let x = -880; x < 2000; x += 70) { cx.beginPath(); cx.arc(x, y - 30, 4, 0, 6.28); cx.arc(x + 35, y + 30, 4, 0, 6.28); cx.fill(); }
+    for (const x of [...Object.keys(MAIN_V)].map(Number)) for (let y = -680; y < 2400; y += 70) { cx.beginPath(); cx.arc(x - 30, y, 4, 0, 6.28); cx.arc(x + 30, y + 35, 4, 0, 6.28); cx.fill(); }
+    cx.restore();
+  }
+  if (labels) {
+    const fs = Math.max(14, 13 / z) ;
+    cx.fillStyle = t.label; K.font(cx, fs, 700); cx.textAlign = 'center';
+    for (const [y, n] of Object.entries(MAIN_H)) for (const x of [-100, 880]) cx.fillText(n, x, +y + fs * 0.35);
+    for (const [x, n] of Object.entries(MAIN_V)) { cx.save(); cx.translate(+x, 1050); cx.rotate(-Math.PI / 2); cx.fillText(n, 0, fs * 0.35); cx.restore(); }
+    cx.save(); cx.translate(470, 1525); cx.rotate(-0.66); cx.fillStyle = th === 'dusk' ? '#5D87B0' : '#3A86B5'; cx.fillText('Canal Road', 0, -48); cx.restore();
+    for (const [x, y, n, col] of POI) { cx.fillStyle = col; cx.beginPath(); cx.arc(x, y, 7 / z * 1.2, 0, 6.28); cx.fill(); cx.strokeStyle = '#fff'; cx.lineWidth = 2 / z; cx.stroke(); cx.fillStyle = th === 'dusk' ? '#B6C4D8' : col; K.font(cx, fs * 0.9, 700); cx.textAlign = 'left'; cx.fillText(n, x + 11 / z * 1.2, y + fs * 0.3); cx.textAlign = 'center'; }
+  }
+  cx.restore();
+}
+function worldToScreen(view, vw, vh, x, y) { return [(x - view.x) * view.z + vw / 2, (y - view.y) * view.z + vh / 2]; }
+
+// routes (closed loops along roads, right-hand lanes)
+function mkRoute(pts) { const segs = []; let tot = 0; for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length]; const l = Math.hypot(b[0] - a[0], b[1] - a[1]); segs.push([a, b, tot, l]); tot += l; } return { segs, tot }; }
+function routeAt(r, s) { s = ((s % r.tot) + r.tot) % r.tot; for (const [a, b, s0, l] of r.segs) if (s < s0 + l) { const k = (s - s0) / l; return [L(a[0], b[0], k), L(a[1], b[1], k), Math.atan2(b[1] - a[1], b[0] - a[0]) + Math.PI / 2]; } const sg = r.segs[0]; return [sg[0][0], sg[0][1], 0]; }
+const R = [
+  mkRoute([[-560, 568], [1600, 568], [1600, 552], [-560, 552]]),          // Mall Road long loop
+  mkRoute([[420 + 8, -380], [420 + 8, 2150], [420 - 8, 2150], [420 - 8, -380]]),
+  mkRoute([[100, 260], [720, 260], [720, 900], [100, 900]]),
+  mkRoute([[1020 - 8, 2150], [1020 - 8, -380], [1020 + 8, -380], [1020 + 8, 2150]]),
+  mkRoute([[-260, 1200], [1300, 1200], [1300, 1520], [-260, 1520]]),
+  mkRoute([[720, -60], [1300, -60], [1300, 560], [720, 560]]),
+  mkRoute([[-560, 1208], [1600, 1208], [1600, 1192], [-560, 1192]]),
+  mkRoute([[100, 900], [100, 1840], [720, 1840], [720, 900]]),
+  mkRoute([[-260, -60], [420, -60], [420, 260], [-260, 260]]),
+  mkRoute([[1300, 900], [1600, 900], [1600, 1840], [1300, 1840]]),
+];
+const CARS = [ // route, start, speed, image, size
+  [0, 0, 120, 'carG', 44], [0, 900, 140, 'carS', 40], [0, 1900, 110, 'carW', 40], [1, 300, 115, 'pick', 44], [1, 1700, 130, 'carRed', 40],
+  [2, 0, 90, 'carB', 40], [3, 500, 125, 'truck', 52], [3, 2600, 105, 'carS', 40], [4, 200, 100, 'bus', 56], [5, 100, 95, 'carO', 40],
+  [6, 400, 135, 'suvB', 44], [6, 2100, 120, 'van', 44], [7, 600, 85, 'bike', 34], [8, 0, 90, 'rick', 36], [9, 300, 100, 'carW', 40], [4, 1900, 110, 'carG', 42],
+];
+function drawCars(cx, vw, vh, view, u, { lights = false, scale = 1 } = {}) {
+  cx.save(); cx.translate(vw / 2, vh / 2); cx.scale(view.z, view.z); cx.translate(-view.x, -view.y);
+  for (const [ri, s0, sp, im, sz] of CARS) {
+    const [x, y, a] = routeAt(R[ri], s0 + sp * u);
+    if (lights) { cx.save(); cx.translate(x, y); cx.rotate(a); const g = cx.createRadialGradient(0, -sz * 0.9, 2, 0, -sz * 0.9, sz * 1.6); g.addColorStop(0, 'rgba(255,240,190,.55)'); g.addColorStop(1, 'rgba(255,240,190,0)'); cx.fillStyle = g; cx.beginPath(); cx.moveTo(-sz * 0.3, -sz * 0.4); cx.lineTo(-sz * 0.9, -sz * 2.4); cx.lineTo(sz * 0.9, -sz * 2.4); cx.lineTo(sz * 0.3, -sz * 0.4); cx.fill(); cx.fillStyle = 'rgba(255,40,40,.8)'; cx.fillRect(-sz * 0.3, sz * 0.45, sz * 0.15, 4); cx.fillRect(sz * 0.15, sz * 0.45, sz * 0.15, 4); cx.restore(); }
+    img(cx, im, x, y, sz * scale, a);
+  }
+  cx.restore();
+}
+
+// ---------- phone screen parts (design units: 390 wide) ----------
+function statusBar(cx, w, { dark = false, time = '9:41' } = {}) {
+  const p = w / 390; const col = dark ? '#fff' : '#0F172A';
+  K.font(cx, 15 * p, 700); cx.fillStyle = col; cx.textAlign = 'left'; cx.fillText(time, 26 * p, 30 * p);
+  cx.textAlign = 'right'; K.font(cx, 13 * p, 700); cx.fillText('4G', 300 * p, 30 * p);
+  for (let i = 0; i < 4; i++) cx.fillRect(306 * p + i * 5 * p, 30 * p - (4 + i * 3) * p, 3.4 * p, (4 + i * 3) * p);
+  rrect(cx, 332 * p, 18 * p, 34 * p, 15 * p, 4 * p, null, col, 1.4 * p); cx.fillStyle = col; cx.fillRect(334.5 * p, 20.5 * p, 24 * p, 10 * p);
+}
+function appHeader(cx, w, title = 'XMart Track', { tabs = ['List', 'Map'], active = 0, y = 44 } = {}) {
+  const p = w / 390; cx.fillStyle = '#fff'; cx.fillRect(0, 0, w, (y + 92) * p);
+  statusBar(cx, w);
+  logoIcon(cx, 18 * p, (y + 10) * p, 30 * p, 0.25);
+  T(cx, title, 58 * p, (y + 32) * p, { size: 19 * p, weight: 800, color: C.ink, align: 'left' });
+  icon(cx, 'bell', 330 * p, (y + 25) * p, 20 * p, C.ink); icon(cx, 'plus', 362 * p, (y + 25) * p, 20 * p, C.ink);
+  if (tabs) {
+    tabs.forEach((tb, i) => { const tx = w / tabs.length * (i + 0.5); T(cx, tb, tx, (y + 76) * p, { size: 16 * p, weight: 700, color: i === active ? C.teal : '#64748B' }); });
+    cx.fillStyle = C.teal; const tw = w / tabs.length; rrect(cx, tw * active + tw * 0.2, (y + 88) * p, tw * 0.6, 3 * p, 2 * p, C.teal);
+    cx.fillStyle = '#E5E7EB'; cx.fillRect(0, (y + 91) * p, w, 1 * p);
+  }
+}
+const STATUS = { Moving: C.moving, Idle: C.idle, Static: C.stopped, Offline: C.offline, 'Engine OFF': C.offline };
+function vehRow(cx, w, y, r, p) {
+  // r: {name, sub, status, right, im, dur}
+  const col = STATUS[r.status] || C.moving;
+  rrect(cx, 12 * p, y, w - 24 * p, 84 * p, 16 * p, '#fff'); cx.save(); cx.shadowColor = 'rgba(15,23,42,.06)'; cx.restore();
+  circle(cx, 52 * p, y + 34 * p, 24 * p, col + '22', col, 2.6 * p);
+  img(cx, r.im, 52 * p, y + 34 * p, 34 * p);
+  pill(cx, 52 * p, y + 60 * p, r.dur, { bg: '#fff', fg: col, size: 10.5 * p, pad: 6 * p, h: 17 * p, align: 'center' });
+  rrect(cx, 52 * p - 1, y + 60 * p, 1, 1, 0); // noop
+  cx.strokeStyle = col; cx.lineWidth = 1.4 * p; K.font(cx, 10.5 * p, 800); const dw = cx.measureText(r.dur).width + 12 * p; K.rr(cx, 52 * p - dw / 2, y + 60 * p, dw, 17 * p, 8.5 * p); cx.stroke();
+  T(cx, r.name, 90 * p, y + 28 * p, { size: 17 * p, weight: 800, color: C.ink, align: 'left' });
+  T(cx, r.sub, 90 * p, y + 49 * p, { size: 12.5 * p, weight: 500, color: '#475569', align: 'left' });
+  T(cx, r.sub2 || '', 90 * p, y + 69 * p, { size: 12.5 * p, weight: 600, color: '#334155', align: 'left' });
+  T(cx, r.status, w - 26 * p, y + 26 * p, { size: 13.5 * p, weight: 800, color: col, align: 'right' });
+  if (r.right) T(cx, r.right, w - 26 * p, y + 66 * p, { size: 14 * p, weight: 800, color: col, align: 'right' });
+}
+
+// ---------- caption (tag pill + big headline + sub), keeps inside the 9:16 safe area ----------
+function caption(cx, a, tag, tagCol, head, sub, { y = 218, size = 64 } = {}) {
+  if (a <= 0.01) return;
+  cx.save(); cx.globalAlpha *= a; const dy = (1 - O(clamp(a))) * 26;
+  if (tag) pill(cx, W / 2, y + dy, tag, { bg: tagCol, size: 26, pad: 22, align: 'center', weight: 800 });
+  const hh = T(cx, head, W / 2, y + 112 + dy, { size, weight: 900, color: '#fff', maxW: 980, lh: 1.12, shadow: 18 });
+  if (sub) T(cx, sub, W / 2, y + 112 + hh + 4 + dy, { size: 34, weight: 600, color: '#BFEAF0', maxW: 940, shadow: 10 });
+  cx.restore();
+}
+function tealBg(cx, u, { tint = 0 } = {}) {
+  const g = cx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#0A3F46'); g.addColorStop(0.5, '#062E35'); g.addColorStop(1, '#031A20');
+  cx.fillStyle = g; cx.fillRect(0, 0, W, H);
+  cx.save(); cx.strokeStyle = 'rgba(120,220,230,.06)'; cx.lineWidth = 2; const off = (u * 30) % 120;
+  for (let x = -120 + off; x < W + 120; x += 120) { cx.beginPath(); cx.moveTo(x, 0); cx.lineTo(x - 300, H); cx.stroke(); }
+  cx.restore();
+  const rg = cx.createRadialGradient(W / 2, H * 0.55, 50, W / 2, H * 0.55, 900); rg.addColorStop(0, 'rgba(0,160,170,.28)'); rg.addColorStop(1, 'rgba(0,160,170,0)');
+  cx.fillStyle = rg; cx.fillRect(0, 0, W, H);
+}
+// phone with pseudo-3D: yaw squashes x and adds a side shading
+function phone3d(cx, x, y, w, draw, { tilt = 0, yaw = 0, scale = 1, alpha = 1 } = {}) {
+  const h = w * 2.08;
+  cx.save(); cx.translate(x + w / 2, y + h / 2); cx.scale(scale * Math.cos(yaw), scale); cx.translate(-(x + w / 2), -(y + h / 2));
+  K.phone(cx, x, y, w, (sc, ww, hh) => { sc.shadowColor = 'transparent'; sc.shadowBlur = 0; sc.shadowOffsetY = 0; draw(sc, ww, hh); }, { tilt, alpha });
+  if (Math.abs(yaw) > 0.01) { cx.save(); cx.translate(x + w / 2, y + h / 2); cx.rotate(tilt); const g = cx.createLinearGradient(-w / 2, 0, w / 2, 0); const k = Math.min(0.35, Math.abs(yaw)); if (yaw > 0) { g.addColorStop(0, `rgba(0,0,0,${k})`); g.addColorStop(1, 'rgba(0,0,0,0)'); } else { g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, `rgba(0,0,0,${k})`); } cx.fillStyle = g; K.rr(cx, -w / 2, -h / 2, w, h, w * 0.13); cx.fill(); cx.restore(); }
+  cx.restore();
+}
+function tapAt(cx, x, y, u, t0, t1, from) { // pointer moves from `from` to (x,y) over t0..t0+0.6, taps at t1
+  const k = E(P(u, t0, t0 + 0.6)); if (u < t0 - 0.2) return; const fx = from ? from[0] : x + 160, fy = from ? from[1] : y + 260;
+  withA(cx, P(u, t0 - 0.2, t0) * (1 - P(u, t1 + 0.6, t1 + 0.9)), () => K.pointer(cx, L(fx, x, k), L(fy, y, k), u, t1, { kind: 'tap', S: 1.3 }));
+}
+
+// ======================= SCENES =======================
+// 1) 0–8: satellite → Earth → Lahore
+function sEarth(cx, u) {
+  K.earth(cx, W, H, u, { city: 'lahore', cityName: 'Lahore', satellites: true, hud: true, dur: 8, startFromSatellite: true });
+  // extra glint on the satellite's solar panels during the pull-back
+  const gl = 1 - P(u, 0.2, 1.6);
+  if (gl > 0) { cx.save(); cx.globalCompositeOperation = 'lighter'; const gx = W / 2 + 40 + 220 * (1 - P(u, 0, 1.6)), gy = H * 0.3; const g = cx.createRadialGradient(gx, gy, 2, gx, gy, 260); g.addColorStop(0, `rgba(255,240,200,${0.7 * gl * (0.6 + 0.4 * Math.sin(u * 9))})`); g.addColorStop(1, 'rgba(255,240,200,0)'); cx.fillStyle = g; cx.fillRect(gx - 300, gy - 300, 600, 600); cx.restore(); }
+  const c1 = K.fade(u, 0.3, 0.8, 2.3, 2.7), c2 = K.fade(u, 2.7, 3.1, 4.8, 5.2);
+  const box = (a, head, sub) => withA(cx, a, () => {
+    const y = 1440; rrect(cx, 70, y, W - 140, 170, 30, 'rgba(2,12,28,.72)', 'rgba(110,225,235,.35)', 2);
+    T(cx, head, W / 2, y + 72, { size: 50, weight: 900, maxW: W - 200, lh: 1.1 });
+    T(cx, sub, W / 2, y + 136, { size: 30, weight: 600, color: '#9FE3EA' });
+  });
+  box(c1, '31 satellites.', 'Watching over every road.');
+  box(c2, 'One signal. One location.', 'Every second.');
+}
+// 2) 8–11.2: logo
+function sLogo(cx, u) {
+  K.logo(cx, W, H, u, { tagline: 'Smart GPS Tracking', sub: "Pakistan's own tracking platform", dur: 3.4 });
+  const f = 1 - P(u, 0, 0.35); if (f > 0) { cx.fillStyle = `rgba(255,255,255,${f})`; cx.fillRect(0, 0, W, H); }
+}
+// 3) 11–17: live tracking
+const LIVE_ROWS = [
+  { name: 'LEA-4521 Hilux', sub: 'ACC ON • Mall Road, Lahore', status: 'Moving', im: 'pick', dur: '24m10s' },
+  { name: 'Corolla 22', sub: 'ACC ON • Gulberg', sub2: 'Idle 12 min', status: 'Idle', im: 'carO', dur: '12m' },
+  { name: 'Civic 19', sub: 'ACC OFF • Model Town', sub2: 'Parked 2h 14m', status: 'Static', im: 'carB', dur: '2h14m' },
+  { name: 'TRK-07 Hino', sub: 'ACC ON • Ferozepur Road', status: 'Moving', im: 'truck', dur: '1h05m' },
+  { name: 'Bike MNA-44', sub: 'Last seen yesterday', sub2: 'No signal 1d 3h', status: 'Offline', im: 'carR', dur: '1d3h' },
+];
+function sLive(cx, u) {
+  const t = 11 + u;
+  const view = { x: 560 + u * 22, y: 760 + u * 10, z: 0.95 + u * 0.02, r: -0.08 };
+  drawCity(cx, W, H, view, 'dusk', t, { labels: false, glow: true, windows: true });
+  cx.save(); cx.translate(W / 2, H / 2); cx.rotate(view.r); cx.translate(-W / 2, -H / 2); drawCars(cx, W, H, view, t, { lights: true }); cx.restore();
+  const vg = cx.createLinearGradient(0, 0, 0, H); vg.addColorStop(0, 'rgba(4,10,20,.85)'); vg.addColorStop(0.28, 'rgba(4,10,20,.2)'); vg.addColorStop(0.8, 'rgba(4,10,20,.15)'); vg.addColorStop(1, 'rgba(4,10,20,.8)');
+  cx.fillStyle = vg; cx.fillRect(0, 0, W, H);
+  // floating chips
+  withA(cx, P(u, 1.0, 1.5), () => { pill(cx, 30, 545 - 10 * Math.sin(u * 1.5), '● LIVE • Lahore', { bg: 'rgba(22,163,74,.92)', size: 26, pad: 18 }); });
+  withA(cx, P(u, 1.6, 2.1), () => { pill(cx, W - 30, 1240 + 12 * Math.sin(u * 1.3), 'Updated 1 s ago', { bg: 'rgba(255,255,255,.92)', fg: C.ink, size: 24, pad: 18, align: 'right' }); });
+  // phone
+  const k = O(P(u, 0.0, 0.9)); const pw = 600, px = W / 2 - pw / 2, py = 500 + (1 - k) * 260;
+  phone3d(cx, px, py, pw, (sc, w, h) => liveScreen(sc, w, h, u, t), { tilt: L(0.06, -0.015, k) + 0.01 * Math.sin(u * 1.2), yaw: 0.12 * (1 - k), scale: L(0.86, 1, k) });
+  caption(cx, P(u, 0.3, 0.8), 'LIVE TRACKING', C.moving, 'Live tracking —', 'see every vehicle move');
+  const fl = 1 - P(u, 0, 0.3); if (fl > 0) { cx.fillStyle = `rgba(255,255,255,${0.9 * fl})`; cx.fillRect(0, 0, W, H); }
+}
+function liveScreen(cx, w, h, u, t) {
+  const p = w / 390;
+  cx.fillStyle = '#F1F5F9'; cx.fillRect(0, 0, w, h);
+  // map area
+  const my = 136 * p, mh = 330 * p;
+  const main = routeAt(R[0], CARS[0][1] + CARS[0][2] * t);
+  const view = { x: main[0], y: main[1] - 30, z: 0.42 * p };
+  cx.save(); cx.translate(0, my); cx.beginPath(); cx.rect(0, 0, w, mh); cx.clip();
+  drawCity(cx, w, mh, view, 'light', t, { labels: true });
+  drawCars(cx, w, mh, view, t, { scale: 1.25 });
+  // live trail of the followed car
+  cx.save(); cx.strokeStyle = C.moving; cx.lineWidth = 5 * p; cx.lineCap = 'round'; cx.beginPath();
+  for (let k = 0; k <= 30; k++) { const q = routeAt(R[0], CARS[0][1] + CARS[0][2] * (t - 3 + k * 0.1)); const s = worldToScreen(view, w, mh, q[0], q[1]); k ? cx.lineTo(s[0], s[1]) : cx.moveTo(s[0], s[1]); }
+  cx.stroke(); cx.restore();
+  const ms = worldToScreen(view, w, mh, main[0], main[1]);
+  for (let i = 0; i < 2; i++) { const kk = (u * 0.7 + i / 2) % 1; circle(cx, ms[0], ms[1], (18 + 50 * kk) * p, null, `rgba(22,163,74,${0.6 * (1 - kk)})`, 3 * p); }
+  img(cx, 'pick', ms[0], ms[1], 40 * p, main[2]);
+  const spd = Math.round(62 + 2 * Math.sin(u * 2.3));
+  withA(cx, P(u, 0.8, 1.2), () => { K.font(cx, 13 * p, 800); const lab = `LEA-4521 Hilux • ${spd} km/h`; const lw = cx.measureText(lab).width + 22 * p; rrect(cx, ms[0] - lw / 2, ms[1] - 58 * p, lw, 26 * p, 13 * p, '#fff', 'rgba(0,0,0,.08)', 1); cx.fillStyle = C.ink; cx.textAlign = 'center'; cx.fillText(lab, ms[0], ms[1] - 40 * p); });
+  // map buttons
+  for (const [i, ic] of [[0, 'grid'], [1, 'nav']]) { rrect(cx, w - 50 * p, 14 * p + i * 44 * p, 36 * p, 36 * p, 8 * p, '#fff'); icon(cx, ic, w - 32 * p, 32 * p + i * 44 * p, 16 * p, '#334155'); }
+  cx.restore();
+  appHeader(cx, w, 'XMart Track', { tabs: ['List', 'Map'], active: 1 });
+  // bottom list sheet slides up
+  const sk = O(P(u, 0.9, 1.7)); const sy = L(h, my + mh - 18 * p, sk);
+  cx.save(); cx.shadowColor = 'rgba(0,0,0,.18)'; cx.shadowBlur = 20 * p; rrect(cx, 0, sy, w, h - sy + 40, 22 * p, '#F1F5F9'); cx.restore();
+  rrect(cx, w / 2 - 22 * p, sy + 8 * p, 44 * p, 5 * p, 3 * p, '#CBD5E1');
+  // filter chips
+  const chips = [['All(5)', C.teal], ['Moving(2)', C.moving], ['Idle(1)', C.idle], ['Static(1)', C.stopped], ['Offline(1)', C.offline]];
+  let cxp = 14 * p; chips.forEach(([tx, col], i) => { const act = i === 0; cxp += pill(cx, cxp, sy + 24 * p, tx, { bg: act ? C.teal : '#fff', fg: act ? '#fff' : col, size: 12.5 * p, pad: 10 * p, h: 28 * p }) + 7 * p; });
+  LIVE_ROWS.forEach((r, i) => {
+    const rk = B(P(u, 1.4 + i * 0.32, 1.9 + i * 0.32)); if (rk <= 0) return;
+    const rr = Object.assign({}, r);
+    if (i === 0) { rr.right = `${spd} km/h`; rr.sub2 = `Today ${Math.round(84 + u * 0.6)} km`; }
+    if (i === 3) { rr.right = `${Math.round(48 + 2 * Math.sin(u * 1.7))} km/h`; rr.sub2 = 'Today 211 km'; }
+    cx.save(); cx.globalAlpha *= clamp(rk); cx.translate(0, (1 - rk) * 80 * p);
+    vehRow(cx, w, sy + 62 * p + i * 92 * p, rr, p); cx.restore();
+  });
+}
+// 4) 17–23: playback
+const KM = { 1: 105, 2: 87, 3: 0, 4: 64, 5: 121, 6: 12, 7: 96, 8: 143, 9: 77, 10: 58, 11: 0, 12: 34, 13: 88, 14: 132, 15: 101, 16: 69, 17: 0, 18: 47, 19: 115, 20: 92, 21: 73, 22: 18, 23: 142, 24: 66 };
+const PB_ROUTE = [[-260, 1520], [100, 1520], [100, 900], [420, 900], [420, 560], [1020, 560], [1020, 260], [1300, 260], [1300, -60]];
+const PB_SPEED = [38, 56, 74, 97, 62, 44, 28, 35];
+function spdCol(v) { return v < 50 ? C.moving : v < 80 ? C.idle : C.offline; }
+function sPlay(cx, u) {
+  tealBg(cx, u);
+  const k = B(P(u, 0, 0.8)); const pw = 600, px = W / 2 - pw / 2, py = 500;
+  const yaw = 0.35 * Math.cos(P(u, 0, 1.1) * Math.PI / 2) * (1 - P(u, 0, 1.1)) + 0.06 * Math.sin(u * 0.9) * P(u, 1, 2);
+  phone3d(cx, px, py + (1 - clamp(k)) * 120, pw, (sc, w, h) => playScreen(sc, w, h, u), { tilt: L(-0.12, 0.0, clamp(k)) + 0.02 * Math.sin(u * 0.8), yaw, scale: L(0.9, 1, clamp(k)) });
+  // floating chips
+  withA(cx, P(u, 3.6, 4.0), () => pill(cx, W - 60, 1420 + 10 * Math.sin(u * 2), '16x', { bg: C.orange, size: 40, pad: 26, align: 'right' }));
+  withA(cx, P(u, 4.2, 4.6), () => pill(cx, 60, 1560 + 10 * Math.sin(u * 1.6), 'P  Parking 35m', { bg: C.stopped, size: 28, pad: 20 }));
+  caption(cx, P(u, 0.2, 0.7), 'PLAYBACK', C.stopped, 'Rewind any day', 'km under every date');
+}
+function playScreen(cx, w, h, u) {
+  const p = w / 390;
+  cx.fillStyle = '#F8FAFC'; cx.fillRect(0, 0, w, h);
+  // map (phase B)
+  const mk = E(P(u, 2.4, 3.0));
+  const view = { x: 520, y: 760, z: 0.26 * p };
+  const mapH = 470 * p, mapY = 96 * p;
+  if (mk > 0) {
+    cx.save(); cx.translate(0, mapY); cx.beginPath(); cx.rect(0, 0, w, mapH); cx.clip();
+    drawCity(cx, w, mapH, view, 'light', 0, { labels: false });
+    const dk = P(u, 2.8, 5.4); const pts = PB_ROUTE.map((q) => worldToScreen(view, w, mapH, q[0], q[1]));
+    let lens = [], tot = 0; for (let i = 0; i < pts.length - 1; i++) { const l = Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]); lens.push(l); tot += l; }
+    let rem = dk * tot, head = pts[0], ang = 0;
+    cx.lineCap = 'round'; cx.lineWidth = 7 * p;
+    for (let i = 0; i < lens.length && rem > 0; i++) {
+      const f = Math.min(1, rem / lens[i]); const a = pts[i], b = pts[i + 1]; const e = [L(a[0], b[0], f), L(a[1], b[1], f)];
+      cx.strokeStyle = '#fff'; cx.lineWidth = 11 * p; cx.beginPath(); cx.moveTo(a[0], a[1]); cx.lineTo(e[0], e[1]); cx.stroke();
+      cx.strokeStyle = spdCol(PB_SPEED[i]); cx.lineWidth = 7 * p; cx.beginPath(); cx.moveTo(a[0], a[1]); cx.lineTo(e[0], e[1]); cx.stroke();
+      head = e; ang = Math.atan2(b[1] - a[1], b[0] - a[0]) + Math.PI / 2; rem -= lens[i];
+    }
+    // P pins
+    [[3, '35m', 3.6], [5, '1h 38m', 4.4]].forEach(([i, lab, t0]) => { const q = pts[i]; const pk = B(P(u, t0, t0 + 0.4)); if (pk <= 0) return; cx.save(); cx.translate(q[0], q[1] - 20 * p); cx.scale(pk, pk); pill(cx, 0, -46 * p, lab, { bg: '#fff', fg: C.ink, size: 12 * p, pad: 7 * p, align: 'center' }); circle(cx, 0, 0, 15 * p, C.stopped, '#fff', 2.5 * p); T(cx, 'P', 0, 6 * p, { size: 16 * p, weight: 900 }); cx.restore(); });
+    circle(cx, pts[0][0], pts[0][1], 8 * p, C.moving, '#fff', 3 * p);
+    if (dk > 0) img(cx, 'pick', head[0], head[1], 34 * p, ang);
+    cx.restore();
+    cx.save(); cx.globalAlpha *= 1 - mk; cx.fillStyle = '#F8FAFC'; cx.fillRect(0, mapY, w, mapH); cx.restore();
+  }
+  // header
+  cx.fillStyle = '#fff'; cx.fillRect(0, 0, w, 96 * p); statusBar(cx, w);
+  icon(cx, 'back', 28 * p, 70 * p, 22 * p, C.ink); T(cx, 'Playback', w / 2, 77 * p, { size: 19 * p, weight: 800, color: C.ink });
+  pill(cx, w - 16 * p, 58 * p, 'LEA-4521', { bg: '#E6F4F5', fg: C.teal, size: 12 * p, pad: 9 * p, align: 'right' });
+  cx.fillStyle = '#E5E7EB'; cx.fillRect(0, 95 * p, w, 1 * p);
+  // calendar (phase A) — slides away
+  const ck = E(P(u, 2.3, 2.9));
+  if (ck < 1) {
+    cx.save(); cx.translate(0, ck * 600 * p); cx.globalAlpha *= 1 - ck;
+    const cy0 = 112 * p; rrect(cx, 12 * p, cy0, w - 24 * p, 500 * p, 18 * p, '#fff', '#E2E8F0', 1.2 * p);
+    T(cx, 'December 2026', w / 2, cy0 + 40 * p, { size: 19 * p, weight: 800, color: C.ink });
+    T(cx, '‹', 40 * p, cy0 + 42 * p, { size: 30 * p, weight: 600, color: C.teal }); T(cx, '›', w - 40 * p, cy0 + 42 * p, { size: 30 * p, weight: 600, color: C.teal });
+    T(cx, 'Pick a day — km driven is under each date', w / 2, cy0 + 66 * p, { size: 12 * p, weight: 600, color: '#64748B' });
+    const cw = (w - 40 * p) / 7, x0 = 20 * p, gy = cy0 + 100 * p, ch = 64 * p;
+    ['M', 'T', 'W', 'T', 'F', 'S', 'S'].forEach((d, i) => T(cx, d, x0 + cw * (i + 0.5), gy - 8 * p, { size: 13 * p, weight: 700, color: '#94A3B8' }));
+    for (let d = 1; d <= 31; d++) {
+      const idx = d; const col = idx % 7, row = Math.floor(idx / 7); // Dec 1 2026 = Tuesday → offset 1
+      const xx = x0 + cw * col, yy = gy + row * ch;
+      const appear = P(u, 0.15 + d * 0.025, 0.4 + d * 0.025); if (appear <= 0) continue;
+      cx.save(); cx.globalAlpha *= appear;
+      const sel = d === 23 && u > 2.0, today = d === 25;
+      if (sel) rrect(cx, xx + 3 * p, yy + 2 * p, cw - 6 * p, ch - 6 * p, 12 * p, C.teal);
+      else if (today) rrect(cx, xx + 3 * p, yy + 2 * p, cw - 6 * p, ch - 6 * p, 12 * p, null, C.teal, 1.5 * p);
+      const fut = d > 25; const km = KM[d];
+      T(cx, String(d), xx + cw / 2, yy + 28 * p, { size: 17 * p, weight: 800, color: sel ? '#fff' : fut ? '#CBD5E1' : C.ink });
+      if (km !== undefined) T(cx, `${km} km`, xx + cw / 2, yy + 47 * p, { size: 10.5 * p, weight: 700, color: sel ? '#D1FAF5' : km === 0 ? '#94A3B8' : C.teal });
+      cx.restore();
+    }
+    cx.restore();
+    // pointer taps 23 (row 3 → (23)/7 = 3, col 2)
+    const tx = 20 * p + (w - 40 * p) / 7 * 2.5, ty = 112 * p + 100 * p + 3 * 64 * p + 30 * p;
+    if (ck < 0.2) tapAt(cx, tx, ty, u, 1.2, 2.0, [w * 0.8, h * 0.8]);
+  }
+  // bottom panel (phase B)
+  const bk = O(P(u, 2.6, 3.2)); if (bk > 0) {
+    const by = L(h, 560 * p, bk);
+    cx.save(); cx.shadowColor = 'rgba(0,0,0,.15)'; cx.shadowBlur = 18 * p; rrect(cx, 0, by, w, h - by + 30, 22 * p, '#fff'); cx.restore();
+    const pr = P(u, 2.8, 5.4); const clock = 8 * 60 + 5 + Math.floor(pr * 545);
+    T(cx, `2026-12-23  ${String(Math.floor(clock / 60) % 24).padStart(2, '0')}:${String(clock % 60).padStart(2, '0')}`, 18 * p, by + 32 * p, { size: 14 * p, weight: 600, color: '#334155', align: 'left' });
+    const curSp = PB_SPEED[Math.min(7, Math.floor(pr * 8))];
+    T(cx, `${curSp} km/h`, w - 18 * p, by + 32 * p, { size: 15 * p, weight: 800, color: spdCol(curSp), align: 'right' });
+    circle(cx, 40 * p, by + 72 * p, 22 * p, '#0F172A'); icon(cx, 'play', 42 * p, by + 72 * p, 18 * p, '#fff');
+    rrect(cx, 74 * p, by + 68 * p, 220 * p, 8 * p, 4 * p, '#E2E8F0'); rrect(cx, 74 * p, by + 68 * p, 220 * p * pr, 8 * p, 4 * p, C.teal);
+    const sp = 1 + 0.08 * Math.sin(u * 8) * P(u, 3.6, 3.8);
+    cx.save(); cx.translate(w - 50 * p, by + 72 * p); cx.scale(sp, sp); pill(cx, 0, -15 * p, '16x', { bg: C.orange, size: 15 * p, pad: 12 * p, h: 30 * p, align: 'center' }); cx.restore();
+    // date strip
+    const days = [['Mon', '12-21', 73], ['Tue', '12-22', 18], ['Wed', '12-23', 142], ['Thu', '12-24', 66]];
+    days.forEach(([d, dt, km], i) => { const xx = 14 * p + i * 92 * p, sel = i === 2; rrect(cx, xx, by + 104 * p, 84 * p, 62 * p, 12 * p, sel ? C.teal : '#fff', sel ? null : '#E2E8F0', 1.2 * p); T(cx, `${d} ${dt}`, xx + 42 * p, by + 126 * p, { size: 12 * p, weight: 700, color: sel ? '#fff' : '#334155' }); T(cx, `${km} km`, xx + 42 * p, by + 150 * p, { size: 14 * p, weight: 800, color: sel ? '#fff' : C.teal }); });
+    // stats
+    rrect(cx, 14 * p, by + 178 * p, w - 28 * p, 62 * p, 14 * p, null, C.teal, 1.4 * p);
+    [['142 km', 'distance'], ['2h 05m', 'driving'], ['97 km/h', 'max'], ['2 P', 'stops']].forEach(([v, l], i) => { const xx = 14 * p + (w - 28 * p) / 4 * (i + 0.5); T(cx, v, xx, by + 206 * p, { size: 15 * p, weight: 800, color: C.ink }); T(cx, l, xx, by + 226 * p, { size: 11 * p, weight: 600, color: '#64748B' }); });
+    // speed graph
+    const gy = by + 300 * p; T(cx, 'Speed', 18 * p, by + 262 * p, { size: 12 * p, weight: 700, color: '#64748B', align: 'left' });
+    cx.save(); cx.beginPath(); cx.rect(0, by + 266 * p, 18 * p + (w - 36 * p) * pr, 60 * p); cx.clip();
+    cx.strokeStyle = C.teal; cx.lineWidth = 2.4 * p; cx.beginPath();
+    for (let i = 0; i <= 80; i++) { const q = i / 80, v = PB_SPEED[Math.min(7, Math.floor(q * 8))] + 8 * Math.sin(i * 1.3); const xx = 18 * p + (w - 36 * p) * q, yy = gy + 22 * p - v * 0.45 * p; i ? cx.lineTo(xx, yy) : cx.moveTo(xx, yy); }
+    cx.stroke(); cx.restore();
+  }
+}
+// 5) 23–29: alerts on lock screen + SMS + WhatsApp
+const NOTIF = [
+  { t: 0.6, title: 'Ignition ON', body: 'LEA-4521 Hilux • 08:05 AM', col: C.moving, ic: 'key' },
+  { t: 1.4, title: 'Overspeed 102 km/h', body: 'Civic 19 • Canal Road • 08:11 AM', col: C.offline, ic: 'gauge' },
+  { t: 2.2, title: 'Geofence exit — Home', body: 'Corolla 22 • 08:14 AM', col: C.orange, ic: 'fence' },
+];
+function sAlerts(cx, u) {
+  const g = cx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#0B1530'); g.addColorStop(1, '#04070F'); cx.fillStyle = g; cx.fillRect(0, 0, W, H);
+  cx.save(); cx.globalCompositeOperation = 'lighter'; rs = 99;
+  for (let i = 0; i < 22; i++) { const x = rnd() * W, y = rnd() * H, r = 40 + rnd() * 120, hue = rnd(); const gg = cx.createRadialGradient(x, y + Math.sin(u + i) * 20, 0, x, y, r); gg.addColorStop(0, hue < 0.5 ? 'rgba(0,150,170,.22)' : 'rgba(255,138,31,.16)'); gg.addColorStop(1, 'rgba(0,0,0,0)'); cx.fillStyle = gg; cx.beginPath(); cx.arc(x, y, r, 0, 6.28); cx.fill(); }
+  cx.restore();
+  let buzz = 0; NOTIF.forEach((n) => { const d = u - n.t; if (d > 0 && d < 0.35) buzz += Math.sin(d * 90) * 7 * (1 - d / 0.35); });
+  const k = O(P(u, 0, 0.7)); const pw = 600, px = W / 2 - pw / 2 + buzz, py = 470 + (1 - k) * 200 - 90 * E(P(u, 3.0, 3.6));
+  phone3d(cx, px, py, pw, (sc, w, h) => lockScreen(sc, w, h, u), { tilt: 0.03 * Math.sin(u * 0.9) + buzz * 0.002, scale: L(0.9, 1, k) * L(1, 0.92, E(P(u, 3.0, 3.6))) });
+  // SMS bubble (grey) and WhatsApp bubble (green)
+  const b1 = B(P(u, 3.2, 3.7)), b2 = B(P(u, 4.0, 4.5));
+  const bubble = (bk, x, y, bg, fg, head, headCol, lines, tail) => { if (bk <= 0) return; cx.save(); cx.translate(x, y); cx.scale(bk, bk); cx.globalAlpha *= clamp(bk);
+    cx.shadowColor = 'rgba(0,0,0,.4)'; cx.shadowBlur = 30; rrect(cx, -380, -10, 760, 186, 34, bg); cx.shadowBlur = 0;
+    cx.fillStyle = bg; cx.beginPath(); cx.moveTo(tail * 330, 166); cx.lineTo(tail * 380, 205); cx.lineTo(tail * 280, 170); cx.fill();
+    T(cx, head, -346, 38, { size: 26, weight: 800, color: headCol, align: 'left' });
+    lines.forEach((l, i) => T(cx, l, -346, 84 + i * 40, { size: 31, weight: i ? 500 : 700, color: fg, align: 'left' }));
+    cx.restore(); };
+  bubble(b1, W / 2 - 20, 1180, '#E9E9EE', '#111827', 'SMS • XMART TRACK', '#6B7280', ['Overspeed 102 km/h — Civic 19', 'Canal Road, Lahore • 08:11 AM'], -1);
+  bubble(b2, W / 2 + 20, 1410, '#DCF8C6', '#0B3D20', 'WhatsApp • XMart Track', '#128C4A', ['Overspeed 102 km/h — Civic 19', 'Canal Road, Lahore • 08:11 AM  ✓✓'], 1);
+  if (b2 > 0) { cx.save(); cx.globalAlpha *= clamp(b2); circle(cx, W / 2 + 330, 1440, 28, '#25A35A'); icon(cx, 'msg', W / 2 + 330, 1440, 30, '#fff'); cx.restore(); }
+  if (b1 > 0) { cx.save(); cx.globalAlpha *= clamp(b1); circle(cx, W / 2 - 370 + 680, 1210, 28, '#8E8E93'); icon(cx, 'msg', W / 2 + 310, 1210, 30, '#fff'); cx.restore(); }
+  caption(cx, P(u, 0.2, 0.7), 'INSTANT ALERTS', C.orange, 'Alerts on app, SMS and WhatsApp', '');
+}
+function lockScreen(cx, w, h, u) {
+  const p = w / 390;
+  const g = cx.createLinearGradient(0, 0, w, h); g.addColorStop(0, '#0E5A63'); g.addColorStop(0.55, '#0A2C46'); g.addColorStop(1, '#130D2E'); cx.fillStyle = g; cx.fillRect(0, 0, w, h);
+  cx.save(); cx.globalAlpha *= 0.12; if (K.img.icon) cx.drawImage(K.img.icon, w * 0.1, h * 0.52, w * 0.8, w * 0.8); cx.restore();
+  statusBar(cx, w, { dark: true, time: '' });
+  T(cx, 'Wednesday, 23 December', w / 2, 92 * p, { size: 17 * p, weight: 600, color: 'rgba(255,255,255,.85)' });
+  const mins = 11 + (u > 2.2 ? 3 : 0);
+  T(cx, `8:${String(mins).padStart(2, '0')}`, w / 2, 178 * p, { size: 86 * p, weight: 700, color: '#fff' });
+  // notifications: newest on top
+  const shown = NOTIF.filter((n) => u > n.t).reverse();
+  shown.forEach((n, i) => {
+    const k = B(P(u, n.t, n.t + 0.45)); const y = 220 * p + i * 104 * p;
+    cx.save(); cx.translate(w / 2, y + (1 - clamp(k)) * -60 * p); cx.scale(L(0.85, 1, clamp(k)), L(0.85, 1, clamp(k))); cx.globalAlpha *= clamp(k * 1.4);
+    rrect(cx, -w / 2 + 12 * p, 0, w - 24 * p, 94 * p, 20 * p, 'rgba(255,255,255,.93)');
+    logoIcon(cx, -w / 2 + 26 * p, 14 * p, 30 * p, 0.25);
+    T(cx, 'XMART TRACK', -w / 2 + 66 * p, 30 * p, { size: 12 * p, weight: 700, color: '#475569', align: 'left' });
+    T(cx, i === 0 ? 'now' : `${i * 2 + 1}m ago`, w / 2 - 26 * p, 30 * p, { size: 12 * p, weight: 600, color: '#64748B', align: 'right' });
+    circle(cx, -w / 2 + 41 * p, 66 * p, 14 * p, n.col); icon(cx, n.ic, -w / 2 + 41 * p, 66 * p, 16 * p, '#fff', 2.6);
+    T(cx, n.title, -w / 2 + 66 * p, 62 * p, { size: 16.5 * p, weight: 800, color: '#0F172A', align: 'left' });
+    T(cx, n.body, -w / 2 + 66 * p, 82 * p, { size: 13.5 * p, weight: 500, color: '#334155', align: 'left' });
+    cx.restore();
+  });
+  // flashlight / camera buttons
+  circle(cx, 56 * p, h - 70 * p, 24 * p, 'rgba(255,255,255,.18)'); circle(cx, w - 56 * p, h - 70 * p, 24 * p, 'rgba(255,255,255,.18)');
+  icon(cx, 'cam', w - 56 * p, h - 70 * p, 20 * p, '#fff');
+  rrect(cx, w / 2 - 66 * p, h - 18 * p, 132 * p, 5 * p, 3 * p, 'rgba(255,255,255,.85)');
+}
+// 6) 29–35: engine cut-off
+function sEngine(cx, u) {
+  const t = 29 + u;
+  const view = { x: 300 + u * 15, y: 900, z: 0.8 + u * 0.02, r: 0.1 };
+  drawCity(cx, W, H, view, 'dusk', t, { labels: false, glow: true, windows: true });
+  cx.save(); cx.translate(W / 2, H / 2); cx.rotate(view.r); cx.translate(-W / 2, -H / 2); drawCars(cx, W, H, view, t, { lights: true }); cx.restore();
+  cx.fillStyle = 'rgba(3,8,18,.55)'; cx.fillRect(0, 0, W, H);
+  const off = P(u, 3.9, 4.3);
+  if (off > 0) { const rg = cx.createRadialGradient(W / 2, H * 0.6, 100, W / 2, H * 0.6, 900); rg.addColorStop(0, `rgba(220,38,38,${0.35 * off * (0.7 + 0.3 * Math.sin(u * 6))})`); rg.addColorStop(1, 'rgba(220,38,38,0)'); cx.fillStyle = rg; cx.fillRect(0, 0, W, H); }
+  const k = O(P(u, 0, 0.7)); const pw = 600, px = W / 2 - pw / 2, py = 500 + (1 - k) * 200;
+  phone3d(cx, px, py, pw, (sc, w, h) => engineScreen(sc, w, h, u, t), { tilt: L(-0.05, 0.01, k) + 0.012 * Math.sin(u), yaw: -0.15 * (1 - k), scale: L(0.9, 1, k) });
+  withA(cx, P(u, 4.0, 4.4), () => pill(cx, W / 2, 1190 - 8 * Math.sin(u * 2), 'Civic 19 stopped • 0 km/h', { bg: C.offline, size: 34, pad: 28, align: 'center' }));
+  caption(cx, P(u, 0.2, 0.7), 'REMOTE ENGINE CUT-OFF', C.offline, 'Engine OFF', 'from your phone');
+}
+function engineScreen(cx, w, h, u, t) {
+  const p = w / 390;
+  // car moves until the reply, then slows to a stop
+  const stopT = 3.9, stopD = 0.9; const v0 = 54;
+  const dist = (uu) => uu < stopT ? v0 * uu : v0 * stopT + v0 * (stopD / 2) * (1 - Math.pow(1 - P(uu, stopT, stopT + stopD), 2));
+  const curV = u < stopT ? v0 + Math.round(2 * Math.sin(u * 3)) : Math.round(v0 * (1 - P(u, stopT, stopT + stopD)));
+  const route = mkRoute([[-260, 560 + 8], [1600, 560 + 8]]);
+  const pos = routeAt(route, 200 + dist(u) * 1.6);
+  const mh = h; const view = { x: pos[0] + 40, y: pos[1] + 140, z: 0.55 * p };
+  drawCity(cx, w, mh, view, 'light', t, { labels: true });
+  const ms = worldToScreen(view, w, mh, pos[0], pos[1]);
+  cx.strokeStyle = C.moving; cx.lineWidth = 6 * p; cx.lineCap = 'round'; cx.beginPath(); const s0 = worldToScreen(view, w, mh, 200 - 260, 568); cx.moveTo(Math.max(-20, s0[0]), ms[1]); cx.lineTo(ms[0], ms[1]); cx.stroke();
+  const stopped = u > stopT + stopD * 0.6;
+  img(cx, stopped ? 'carR' : 'carG', ms[0], ms[1], 44 * p, pos[2]);
+  withA(cx, 1, () => { K.font(cx, 13 * p, 800); const lab = `Civic 19 • ${curV} km/h`; const lw = cx.measureText(lab).width + 22 * p; rrect(cx, ms[0] - lw / 2, ms[1] - 60 * p, lw, 26 * p, 13 * p, '#fff'); cx.fillStyle = stopped ? C.offline : C.ink; cx.textAlign = 'center'; cx.fillText(lab, ms[0], ms[1] - 42 * p); });
+  appHeader(cx, w, 'XMart Track', { tabs: ['List', 'Map'], active: 1 });
+  // vehicle card
+  const cy0 = h - 250 * p;
+  cx.save(); cx.shadowColor = 'rgba(0,0,0,.18)'; cx.shadowBlur = 20 * p; rrect(cx, 0, cy0, w, 260 * p, 22 * p, '#fff'); cx.restore();
+  rrect(cx, w / 2 - 22 * p, cy0 + 8 * p, 44 * p, 5 * p, 3 * p, '#CBD5E1');
+  const st = stopped ? 'Engine OFF' : 'Moving', sc = stopped ? C.offline : C.moving;
+  circle(cx, 36 * p, cy0 + 46 * p, 20 * p, sc + '22'); img(cx, stopped ? 'carR' : 'carG', 36 * p, cy0 + 46 * p, 30 * p);
+  T(cx, 'Civic 19', 66 * p, cy0 + 44 * p, { size: 19 * p, weight: 800, color: C.ink, align: 'left' });
+  T(cx, `${stopped ? 'ACC OFF' : 'ACC ON'} • Mall Road, Lahore`, 66 * p, cy0 + 64 * p, { size: 12.5 * p, weight: 500, color: '#64748B', align: 'left' });
+  pill(cx, w - 16 * p, cy0 + 30 * p, st, { bg: sc + '22', fg: sc, size: 13 * p, pad: 10 * p, align: 'right' });
+  [[String(curV), 'km/h', C.ink], ['23.6', 'km today', C.ink], [stopped ? 'OFF' : 'ON', 'Engine', stopped ? C.offline : C.moving]].forEach(([v, l, col], i) => { const bw = (w - 44 * p) / 3, xx = 14 * p + i * (bw + 8 * p); rrect(cx, xx, cy0 + 80 * p, bw, 56 * p, 12 * p, '#F1F5F9'); T(cx, v, xx + bw / 2, cy0 + 106 * p, { size: 19 * p, weight: 800, color: col }); T(cx, l, xx + bw / 2, cy0 + 126 * p, { size: 11 * p, weight: 600, color: '#64748B' }); });
+  const btns = [['Geofence', '#E2781F', 'fence'], ['Playback', '#2563EB', 'history'], ['Commands', '#0F766E', 'code'], ['Navigate', '#334155', 'nav'], ['More', '#7C3AED', 'grid']];
+  btns.forEach(([l, col, ic], i) => { const bw = (w - 48 * p) / 5, xx = 14 * p + i * (bw + 5 * p); rrect(cx, xx, cy0 + 148 * p, bw, 60 * p, 10 * p, col); icon(cx, ic, xx + bw / 2, cy0 + 170 * p, 18 * p, '#fff'); T(cx, l, xx + bw / 2, cy0 + 198 * p, { size: 10 * p, weight: 700, color: '#fff' }); });
+  // commands sheet
+  const ck = O(P(u, 1.1, 1.5)) * (1 - E(P(u, 3.9, 4.3)));
+  if (ck > 0) {
+    cx.fillStyle = `rgba(15,23,42,${0.35 * ck})`; cx.fillRect(0, 0, w, h);
+    const sy = L(h, h - 330 * p, ck);
+    rrect(cx, 0, sy, w, 360 * p, 22 * p, '#fff'); rrect(cx, w / 2 - 22 * p, sy + 8 * p, 44 * p, 5 * p, 3 * p, '#CBD5E1');
+    T(cx, 'Commands — Civic 19', 20 * p, sy + 44 * p, { size: 18 * p, weight: 800, color: C.ink, align: 'left' });
+    [['Engine Cut-off', C.offline, 'power'], ['Resume Engine', C.moving, 'power'], ['Upload interval (10 s)', C.teal, 'history'], ['Locate now', C.stopped, 'nav']].forEach(([l, col, ic], i) => {
+      const yy = sy + 62 * p + i * 62 * p; rrect(cx, 14 * p, yy, w - 28 * p, 54 * p, 12 * p, i === 0 ? '#FEE2E2' : '#F8FAFC', i === 0 ? '#FCA5A5' : '#E2E8F0', 1.2 * p);
+      circle(cx, 42 * p, yy + 27 * p, 16 * p, col); icon(cx, ic, 42 * p, yy + 27 * p, 16 * p, '#fff', 2.8);
+      T(cx, l, 70 * p, yy + 33 * p, { size: 15.5 * p, weight: 700, color: i === 0 ? '#B91C1C' : C.ink, align: 'left' });
+    });
+  }
+  // confirm dialog / sending / reply
+  const dk = B(P(u, 2.0, 2.35)) * (1 - P(u, 3.8, 4.0));
+  if (dk > 0) {
+    cx.save(); cx.fillStyle = `rgba(15,23,42,${0.4 * clamp(dk)})`; cx.fillRect(0, 0, w, h);
+    cx.translate(w / 2, h * 0.42); cx.scale(clamp(dk, 0, 1.1), clamp(dk, 0, 1.1));
+    rrect(cx, -160 * p, -110 * p, 320 * p, 220 * p, 22 * p, '#fff');
+    if (u < 2.95) {
+      circle(cx, 0, -66 * p, 24 * p, '#FEE2E2'); icon(cx, 'power', 0, -66 * p, 24 * p, C.offline, 2.6);
+      T(cx, 'Engine Cut-off', 0, -18 * p, { size: 18 * p, weight: 800, color: C.ink });
+      T(cx, 'Stop the engine of Civic 19?', 0, 8 * p, { size: 14 * p, weight: 500, color: '#475569' });
+      rrect(cx, -144 * p, 40 * p, 136 * p, 48 * p, 12 * p, '#F1F5F9'); T(cx, 'Cancel', -76 * p, 70 * p, { size: 15 * p, weight: 700, color: '#334155' });
+      rrect(cx, 8 * p, 40 * p, 136 * p, 48 * p, 12 * p, C.offline); T(cx, 'Stop engine', 76 * p, 70 * p, { size: 15 * p, weight: 800, color: '#fff' });
+    } else {
+      const done = u > 3.4;
+      if (!done) { cx.save(); cx.translate(0, -40 * p); cx.rotate(u * 8); cx.strokeStyle = C.teal; cx.lineWidth = 5 * p; cx.lineCap = 'round'; cx.beginPath(); cx.arc(0, 0, 24 * p, 0, 4.4); cx.stroke(); cx.restore(); T(cx, 'Sending command…', 0, 22 * p, { size: 17 * p, weight: 800, color: C.ink }); T(cx, 'Waiting for the tracker to reply', 0, 50 * p, { size: 13 * p, weight: 500, color: '#64748B' }); }
+      else { const ck2 = B(P(u, 3.4, 3.7)); cx.save(); cx.translate(0, -40 * p); cx.scale(ck2, ck2); circle(cx, 0, 0, 28 * p, C.moving); icon(cx, 'check', 0, 0, 30 * p, '#fff', 3.2); cx.restore(); T(cx, 'Reply: Engine stopped ✓', 0, 22 * p, { size: 17 * p, weight: 800, color: C.moving }); T(cx, 'Civic 19 • 08:32:14 PM', 0, 50 * p, { size: 13 * p, weight: 500, color: '#64748B' }); }
+    }
+    cx.restore();
+  }
+  // reply toast after the dialog closes
+  const tk = O(P(u, 3.95, 4.3)); if (tk > 0) { cx.save(); cx.translate(0, L(-80 * p, 0, tk)); rrect(cx, 14 * p, 104 * p, w - 28 * p, 54 * p, 14 * p, '#ECFDF5', '#86EFAC', 1.4 * p); circle(cx, 42 * p, 131 * p, 15 * p, C.moving); icon(cx, 'check', 42 * p, 131 * p, 16 * p, '#fff', 3); T(cx, 'Reply: Engine stopped', 66 * p, 137 * p, { size: 15.5 * p, weight: 800, color: '#065F46', align: 'left' }); cx.restore(); }
+  // taps
+  const bw = (w - 48 * p) / 5;
+  tapAt(cx, 14 * p + 2 * (bw + 5 * p) + bw / 2, cy0 + 178 * p, u, 0.4, 1.0, [w * 0.9, h * 0.95]);
+  if (u > 1.5) tapAt(cx, 120 * p, h - 330 * p + 62 * p + 27 * p, u, 1.5, 1.85, [w * 0.6, h * 0.86]);
+  if (u > 2.3) tapAt(cx, w / 2 + 76 * p, h * 0.42 + 64 * p, u, 2.3, 2.85, [w * 0.6, h * 0.6]);
+}
+// 7) 35–41: AI dash cam
+function sCam(cx, u) {
+  const g = cx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#0A0F1C'); g.addColorStop(1, '#151027'); cx.fillStyle = g; cx.fillRect(0, 0, W, H);
+  // moving highway light streaks in background
+  cx.save(); cx.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 14; i++) { const y = 380 + i * 105, k = ((u * 0.9 + i * 0.37) % 1); const x = -400 + k * (W + 800); const lg = cx.createLinearGradient(x - 300, 0, x + 300, 0); lg.addColorStop(0, 'rgba(255,90,60,0)'); lg.addColorStop(0.5, i % 2 ? 'rgba(255,170,80,.35)' : 'rgba(110,200,255,.3)'); lg.addColorStop(1, 'rgba(255,90,60,0)'); cx.fillStyle = lg; cx.fillRect(x - 300, y, 600, 5); }
+  cx.restore();
+  const al = P(u, 3.0, 3.3) * (1 - P(u, 5.4, 5.8));
+  if (al > 0) { cx.save(); cx.lineWidth = 40; cx.strokeStyle = `rgba(239,68,68,${al * (0.45 + 0.35 * Math.sin(u * 14))})`; cx.strokeRect(0, 0, W, H); cx.restore(); }
+  const k = O(P(u, 0, 0.7)); const pw = 600, px = W / 2 - pw / 2, py = 500 + (1 - k) * 200;
+  phone3d(cx, px, py, pw, (sc, w, h) => camScreen(sc, w, h, u), { tilt: L(0.06, 0, k) - 0.01 * Math.sin(u), yaw: 0.14 * (1 - k), scale: L(0.9, 1, k) });
+  // big AI alarm notification over the phone
+  const nk = B(P(u, 3.0, 3.45)); if (nk > 0) {
+    cx.save(); cx.translate(W / 2, 560 + (1 - clamp(nk)) * -120); cx.scale(L(0.8, 1, clamp(nk)), L(0.8, 1, clamp(nk))); cx.globalAlpha *= clamp(nk * 1.3);
+    cx.shadowColor = 'rgba(0,0,0,.5)'; cx.shadowBlur = 40; rrect(cx, -470, 0, 940, 230, 34, 'rgba(255,255,255,.97)'); cx.shadowBlur = 0;
+    rrect(cx, -446, 24, 182, 182, 20, '#1F2937'); cx.save(); K.rr(cx, -446, 24, 182, 182, 20); cx.clip(); cx.translate(-446, 24); driverCam(cx, 182, 182, 9, true); cx.restore();
+    logoIcon(cx, -240, 28, 40, 0.25); T(cx, 'XMART TRACK • AI ALARM', -186, 58, { size: 24, weight: 800, color: '#475569', align: 'left' });
+    T(cx, 'now', 440, 58, { size: 22, weight: 600, color: '#64748B', align: 'right' });
+    circle(cx, -218, 118, 24, C.offline); icon(cx, 'sleep', -218, 118, 30, '#fff', 2.6);
+    T(cx, 'Driver tired / sleeping', -182, 130, { size: 40, weight: 900, color: '#B91C1C', align: 'left' });
+    T(cx, 'TRK-07 Hino • 10:41 PM • Photo attached', -240, 186, { size: 27, weight: 600, color: '#334155', align: 'left' });
+    cx.restore();
+  }
+  caption(cx, P(u, 0.2, 0.7), 'AI DASH CAM', '#7C3AED', 'AI Dash Cam', 'live video + AI alarms');
+}
+function roadCam(cx, w, h, u) {
+  const hz = h * 0.42; const sg = cx.createLinearGradient(0, 0, 0, hz); sg.addColorStop(0, '#0B1430'); sg.addColorStop(1, '#3B2A4A'); cx.fillStyle = sg; cx.fillRect(0, 0, w, hz);
+  cx.fillStyle = '#1A1C22'; cx.fillRect(0, hz, w, h - hz);
+  cx.fillStyle = '#2B2E36'; cx.beginPath(); cx.moveTo(w * 0.47, hz); cx.lineTo(w * 0.53, hz); cx.lineTo(w * 1.1, h); cx.lineTo(-w * 0.1, h); cx.fill();
+  // lane dashes coming toward camera
+  cx.fillStyle = '#E5E7EB';
+  for (let i = 0; i < 8; i++) { const z = ((i / 8 + u * 0.9) % 1); const zz = z * z; const y = hz + (h - hz) * zz, len = (h - hz) * 0.05 * (0.2 + 2 * zz); for (const s of [-1, 1]) { const x = w / 2 + s * (w * 0.02 + w * 0.36 * zz); cx.save(); cx.translate(x, y); cx.rotate(s * -0.9 * zz); cx.fillRect(-2 - 3 * zz, 0, 4 + 6 * zz, len); cx.restore(); } }
+  // lights on poles
+  for (let i = 0; i < 5; i++) { const z = ((i / 5 + u * 0.6) % 1), zz = z * z; for (const s of [-1, 1]) { const x = w / 2 + s * (w * 0.05 + w * 0.6 * zz), y = hz - (h * 0.05 + h * 0.4 * zz); const r = 2 + 10 * zz; const gg = cx.createRadialGradient(x, y, 0, x, y, r * 4); gg.addColorStop(0, 'rgba(255,200,120,.9)'); gg.addColorStop(1, 'rgba(255,200,120,0)'); cx.fillStyle = gg; cx.beginPath(); cx.arc(x, y, r * 4, 0, 6.28); cx.fill(); } }
+  // truck ahead
+  const tx = w * 0.53 + Math.sin(u * 0.7) * w * 0.02, ty = hz + h * 0.1, tw = w * 0.17;
+  rrect(cx, tx - tw / 2, ty - tw * 0.9, tw, tw * 0.9, 4, '#4B5563'); cx.fillStyle = '#EF4444'; cx.fillRect(tx - tw / 2 + 4, ty - 12, 10, 7); cx.fillRect(tx + tw / 2 - 14, ty - 12, 10, 7);
+  const gg = cx.createRadialGradient(tx, ty - 8, 0, tx, ty - 8, tw); gg.addColorStop(0, 'rgba(239,68,68,.35)'); gg.addColorStop(1, 'rgba(239,68,68,0)'); cx.fillStyle = gg; cx.fillRect(tx - tw, ty - tw, tw * 2, tw * 2);
+  // ADAS overlay: distance box
+  cx.strokeStyle = '#22C55E'; cx.lineWidth = 2; cx.strokeRect(tx - tw / 2 - 6, ty - tw * 0.9 - 6, tw + 12, tw * 0.9 + 12);
+  K.font(cx, w * 0.035, 800); cx.fillStyle = '#22C55E'; cx.textAlign = 'center'; cx.fillText('38 m', tx, ty - tw * 0.9 - 12);
+}
+function driverCam(cx, w, h, u, closed) {
+  const g = cx.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#2A2F36'); g.addColorStop(1, '#14171C'); cx.fillStyle = g; cx.fillRect(0, 0, w, h);
+  // window + seat
+  cx.fillStyle = '#3A414B'; cx.beginPath(); cx.moveTo(w * 0.62, 0); cx.lineTo(w, 0); cx.lineTo(w, h * 0.5); cx.lineTo(w * 0.72, h * 0.42); cx.fill();
+  rrect(cx, w * 0.26, h * 0.22, w * 0.48, h * 0.9, w * 0.08, '#22262C');
+  const nod = closed ? 0.05 * h : 0; const hx = w * 0.5, hy = h * 0.42 + nod, hr = w * 0.13;
+  // body
+  cx.fillStyle = '#5B6470'; cx.beginPath(); cx.moveTo(w * 0.22, h); cx.quadraticCurveTo(w * 0.24, h * 0.64, w * 0.5, h * 0.62); cx.quadraticCurveTo(w * 0.76, h * 0.64, w * 0.78, h); cx.fill();
+  cx.fillStyle = '#8E9299'; cx.fillRect(hx - hr * 0.35, hy + hr * 0.8, hr * 0.7, h * 0.08);
+  circle(cx, hx, hy, hr, '#B9B2AA'); cx.fillStyle = '#2C2C2C'; cx.beginPath(); cx.arc(hx, hy - hr * 0.15, hr * 1.04, Math.PI * 1.05, Math.PI * 1.95); cx.fill();
+  cx.strokeStyle = '#2C2C2C'; cx.fillStyle = '#2C2C2C'; cx.lineWidth = Math.max(1.5, w * 0.012);
+  for (const s of [-1, 1]) { const ex = hx + s * hr * 0.4, ey = hy + hr * 0.05; if (closed) { cx.beginPath(); cx.moveTo(ex - hr * 0.16, ey); cx.quadraticCurveTo(ex, ey + hr * 0.12, ex + hr * 0.16, ey); cx.stroke(); } else { cx.beginPath(); cx.ellipse(ex, ey, hr * 0.12, hr * 0.08, 0, 0, 6.28); cx.fill(); } }
+  cx.beginPath(); cx.moveTo(hx - hr * 0.25, hy + hr * 0.5); cx.lineTo(hx + hr * 0.25, hy + hr * 0.5); cx.stroke();
+  // steering wheel
+  cx.strokeStyle = '#0D0F12'; cx.lineWidth = w * 0.05; cx.beginPath(); cx.ellipse(w * 0.5, h * 1.02, w * 0.36, h * 0.18, 0, Math.PI * 1.05, Math.PI * 1.95); cx.stroke();
+  // AI face box
+  const col = closed ? '#EF4444' : '#22C55E'; cx.strokeStyle = col; cx.lineWidth = Math.max(2, w * 0.012);
+  cx.strokeRect(hx - hr * 1.35, hy - hr * 1.35, hr * 2.7, hr * 2.7);
+  K.font(cx, Math.max(10, w * 0.042), 800); cx.fillStyle = col; cx.textAlign = 'left'; cx.fillText(closed ? 'EYES CLOSED 2.1 s' : 'FACE ✓  EYES OPEN', hx - hr * 1.35, hy - hr * 1.5);
+}
+function camScreen(cx, w, h, u) {
+  const p = w / 390; cx.fillStyle = '#0F172A'; cx.fillRect(0, 0, w, h);
+  cx.fillStyle = '#111827'; cx.fillRect(0, 0, w, 100 * p); statusBar(cx, w, { dark: true });
+  icon(cx, 'back', 26 * p, 72 * p, 20 * p, '#fff'); T(cx, 'TRK-07 Hino • Live', 50 * p, 79 * p, { size: 18 * p, weight: 800, color: '#fff', align: 'left' });
+  pill(cx, w - 14 * p, 60 * p, 'H20P', { bg: '#7C3AED', size: 12 * p, pad: 9 * p, align: 'right' });
+  const tile = (y, label, draw) => {
+    const th = 218 * p; cx.save(); K.rr(cx, 10 * p, y, w - 20 * p, th, 14 * p); cx.clip(); cx.translate(10 * p, y); draw(w - 20 * p, th); cx.restore();
+    pill(cx, 20 * p, y + 10 * p, label, { bg: 'rgba(0,0,0,.6)', size: 11.5 * p, pad: 8 * p });
+    const blink = Math.sin(u * 6) > 0 ? 1 : 0.35; cx.save(); cx.globalAlpha *= blink; circle(cx, w - 82 * p, y + 22 * p, 5 * p, '#EF4444'); cx.restore();
+    T(cx, 'LIVE HD', w - 24 * p, y + 27 * p, { size: 12 * p, weight: 800, color: '#fff', align: 'right' });
+    const sec = 2 + Math.floor(u); T(cx, `2026-12-23 22:41:${String(sec).padStart(2, '0')}`, 20 * p, y + th - 12 * p, { size: 11 * p, weight: 600, color: 'rgba(255,255,255,.85)', align: 'left' });
+  };
+  tile(112 * p, 'CH1 • Road', (tw, th) => roadCam(cx, tw, th, u));
+  tile(340 * p, 'CH2 • Driver', (tw, th) => driverCam(cx, tw, th, u, u > 2.4 && u < 5.6));
+  // AI alarm chips
+  T(cx, 'AI alarms ON', 16 * p, 590 * p, { size: 14 * p, weight: 800, color: '#CBD5E1', align: 'left' });
+  const chips = ['Tired / sleeping', 'Phone', 'Smoking', 'Seat belt', 'Yawning', 'Lane leaving', 'Collision', 'Too close'];
+  let x = 14 * p, y = 604 * p; chips.forEach((c0, i) => { K.font(cx, 12 * p, 700); const cw = cx.measureText(c0).width + 22 * p; if (x + cw > w - 14 * p) { x = 14 * p; y += 34 * p; } const hot = i === 0 && u > 2.6; pill(cx, x, y, c0, { bg: hot ? '#DC2626' : 'rgba(124,58,237,.25)', fg: hot ? '#fff' : '#DDD6FE', size: 12 * p, pad: 11 * p, h: 27 * p }); x += cw + 6 * p; });
+  rrect(cx, 14 * p, h - 96 * p, w - 28 * p, 52 * p, 14 * p, '#1E293B');
+  T(cx, 'Recordings • Photos • Memory card', w / 2, h - 64 * p, { size: 13.5 * p, weight: 700, color: '#E2E8F0' });
+}
+// 8) 41–47: web dashboard on a laptop + TV Mode
+function sWeb(cx, u) {
+  const g = cx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#12333A'); g.addColorStop(0.62, '#0B262C'); g.addColorStop(0.63, '#3A2A1E'); g.addColorStop(1, '#241A12'); cx.fillStyle = g; cx.fillRect(0, 0, W, H);
+  // camera: starts on laptop (zoomed), pulls back to show TV too
+  const ck = E(P(u, 2.4, 3.6)); const z = L(1.18, 1, ck), oy = L(-330, 0, ck);
+  // TV on the wall
+  const tk = O(P(u, 2.4, 3.4)); const tvx = 120 + (1 - tk) * 300, tvy = 470, tvw = 840, tvh = 480;
+  withA(cx, tk, () => {
+    rrect(cx, tvx - 14, tvy - 14, tvw + 28, tvh + 28, 16, '#05070A'); cx.save(); K.rr(cx, tvx, tvy, tvw, tvh, 6); cx.clip(); cx.translate(tvx, tvy); tvScreen(cx, tvw, tvh, u); cx.restore();
+    cx.fillStyle = '#05070A'; cx.fillRect(tvx + tvw / 2 - 30, tvy + tvh + 14, 60, 18);
+    pill(cx, tvx + tvw - 10, tvy - 40, 'TV Mode • Office', { bg: C.orange, size: 22, pad: 16, align: 'right' });
+  });
+  cx.save(); cx.translate(W / 2, H / 2); cx.scale(z, z); cx.translate(-W / 2, -H / 2 + oy);
+  // laptop on the desk
+  const lk = O(P(u, 0, 0.8)); const lw = 900, lh = 560, lx = W / 2 - lw / 2 + (1 - lk) * -200, ly = 1030;
+  withA(cx, lk, () => {
+    rrect(cx, lx - 18, ly - 18, lw + 36, lh + 36, 22, '#1F2937'); cx.save(); K.rr(cx, lx, ly, lw, lh, 6); cx.clip(); cx.translate(lx, ly); webScreen(cx, lw, lh, u); cx.restore();
+    cx.fillStyle = '#9CA3AF'; cx.beginPath(); cx.moveTo(lx - 60, ly + lh + 18); cx.lineTo(lx + lw + 60, ly + lh + 18); cx.lineTo(lx + lw + 110, ly + lh + 52); cx.lineTo(lx - 110, ly + lh + 52); cx.fill();
+    cx.fillStyle = '#6B7280'; cx.fillRect(lx + lw / 2 - 80, ly + lh + 18, 160, 8);
+  });
+  cx.restore();
+  caption(cx, P(u, 0.2, 0.7), 'FOR THE OFFICE', C.teal, 'Web dashboard • Reports • TV Mode', '', { size: 52 });
+}
+function webScreen(cx, w, h, u) {
+  cx.fillStyle = '#F1F5F9'; cx.fillRect(0, 0, w, h);
+  cx.fillStyle = '#fff'; cx.fillRect(0, 0, w, 44); logoIcon(cx, 12, 8, 28, 0.25); T(cx, 'XMart Track', 48, 29, { size: 17, weight: 800, color: C.teal, align: 'left' });
+  rrect(cx, 260, 10, 300, 24, 12, '#F1F5F9'); T(cx, 'IMEI / Device Name / SIM No.', 278, 27, { size: 12, weight: 500, color: '#94A3B8', align: 'left' });
+  circle(cx, w - 26, 22, 13, C.teal); T(cx, 'A', w - 26, 27, { size: 13, weight: 800 });
+  cx.fillStyle = '#0F4F57'; cx.fillRect(0, 44, 70, h - 44);
+  const items = [['grid', 'Dashboard'], ['nav', 'Monitor'], ['chart', 'Reports'], ['fence', 'Geofence'], ['code', 'Command'], ['bell', 'Alerts']];
+  const repOn = u > 1.9;
+  items.forEach(([ic, l], i) => { const yy = 62 + i * 62; const act = repOn ? i === 2 : i === 0; if (act) { cx.fillStyle = 'rgba(255,255,255,.16)'; cx.fillRect(0, yy - 8, 70, 56); } icon(cx, ic, 35, yy + 12, 20, '#fff'); T(cx, l, 35, yy + 40, { size: 9.5, weight: 700, color: '#D1F1F3' }); });
+  const ox = 86;
+  if (!repOn) {
+    T(cx, 'Fleet overview', ox, 76, { size: 20, weight: 800, color: C.ink, align: 'left' });
+    const tiles = [['Online', 42, '#0EA5E9'], ['Moving', 27, C.moving], ['Idle', 8, C.idle], ['Offline', 3, C.offline]];
+    tiles.forEach(([l, n, col], i) => { const tw = (w - ox - 16 - 30) / 4, xx = ox + i * (tw + 10); const tk = B(P(u, 0.2 + i * 0.12, 0.6 + i * 0.12)); cx.save(); cx.globalAlpha *= clamp(tk); rrect(cx, xx, 92, tw, 84, 14, col); T(cx, String(Math.round(n * P(u, 0.3, 1.3))), xx + 18, 140, { size: 34, weight: 900, align: 'left' }); T(cx, l, xx + 18, 164, { size: 14, weight: 700, color: 'rgba(255,255,255,.9)', align: 'left' }); cx.restore(); });
+    // mini map + list
+    const mx = ox, my = 190, mw = (w - ox - 16) * 0.62, mh = h - my - 14;
+    cx.save(); K.rr(cx, mx, my, mw, mh, 12); cx.clip(); cx.translate(mx, my); const view = { x: 500 + u * 20, y: 800, z: 0.24 }; drawCity(cx, mw, mh, view, 'light', 41 + u, { labels: false }); drawCars(cx, mw, mh, view, 41 + u, { scale: 1.6 }); cx.restore();
+    const lx = mx + mw + 10, lw2 = w - lx - 16;
+    rrect(cx, lx, my, lw2, mh, 12, '#fff');
+    [['LEA-4521 Hilux', 'Moving', '62 km/h'], ['TRK-07 Hino', 'Moving', '48 km/h'], ['Corolla 22', 'Idle', '12 min'], ['Civic 19', 'Static', '2h 14m'], ['Bus 14', 'Moving', '38 km/h'], ['Van 03', 'Offline', '1d']].forEach(([n, s, v], i) => { const yy = my + 16 + i * 52; circle(cx, lx + 18, yy + 14, 7, STATUS[s]); T(cx, n, lx + 32, yy + 14, { size: 13, weight: 800, color: C.ink, align: 'left' }); T(cx, `${s} • ${v}`, lx + 32, yy + 32, { size: 11.5, weight: 600, color: STATUS[s], align: 'left' }); });
+  } else {
+    T(cx, 'Reports — Trips', ox, 76, { size: 20, weight: 800, color: C.ink, align: 'left' });
+    const rk = P(u, 2.0, 2.6);
+    [['PDF', '#DC2626'], ['Excel', '#16A34A']].forEach(([l, col], i) => { const bk = B(P(u, 2.5 + i * 0.2, 2.9 + i * 0.2)); cx.save(); cx.translate(w - 200 + i * 96, 66); cx.scale(clamp(bk, 0, 1.1), clamp(bk, 0, 1.1)); pill(cx, 0, -16, l, { bg: col, size: 15, pad: 18, h: 32, align: 'center' }); cx.restore(); });
+    const cxp = ox, cyp = 96, cwp = w - ox - 16, chp = 190; rrect(cx, cxp, cyp, cwp, chp, 12, '#fff');
+    T(cx, 'Distance per day (km)', cxp + 16, cyp + 26, { size: 13, weight: 700, color: '#475569', align: 'left' });
+    const vals = [105, 87, 0, 64, 121, 12, 96, 143, 77, 58, 0, 34, 88, 132];
+    vals.forEach((v, i) => { const bw = (cwp - 40) / vals.length; const bh = v * 1.0 * O(P(u, 2.0 + i * 0.04, 2.6 + i * 0.04)); rrect(cx, cxp + 20 + i * bw + 4, cyp + chp - 16 - bh, bw - 8, bh, 4, i === 13 ? C.orange : C.teal); });
+    const ty = cyp + chp + 12; rrect(cx, cxp, ty, cwp, h - ty - 14, 12, '#fff');
+    ['Start', 'End', 'Distance', 'Max speed', 'Duration'].forEach((hd, i) => T(cx, hd, cxp + 16 + i * (cwp / 5), ty + 28, { size: 12.5, weight: 800, color: '#64748B', align: 'left' }));
+    [['08:05', '08:47', '23.4 km', '74 km/h', '42m'], ['09:22', '10:10', '31.8 km', '97 km/h', '48m'], ['12:40', '13:05', '9.6 km', '51 km/h', '25m'], ['17:15', '18:20', '41.2 km', '88 km/h', '1h 05m']].forEach((row, j) => { const rk2 = P(u, 2.3 + j * 0.15, 2.6 + j * 0.15); row.forEach((v, i) => T(cx, v, cxp + 16 + i * (cwp / 5), ty + 62 + j * 32, { size: 13.5, weight: 600, color: C.ink, align: 'left', alpha: rk2 })); });
+    void rk;
+  }
+  // mouse pointer clicks "Reports"
+  const mk = E(P(u, 1.0, 1.7)); K.pointer(cx, L(w * 0.6, 35, mk), L(h * 0.7, 62 + 2 * 62 + 14, mk), u, 1.85, { kind: 'mouse', S: 1 });
+}
+function tvScreen(cx, w, h, u) {
+  cx.fillStyle = '#0B1220'; cx.fillRect(0, 0, w, h);
+  T(cx, 'XMart Track • TV Mode', 20, 34, { size: 20, weight: 800, color: '#fff', align: 'left' });
+  T(cx, '22:41', w - 20, 34, { size: 22, weight: 800, color: '#FCD34D', align: 'right' });
+  const counts = [['Moving', 27, C.moving], ['Idle', 8, C.idle], ['Static', 4, C.stopped], ['Offline', 3, C.offline]];
+  counts.forEach(([l, n, col], i) => { const bw = (w - 50) / 4, xx = 20 + i * (bw + 3.3); rrect(cx, xx, 50, bw - 6, 64, 10, col + '33', col, 2); T(cx, String(n), xx + 16, 96, { size: 32, weight: 900, color: '#fff', align: 'left' }); T(cx, l, xx + bw - 20, 92, { size: 15, weight: 700, color: col, align: 'right' }); });
+  const views = [{ x: 420, y: 560 }, { x: 1020, y: 260 }, { x: 100, y: 1200 }, { x: 720, y: 1520 }];
+  const names = ['LEA-4521 Hilux', 'TRK-07 Hino', 'Bus 14', 'Corolla 22'];
+  views.forEach((v, i) => { const gw = (w - 50) / 2, gh = (h - 140) / 2, xx = 20 + (i % 2) * (gw + 10), yy = 126 + Math.floor(i / 2) * (gh + 6);
+    cx.save(); K.rr(cx, xx, yy, gw, gh - 4, 8); cx.clip(); cx.translate(xx, yy); const vv = { x: v.x + u * 25 * (i % 2 ? -1 : 1), y: v.y, z: 0.3 }; drawCity(cx, gw, gh, vv, 'light', 41 + u, { labels: false }); drawCars(cx, gw, gh, vv, 41 + u, { scale: 1.5 });
+    pill(cx, 8, 8, names[i], { bg: 'rgba(15,23,42,.8)', size: 13, pad: 10 }); cx.restore(); });
+}
+// 9) 47–52: dealer portal
+const CUSTOMERS = [['Ahmed Traders', 24, 22], ['City School Vans', 12, 11], ['Raza Goods Transport', 18, 15], ['Malik Family', 3, 3], ['Khan Builders', 9, 7]];
+function sDealer(cx, u) {
+  tealBg(cx, u + 10);
+  const roles = [['Owners', 'car', C.moving], ['Fleets', 'truck', C.orange], ['Dealers', 'store', '#7C3AED']];
+  roles.forEach(([l, ic, col], i) => { const k = B(P(u, 0.4 + i * 0.25, 0.8 + i * 0.25)); if (k <= 0) return; const x = W / 2 + (i - 1) * 300, y = 470;
+    cx.save(); cx.translate(x, y); cx.scale(clamp(k, 0, 1.1), clamp(k, 0, 1.1)); rrect(cx, -135, -38, 270, 76, 38, 'rgba(255,255,255,.95)'); circle(cx, -92, 0, 26, col); icon(cx, ic, -92, 0, 30, '#fff'); T(cx, l, 14, 12, { size: 32, weight: 800, color: C.ink }); cx.restore(); });
+  const k = O(P(u, 0, 0.7)); const pw = 540, px = W / 2 - pw / 2, py = 550 + (1 - k) * 200;
+  phone3d(cx, px, py, pw, (sc, w, h) => dealerScreen(sc, w, h, u), { tilt: L(-0.06, 0, k) + 0.01 * Math.sin(u * 1.1), yaw: -0.12 * (1 - k), scale: L(0.9, 1, k) });
+  caption(cx, P(u, 0.1, 0.6), 'DEALER PORTAL', '#7C3AED', 'For owners, fleets and dealers', '', { y: 200 });
+}
+function dealerScreen(cx, w, h, u) {
+  const p = w / 390; cx.fillStyle = '#F1F5F9'; cx.fillRect(0, 0, w, h);
+  const sw = u > 1.9; // switched into the customer's account
+  appHeader(cx, w, sw ? 'Ahmed Traders' : 'Dealer • Customers', { tabs: sw ? ['List', 'Map'] : ['Customers', 'Renewals'], active: 0 });
+  if (!sw) {
+    rrect(cx, 14 * p, 148 * p, w - 28 * p, 40 * p, 20 * p, '#fff'); icon(cx, 'search', 36 * p, 168 * p, 16 * p, '#94A3B8'); T(cx, 'Search name or 03XX number', 56 * p, 173 * p, { size: 13 * p, weight: 500, color: '#94A3B8', align: 'left' });
+    T(cx, 'Customers (128) • Vehicles (1,046)', 16 * p, 216 * p, { size: 13 * p, weight: 700, color: '#475569', align: 'left' });
+    CUSTOMERS.forEach(([n, v, on], i) => { const rk = B(P(u, 0.3 + i * 0.12, 0.7 + i * 0.12)); if (rk <= 0) return; const y = 230 * p + i * 84 * p; cx.save(); cx.globalAlpha *= clamp(rk); cx.translate((1 - clamp(rk)) * 60 * p, 0);
+      const hl = i === 0 && u > 1.4; rrect(cx, 12 * p, y, w - 24 * p, 74 * p, 14 * p, hl ? '#E6F4F5' : '#fff', hl ? C.teal : null, 2 * p);
+      circle(cx, 44 * p, y + 37 * p, 20 * p, ['#0EA5E9', '#F59E0B', '#7C3AED', '#16A34A', '#DC2626'][i]); T(cx, n.split(' ').map((s) => s[0]).join('').slice(0, 2), 44 * p, y + 43 * p, { size: 14 * p, weight: 800 });
+      T(cx, n, 74 * p, y + 32 * p, { size: 15.5 * p, weight: 800, color: C.ink, align: 'left' }); T(cx, `${v} vehicles • 03${10 + i * 7}-${4500000 + i * 123457}`.replace(/(\d{4})(\d{3})$/, '$1$2'), 74 * p, y + 54 * p, { size: 12 * p, weight: 500, color: '#64748B', align: 'left' });
+      pill(cx, w - 22 * p, y + 24 * p, `${on} online`, { bg: '#DCFCE7', fg: '#15803D', size: 11.5 * p, pad: 8 * p, align: 'right' });
+      cx.restore(); });
+    tapAt(cx, w * 0.45, 230 * p + 37 * p, u, 0.8, 1.4, [w * 0.8, h * 0.9]);
+  } else {
+    const rows = [
+      { name: 'LEA-4521 Hilux', sub: 'ACC ON • Mall Road', status: 'Moving', im: 'pick', dur: '24m', right: '61 km/h' },
+      { name: 'TRK-07 Hino', sub: 'ACC ON • Ferozepur Road', status: 'Moving', im: 'truck', dur: '1h05m', right: '47 km/h' },
+      { name: 'TRK-11 Hino', sub: 'ACC ON • Ring Road', sub2: 'Idle 6 min', status: 'Idle', im: 'carO', dur: '6m' },
+      { name: 'Van 03', sub: 'ACC OFF • Gulberg', sub2: 'Parked 48m', status: 'Static', im: 'carB', dur: '48m' },
+      { name: 'Pickup LES-5512', sub: 'ACC ON • Canal Road', status: 'Moving', im: 'carG', dur: '12m', right: '55 km/h' },
+    ];
+    rows.forEach((r, i) => { const rk = O(P(u, 2.1 + i * 0.1, 2.5 + i * 0.1)); cx.save(); cx.globalAlpha *= rk; cx.translate(0, (1 - rk) * 40 * p); vehRow(cx, w, 210 * p + i * 92 * p, r, p); cx.restore(); });
+    const bk = O(P(u, 1.95, 2.3)) * (1 - P(u, 4.4, 4.7));
+    cx.save(); cx.translate(0, L(-90 * p, 0, bk)); cx.globalAlpha *= clamp(bk * 1.5);
+    rrect(cx, 12 * p, 142 * p, w - 24 * p, 56 * p, 14 * p, C.teal); circle(cx, 40 * p, 170 * p, 15 * p, '#fff'); icon(cx, 'check', 40 * p, 170 * p, 16 * p, C.teal, 3);
+    T(cx, 'Switched to Ahmed Traders', 64 * p, 168 * p, { size: 15 * p, weight: 800, align: 'left' }); T(cx, '24 vehicles • tap the top button to go back', 64 * p, 187 * p, { size: 11 * p, weight: 500, color: '#CCF0F2', align: 'left' });
+    cx.restore();
+  }
+}
+// 10) 52–60: end card
+function sEnd(cx, u) {
+  K.endCard(cx, W, H, u, { headline: 'From space to your street', sub: 'Track. Protect. Relax.', cta: 'xmarttrack.site', small: 'Android & iPhone app  •  Web dashboard' });
+}
+
+// ======================= timeline =======================
+const SCENES = [
+  [0, sEarth], [8, sLogo, 'cut'], [11, sLive, 'cut'], [17, sPlay], [23, sAlerts], [29, sEngine], [35, sCam], [41, sWeb], [47, sDealer], [52, sEnd],
+];
+const XF = 0.45;
+window.render = (t) => {
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.clearRect(0, 0, W, H);
+  let cur = 0; for (let i = 0; i < SCENES.length; i++) if (t >= SCENES[i][0]) cur = i;
+  const [a, fn, mode] = SCENES[cur];
+  const k = (t - a) / XF;
+  if (cur > 0 && k < 1 && mode !== 'cut') {
+    const [pa, pfn] = SCENES[cur - 1];
+    ctx.save(); pfn(ctx, t - pa); ctx.restore();
+    bctx.setTransform(1, 0, 0, 1, 0, 0); bctx.globalAlpha = 1; bctx.clearRect(0, 0, W, H); bctx.save(); fn(bctx, t - a); bctx.restore();
+    const e = E(clamp(k)); const sc = 1.08 - 0.08 * e;
+    ctx.save(); ctx.globalAlpha = e; ctx.translate(W / 2, H / 2); ctx.scale(sc, sc); ctx.translate(-W / 2, -H / 2); ctx.drawImage(buf, 0, 0); ctx.restore();
+    // light whip flash in the middle of the transition
+    const fl = Math.sin(Math.PI * clamp(k)) * 0.18; ctx.fillStyle = `rgba(255,255,255,${fl})`; ctx.fillRect(0, 0, W, H);
+  } else { ctx.save(); fn(ctx, t - a); ctx.restore(); }
+};
+</script></body></html>

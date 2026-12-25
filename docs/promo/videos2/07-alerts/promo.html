@@ -1,0 +1,608 @@
+<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;overflow:hidden;background:#000}</style>
+<link rel="stylesheet" href="../shared/fonts.css"></head>
+<body><canvas id="c"></canvas>
+<script src="../shared/d3.min.js"></script><script src="../shared/topojson-client.min.js"></script>
+<script src="../shared/world50.js"></script><script src="../shared/kit.js"></script>
+<script>
+// XMart Track promo 7 — "Every Buzz Means Something" (alerts). 1080x1920, 55 s, English.
+const c = document.getElementById('c'); c.width = innerWidth; c.height = innerHeight;
+const ctx = c.getContext('2d'), W = c.width, H = c.height, S = W / 1080;
+const K = KIT, C = K.C, prog = K.prog, ease = K.ease, out = K.out, back = K.back, lerp = K.lerp, clamp = K.clamp;
+const V = '../shared/assets/vehicles/';
+window.READY = K.load({
+  hilux: V + 'pickup-white.png', civic: V + 'sedan-red.png', corolla: V + 'sedan-white.png', civic2: V + 'sedan-silver.png',
+  tow: V + 'truck-gray.png', hino: V + 'truck-yellow.png', person: V + 'person-gray.png', bluecar: V + 'sedan-blue.png',
+  suv: V + 'suv-black.png', van: V + 'van-white.png',
+});
+
+// ---------- helpers ----------
+const T = (s, x, y, size, o = {}) => K.text(ctx, s, x * S, y * S, Object.assign({ size: size * S }, o));
+function hash(a, b) { let h = (a * 374761393 + b * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967295; }
+function rr(x, y, w, h, r) { K.rr(ctx, x * S, y * S, w * S, h * S, r * S); }
+function pill(x, y, text, { size = 26, bg = '#fff', fg = C.ink, dot = null, align = 'center', alpha = 1 } = {}) {
+  ctx.save(); ctx.globalAlpha *= alpha; K.font(ctx, size * S, 800);
+  const tw = ctx.measureText(text).width / S + (dot ? 30 : 0), w = tw + 36, h = size * 1.7;
+  const x0 = align === 'center' ? x - w / 2 : align === 'right' ? x - w : x;
+  ctx.shadowColor = 'rgba(0,0,0,.25)'; ctx.shadowBlur = 12 * S; ctx.fillStyle = bg; rr(x0, y - h / 2, w, h, h / 2); ctx.fill(); ctx.shadowBlur = 0;
+  if (dot) { ctx.fillStyle = dot; ctx.beginPath(); ctx.arc((x0 + 26) * S, y * S, 8 * S, 0, 6.283); ctx.fill(); }
+  ctx.fillStyle = fg; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(text, (x0 + 18 + (dot ? 30 : 0)) * S, (y + 1) * S);
+  ctx.restore(); return w;
+}
+function vehicle(img, x, y, ang, size = 96, alpha = 1) {
+  if (!K.img[img]) return; ctx.save(); ctx.globalAlpha *= alpha; ctx.translate(x * S, y * S); ctx.rotate(ang);
+  ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = 10 * S; ctx.shadowOffsetY = 4 * S;
+  ctx.drawImage(K.img[img], -size / 2 * S, -size / 2 * S, size * S, size * S); ctx.restore();
+}
+function rings(x, y, u, color, maxR = 110, n = 3, a = 1) {
+  ctx.save();
+  for (let i = 0; i < n; i++) { const k = (u * 0.9 + i / n) % 1; ctx.globalAlpha = a * (1 - k); ctx.strokeStyle = color; ctx.lineWidth = 5 * S; ctx.beginPath(); ctx.arc(x * S, y * S, (20 + k * maxR) * S, 0, 6.283); ctx.stroke(); }
+  ctx.restore();
+}
+// path helper: returns {x,y,ang} at fraction p along polyline
+function along(pts, p) {
+  let L = 0; const seg = [];
+  for (let i = 1; i < pts.length; i++) { const d = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); seg.push(d); L += d; }
+  let d = clamp(p) * L;
+  for (let i = 0; i < seg.length; i++) {
+    if (d <= seg[i] || i === seg.length - 1) {
+      const k = seg[i] ? Math.min(1, d / seg[i]) : 0, a = pts[i], b = pts[i + 1];
+      return { x: lerp(a[0], b[0], k), y: lerp(a[1], b[1], k), ang: Math.atan2(b[0] - a[0], -(b[1] - a[1])) };
+    }
+    d -= seg[i];
+  }
+}
+function trail(pts, p, color, width = 10) {
+  let L = 0; for (let i = 1; i < pts.length; i++) L += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+  ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = width * S; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.setLineDash([L * clamp(p) * S, 99999]); ctx.beginPath(); pts.forEach((q, i) => (i ? ctx.lineTo(q[0] * S, q[1] * S) : ctx.moveTo(q[0] * S, q[1] * S))); ctx.stroke(); ctx.restore();
+}
+// drawn city map (app style). Roads at x = ox + 220k, y = oy + 220k. Local coords (panel space).
+function drawMap(w, h, ox, oy, night = false) {
+  ctx.fillStyle = night ? '#1B2433' : '#EEF1F4'; ctx.fillRect(0, 0, w * S, h * S);
+  const G = 220, R = 44;
+  for (let i = -1; i <= Math.ceil(w / G) + 1; i++) for (let j = -1; j <= Math.ceil(h / G) + 1; j++) {
+    const bx = ox + i * G + R / 2, by = oy + j * G + R / 2, bw = G - R, hh = hash(i + 50, j + 50);
+    if (hh < 0.14) { ctx.fillStyle = night ? '#1F3A2C' : '#CDEBC9'; rr(bx, by, bw, bw, 14); ctx.fill(); continue; }
+    ctx.fillStyle = night ? '#253046' : '#E1E5EA';
+    for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) {
+      const q = hash(i * 7 + a, j * 13 + b); if (q < 0.15) continue;
+      rr(bx + 10 + a * bw / 2, by + 10 + b * bw / 2, bw / 2 - 20 - q * 14, bw / 2 - 20 - (1 - q) * 14, 6); ctx.fill();
+    }
+  }
+  ctx.fillStyle = night ? '#3A4660' : '#FFFFFF';
+  for (let i = -1; i <= Math.ceil(w / G) + 1; i++) { const x = ox + i * G; ctx.fillRect((x - R / 2) * S, 0, R * S, h * S); }
+  for (let j = -1; j <= Math.ceil(h / G) + 1; j++) { const y = oy + j * G; ctx.fillRect(0, (y - R / 2) * S, w * S, R * S); }
+  ctx.strokeStyle = night ? 'rgba(250,204,21,.35)' : 'rgba(250,204,21,.7)'; ctx.lineWidth = 3 * S; ctx.setLineDash([16 * S, 14 * S]);
+  ctx.beginPath();
+  for (let i = -1; i <= Math.ceil(w / G) + 1; i++) { const x = ox + i * G; ctx.moveTo(x * S, 0); ctx.lineTo(x * S, h * S); }
+  ctx.stroke(); ctx.setLineDash([]);
+}
+
+// ---------- notification card (real alert titles from XmartMessages) ----------
+function notif(x, y, w, n, alpha = 1, shake = 0) {
+  if (alpha <= 0.01) return;
+  ctx.save(); ctx.globalAlpha *= alpha; ctx.translate(shake * S, 0);
+  const h = 214;
+  ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = 30 * S; ctx.shadowOffsetY = 10 * S;
+  ctx.fillStyle = 'rgba(255,255,255,.97)'; rr(x, y, w, h, 40); ctx.fill(); ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+  if (n.red) { ctx.fillStyle = C.offline; rr(x, y, 12, h, 6); ctx.fill(); }
+  if (K.img.icon) { ctx.save(); rr(x + 30, y + 30, 84, 84, 20); ctx.clip(); ctx.drawImage(K.img.icon, (x + 30) * S, (y + 30) * S, 84 * S, 84 * S); ctx.restore(); }
+  T('XMART TRACK', x + 138, y + 56, 24, { weight: 700, color: C.grey, align: 'left' });
+  T(n.when || 'now', x + w - 34, y + 56, 24, { weight: 600, color: C.grey, align: 'right' });
+  T(n.title, x + 138, y + 104, 37, { weight: 800, color: n.red ? '#B91C1C' : C.ink, align: 'left', maxW: (w - 170) * S });
+  T(n.body, x + 138, y + 150, 29, { weight: 500, color: '#334155', align: 'left', maxW: (w - 170) * S, lh: 1.3 });
+  ctx.restore();
+}
+
+// ---------- Scene 0: phone on a wooden desk, buzzing on the beat ----------
+const BUZZ = [0.5, 1.0, 1.5, 2.0, 2.5, 2.75, 3.0, 3.25, 3.5, 3.625, 3.75, 3.875];
+const RAIN = [
+  ['🟢 Vehicle started (ACC ON)', 'LEA-4521 Hilux • Model Town'], ['⚠️ Overspeed', 'Civic 19 • 102 km/h'],
+  ['📥 Entered geofence School', 'Corolla 22 • Gulberg III'], ['📤 Left geofence Home', 'Civic 19 • DHA Phase 5'],
+  ['🚨 Moving while ACC is OFF', 'LEA-4521 Hilux • 18 km/h'], ['🚨 Alarm: power cut', 'Corolla 22 • Gulberg III'],
+  ['🚨 Alarm: vibration', 'Civic 19 • DHA Phase 5'], ['⚪ Device offline', 'TRK-07 Hino • Ravi Toll'],
+  ['🔴 Vehicle stopped (ACC OFF)', 'LEA-4521 Hilux • Johar Town'], ['⚠️ Overspeed', 'TRK-07 Hino • 96 km/h'],
+  ['📥 Entered geofence Office', 'Corolla 22 • Gulberg III'], ['🟢 Device online', 'TRK-07 Hino • Ravi Toll'],
+];
+function buzzShake(t) {
+  let dx = 0, dy = 0, lastK = 9;
+  for (const b of BUZZ) { const k = t - b; if (k >= 0 && k < 0.45) { const e = Math.exp(-k * 9); dx += Math.sin(k * 95) * 13 * e; dy += Math.cos(k * 83) * 6 * e; lastK = Math.min(lastK, k); } }
+  return { dx, dy, lastK };
+}
+function desk() {
+  const g = ctx.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#8A5A34'); g.addColorStop(1, '#5E3A1E');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  // planks + grain
+  for (let p = 0; p < 6; p++) {
+    const x0 = p * 200 - 40;
+    ctx.fillStyle = p % 2 ? 'rgba(0,0,0,.06)' : 'rgba(255,255,255,.04)'; ctx.fillRect(x0 * S, 0, 200 * S, H);
+    ctx.strokeStyle = 'rgba(40,20,5,.55)'; ctx.lineWidth = 3 * S; ctx.beginPath(); ctx.moveTo(x0 * S, 0); ctx.lineTo(x0 * S, H); ctx.stroke();
+    ctx.strokeStyle = 'rgba(50,25,8,.22)'; ctx.lineWidth = 2 * S;
+    for (let k = 0; k < 7; k++) {
+      const gx = x0 + 20 + k * 26 + hash(p, k) * 10; ctx.beginPath(); ctx.moveTo(gx * S, 0);
+      for (let y = 0; y <= 1920; y += 60) ctx.lineTo((gx + Math.sin(y * 0.006 + p * 2 + k) * 7 * (1 + hash(k, p))) * S, y * S);
+      ctx.stroke();
+    }
+    // knot
+    const ky = 300 + hash(p, 99) * 1300; ctx.strokeStyle = 'rgba(50,25,8,.3)'; ctx.beginPath(); ctx.ellipse((x0 + 100) * S, ky * S, 18 * S, 40 * S, 0, 0, 6.283); ctx.stroke();
+  }
+}
+function deskProps(t) {
+  // coffee cup (top view) with steam ring
+  ctx.save(); ctx.translate(900 * S, 470 * S);
+  ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.arc(10 * S, 14 * S, 110 * S, 0, 6.283); ctx.fill();
+  ctx.fillStyle = '#F8FAFC'; ctx.beginPath(); ctx.arc(0, 0, 105 * S, 0, 6.283); ctx.fill();
+  ctx.fillStyle = '#4A2C17'; ctx.beginPath(); ctx.arc(0, 0, 82 * S, 0, 6.283); ctx.fill();
+  ctx.fillStyle = '#C08552'; ctx.beginPath(); ctx.ellipse(-20 * S, -16 * S, 34 * S, 22 * S, 0.6, 0, 6.283); ctx.fill();
+  ctx.strokeStyle = '#F8FAFC'; ctx.lineWidth = 22 * S; ctx.beginPath(); ctx.arc(118 * S, 0, 34 * S, -1.2, 1.2); ctx.stroke();
+  // coffee ripples on buzz
+  const bz = buzzShake(t); if (bz.lastK < 0.45) { ctx.strokeStyle = `rgba(255,255,255,${0.5 * (1 - bz.lastK / 0.45)})`; ctx.lineWidth = 3 * S; ctx.beginPath(); ctx.arc(0, 0, (20 + bz.lastK * 130) * S, 0, 6.283); ctx.stroke(); }
+  ctx.restore();
+  // car keys
+  ctx.save(); ctx.translate(150 * S, 1530 * S); ctx.rotate(-0.5);
+  ctx.fillStyle = 'rgba(0,0,0,.3)'; rr(-50 + 6, -80 + 8, 100, 160, 30); ctx.fill();
+  ctx.fillStyle = '#111827'; rr(-50, -80, 100, 160, 30); ctx.fill();
+  ctx.fillStyle = '#374151'; for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(0, (-40 + i * 40) * S, 14 * S, 0, 6.283); ctx.fill(); }
+  ctx.strokeStyle = '#D1D5DB'; ctx.lineWidth = 8 * S; ctx.beginPath(); ctx.arc(0, -120 * S, 40 * S, 0, 6.283); ctx.stroke();
+  ctx.fillStyle = '#CBD5E1'; rr(-12, -260, 24, 110, 6); ctx.fill();
+  ctx.restore();
+  // notebook + pen
+  ctx.save(); ctx.translate(120 * S, 520 * S); ctx.rotate(0.12);
+  ctx.fillStyle = 'rgba(0,0,0,.25)'; rr(-150 + 8, -200 + 10, 300, 400, 14); ctx.fill();
+  ctx.fillStyle = '#0E7490'; rr(-150, -200, 300, 400, 14); ctx.fill();
+  ctx.fillStyle = '#FDF6E3'; rr(-130, -185, 270, 370, 8); ctx.fill();
+  ctx.strokeStyle = 'rgba(14,116,144,.35)'; ctx.lineWidth = 2 * S; for (let i = 0; i < 9; i++) { ctx.beginPath(); ctx.moveTo(-120 * S, (-140 + i * 38) * S); ctx.lineTo(130 * S, (-140 + i * 38) * S); ctx.stroke(); }
+  ctx.restore();
+  ctx.save(); ctx.translate(960 * S, 1450 * S); ctx.rotate(-1.0); ctx.fillStyle = C.orange; rr(-10, -170, 20, 300, 10); ctx.fill(); ctx.fillStyle = '#1F2937'; rr(-10, 110, 20, 40, 6); ctx.fill(); ctx.restore();
+}
+function lockScreen(t) {
+  return (cx, w, h) => {
+    cx.shadowColor = 'rgba(0,0,0,0)'; cx.shadowOffsetY = 0; cx.shadowBlur = 0;
+    const g = cx.createLinearGradient(0, 0, w, h); g.addColorStop(0, '#0B3B44'); g.addColorStop(0.6, '#062A30'); g.addColorStop(1, '#021417'); cx.fillStyle = g; cx.fillRect(0, 0, w, h);
+    const s = w / 480;
+    cx.fillStyle = '#fff'; K.font(cx, 18 * s, 700); cx.textAlign = 'left'; cx.fillText('08:05', 34 * s, 40 * s); cx.textAlign = 'right'; cx.fillText('4G ▮▮▮ 92%', w - 30 * s, 40 * s);
+    cx.textAlign = 'center'; K.font(cx, 30 * s, 600); cx.fillStyle = '#CFE8F0'; cx.fillText('Friday, 25 December', w / 2, 130 * s);
+    K.font(cx, 116 * s, 300); cx.fillStyle = '#fff'; cx.fillText('08:05', w / 2, 250 * s);
+    // stack of notifications (newest on top)
+    const arrived = BUZZ.filter((b) => t >= b - 0.25).length;
+    const top = 300 * s, rowH = 96 * s;
+    for (let i = arrived - 1; i >= 0; i--) {
+      const age = t - (BUZZ[i] - 0.25), pos = arrived - 1 - i; // 0 = newest
+      const drop = out(prog(age, 0, 0.25)), y = lerp(-140 * s, top + pos * (rowH + 10 * s), drop) + (pos > 0 ? 0 : 0);
+      if (y > h) continue;
+      const [ti, bo] = RAIN[i % RAIN.length];
+      cx.save(); cx.globalAlpha = drop * (pos > 5 ? Math.max(0, 1 - (pos - 5) * 0.3) : 1);
+      cx.fillStyle = 'rgba(255,255,255,.9)'; K.rr(cx, 16 * s, y, w - 32 * s, rowH, 22 * s); cx.fill();
+      if (K.img.icon) { cx.save(); K.rr(cx, 30 * s, y + 18 * s, 58 * s, 58 * s, 14 * s); cx.clip(); cx.drawImage(K.img.icon, 30 * s, y + 18 * s, 58 * s, 58 * s); cx.restore(); }
+      cx.textAlign = 'left'; cx.fillStyle = C.ink; K.font(cx, 22 * s, 800); cx.fillText(ti, 102 * s, y + 40 * s, w - 150 * s);
+      cx.fillStyle = '#475569'; K.font(cx, 19 * s, 500); cx.fillText(bo, 102 * s, y + 70 * s, w - 150 * s);
+      cx.fillStyle = '#94A3B8'; K.font(cx, 16 * s, 600); cx.textAlign = 'right'; cx.fillText('now', w - 30 * s, y + 38 * s);
+      cx.restore();
+    }
+  };
+}
+function scene0(t) {
+  const zoom = 1 + 0.1 * ease(prog(t, 0, 4)), bz = buzzShake(t);
+  ctx.save(); ctx.translate(W / 2, H * 0.55); ctx.scale(zoom, zoom); ctx.rotate(-0.02 * prog(t, 0, 4)); ctx.translate(-W / 2, -H * 0.55);
+  desk(); deskProps(t);
+  const pw = 520, px = 280 + bz.dx, py = 640 + bz.dy;
+  // vibration arcs
+  if (bz.lastK < 0.4) {
+    ctx.save(); ctx.strokeStyle = `rgba(255,200,120,${0.85 * (1 - bz.lastK / 0.4)})`; ctx.lineWidth = 7 * S; ctx.lineCap = 'round';
+    for (const side of [-1, 1]) for (let k = 0; k < 3; k++) {
+      const r = (40 + k * 34 + bz.lastK * 80); const cxp = side < 0 ? px - 10 : px + pw + 10;
+      ctx.beginPath(); ctx.arc(cxp * S, (py + 540) * S, r * S, side < 0 ? Math.PI - 0.5 : -0.5, side < 0 ? Math.PI + 0.5 : 0.5); ctx.stroke();
+    }
+    ctx.restore();
+  }
+  K.phone(ctx, px * S, py * S, pw * S, lockScreen(t), { tilt: 0.03 + bz.dx * 0.002 });
+  ctx.restore();
+  // notifications raining over the whole frame (last 1.6 s, faster and faster)
+  for (let i = 0; i < 10; i++) {
+    const t0 = 2.3 + i * 0.16 - i * i * 0.004, k = prog(t, t0, t0 + 0.9);
+    if (k <= 0 || k >= 1) continue;
+    const x = 40 + hash(i, 3) * 520, y = -260 + k * 2300, w = 500;
+    ctx.save(); ctx.translate((x + w / 2) * S, y * S); ctx.rotate((hash(i, 7) - 0.5) * 0.3); ctx.translate(-(x + w / 2) * S, -y * S);
+    const [ti, bo] = RAIN[(i + 3) % RAIN.length];
+    ctx.globalAlpha = 0.95; ctx.shadowColor = 'rgba(0,0,0,.4)'; ctx.shadowBlur = 20 * S;
+    ctx.fillStyle = '#fff'; rr(x, y, w, 110, 26); ctx.fill(); ctx.shadowBlur = 0;
+    if (K.img.icon) { ctx.save(); rr(x + 18, y + 20, 70, 70, 16); ctx.clip(); ctx.drawImage(K.img.icon, (x + 18) * S, (y + 20) * S, 70 * S, 70 * S); ctx.restore(); }
+    T(ti, x + 104, y + 48, 25, { color: C.ink, align: 'left', weight: 800 }); T(bo, x + 104, y + 84, 21, { color: '#475569', align: 'left', weight: 500 });
+    ctx.restore();
+  }
+  // captions: "Bzzz." on the first three beats, then the question
+  const n = BUZZ.filter((b) => t >= b && b <= 1.5).length;
+  const qa = prog(t, 2.05, 2.35);
+  if (n > 0 && qa < 1) {
+    const words = ['Bzzz.', 'Bzzz.', 'Bzzz.'].slice(0, n);
+    ctx.save(); ctx.globalAlpha = 1 - qa; K.font(ctx, 110 * S, 900); ctx.textAlign = 'left';
+    const full = words.join(' '); const tw = ctx.measureText('Bzzz. Bzzz. Bzzz.').width; let x = W / 2 - tw / 2;
+    words.forEach((wd, i) => {
+      const k = prog(t, BUZZ[i], BUZZ[i] + 0.2), sc = 0.6 + 0.4 * back(k); const ww = ctx.measureText(wd + ' ').width;
+      ctx.save(); ctx.translate(x + ww / 2, 330 * S); ctx.scale(sc, sc); ctx.rotate((i - 1) * 0.06);
+      ctx.lineWidth = 14 * S; ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.strokeText(wd, -ww / 2, 0);
+      ctx.fillStyle = i === 2 ? C.orange : '#fff'; ctx.fillText(wd, -ww / 2, 0); ctx.restore(); x += ww;
+    });
+    ctx.restore();
+  }
+  if (qa > 0) {
+    const sc = 0.9 + 0.1 * back(qa);
+    ctx.save(); ctx.translate(W / 2, 300 * S); ctx.scale(sc, sc); ctx.translate(-W / 2, -300 * S);
+    ctx.globalAlpha = qa; ctx.fillStyle = 'rgba(6,20,30,.86)'; rr(70, 200, 940, 210, 34); ctx.fill();
+    ctx.fillStyle = C.orange; rr(70, 200, 12, 210, 6); ctx.fill();
+    T('What is your car', 540, 290, 78, { weight: 900 }); T('telling you?', 540, 378, 78, { weight: 900, color: C.orange });
+    ctx.restore();
+  }
+  // white flash into the logo
+  const fl = prog(t, 3.75, 4.0); if (fl > 0) { ctx.fillStyle = `rgba(255,255,255,${fl})`; ctx.fillRect(0, 0, W, H); }
+}
+
+// ---------- Alert stories ----------
+const ST0 = 7.5, SD = 32.5 / 8, PX = 60, PY = 400, PWD = 960, PHT = 740;
+const STORIES = [
+  { cap: 'Know when it starts', sub: 'Ignition ON • 08:05 AM', icon: '🔑', red: false,
+    n: { title: '🟢 Vehicle started (ACC ON)', body: 'LEA-4521 Hilux • 08:05 AM\n📍 Model Town, Lahore' } },
+  { cap: 'Know when it speeds', sub: 'Overspeed • 102 km/h', icon: '⚡', red: false,
+    n: { title: '⚠️ Overspeed', body: 'Civic 19 • 102 km/h • 10:42 AM\n📍 M-2 Motorway, near Lahore' } },
+  { cap: 'Know when it arrives', sub: 'Geofence enter • School', icon: '🏫', red: false,
+    n: { title: '📥 Entered geofence School', body: 'Corolla 22 • 01:30 PM\n📍 Gulberg III, Lahore' } },
+  { cap: 'Know when it leaves', sub: 'Geofence exit • Home', icon: '🏠', red: false,
+    n: { title: '📤 Left geofence Home', body: 'Civic 19 • 05:45 PM\n📍 DHA Phase 5, Lahore' } },
+  { cap: "Know when it's towed or stolen", sub: 'Moving while ACC is OFF', icon: '🚨', red: true,
+    n: { title: '🚨 Vehicle moving while ACC is OFF', body: 'LEA-4521 Hilux • 02:41 AM • 18 km/h\n📍 Johar Town, Lahore', red: true } },
+  { cap: 'Know if the wire is cut', sub: 'Power cut alarm', icon: '✂️', red: true,
+    n: { title: '🚨 Alarm: power cut', body: 'Corolla 22 • 03:12 AM\n📍 Gulberg III, Lahore', red: true } },
+  { cap: 'Know if someone touches it', sub: 'Vibration / tow alarm', icon: '📳', red: true,
+    n: { title: '🚨 Alarm: vibration', body: 'Civic 19 • 03:20 AM\n📍 DHA Phase 5, Lahore', red: true } },
+  { cap: 'Know if the tracker loses signal', sub: 'Device offline', icon: '📡', red: false,
+    n: { title: '⚪ Device offline', body: 'TRK-07 Hino • 11:58 PM\n📍 Ravi Toll Plaza, Lahore' } },
+];
+const NOTIF_AT = 1.25; // seconds into each story the alert arrives
+
+function carLabel(x, y, name, status, color) { pill(x, y - 78, `${name} • ${status}`, { size: 24, dot: color }); }
+function timeChip(text, dark = false) { pill(PWD - 24, 52, text, { size: 28, bg: dark ? 'rgba(15,23,42,.85)' : 'rgba(255,255,255,.95)', fg: dark ? '#fff' : C.ink, align: 'right' }); }
+
+const DRAW = [
+  // 1) Ignition ON
+  (s) => {
+    drawMap(PWD, PHT, 150 + 0, 60 - 10 * s);
+    const on = s >= 0.95, my = -10 * s;
+    // home
+    ctx.save(); const hx = 220, hy = 420 + my; ctx.fillStyle = '#fff'; ctx.shadowColor = 'rgba(0,0,0,.2)'; ctx.shadowBlur = 12 * S; rr(hx - 60, hy - 50, 120, 100, 18); ctx.fill(); ctx.shadowBlur = 0; ctx.restore();
+    T('🏠', 220, 440 + my, 58); T('Home', 220, 510 + my, 26, { color: C.ink });
+    const move = ease(prog(s, 2.3, 4.1)), y = 440 + my - 330 * move;
+    if (on) for (let k = 0; k < 6; k++) { const q = ((s - 0.95) * 1.6 + k / 6) % 1; if (s - 0.95 < k * 0.1) continue; ctx.fillStyle = `rgba(148,163,184,${0.5 * (1 - q)})`; ctx.beginPath(); ctx.arc((370 + Math.sin(k * 2 + s * 3) * 14) * S, (y + 56 + q * 90) * S, (10 + q * 26) * S, 0, 6.283); ctx.fill(); }
+    if (on) rings(370, y, s, C.moving, 90, 3, 1 - prog(s, 3.4, 4));
+    trail([[370, 440 + my], [370, y]], 1, C.moving, 10);
+    vehicle('hilux', 370, y, 0, 100);
+    carLabel(370, y, 'LEA-4521 Hilux', on ? 'ACC ON' : 'Static', on ? C.moving : C.stopped);
+    // key turning
+    const kk = out(prog(s, 0.4, 0.95)); ctx.save(); ctx.translate(780 * S, 520 * S);
+    ctx.fillStyle = 'rgba(255,255,255,.95)'; ctx.shadowColor = 'rgba(0,0,0,.2)'; ctx.shadowBlur = 20 * S; ctx.beginPath(); ctx.arc(0, 0, 110 * S, 0, 6.283); ctx.fill(); ctx.shadowBlur = 0;
+    ctx.strokeStyle = on ? C.moving : '#CBD5E1'; ctx.lineWidth = 10 * S; ctx.beginPath(); ctx.arc(0, 0, 92 * S, -2.4, -2.4 + 1.6 * kk); ctx.stroke();
+    K.font(ctx, 18 * S, 800); ctx.fillStyle = C.grey; ctx.textAlign = 'center'; ctx.fillText('OFF', -66 * S, -50 * S); ctx.fillStyle = on ? C.moving : C.grey; ctx.fillText('ON', 60 * S, -56 * S);
+    ctx.rotate(-0.8 + 1.6 * kk); K.font(ctx, 84 * S, 400); ctx.textBaseline = 'middle'; ctx.fillText('🔑', 0, 6 * S); ctx.restore();
+    T(on ? 'Engine ON' : 'Engine OFF', 780, 680, 30, { color: on ? C.moving : C.grey });
+    timeChip('☀️ 08:05 AM');
+  },
+  // 2) Overspeed
+  (s) => {
+    const v = s < 1.25 ? 60 + 42 * out(prog(s, 0, 1.25)) : 102 + Math.abs(Math.sin(s * 9)) * 0.4;
+    const dist = 60 * s + 42 * Math.max(0, s - 0.6) * 0.8; const off = (dist * 28) % 160;
+    ctx.fillStyle = '#4D7C3A'; ctx.fillRect(0, 0, PWD * S, PHT * S);
+    for (let i = 0; i < 18; i++) { const y = ((i * 97 + dist * 28) % 900) - 80; for (const side of [0, 1]) { const x = side ? 820 + hash(i, 1) * 110 : 30 + hash(i, 2) * 110; ctx.fillStyle = '#2F5E24'; ctx.beginPath(); ctx.arc(x * S, y * S, (26 + hash(i, side) * 18) * S, 0, 6.283); ctx.fill(); ctx.fillStyle = '#3F7A30'; ctx.beginPath(); ctx.arc((x - 6) * S, (y - 6) * S, (16 + hash(i, side) * 10) * S, 0, 6.283); ctx.fill(); } }
+    ctx.fillStyle = '#374151'; ctx.fillRect(200 * S, 0, 560 * S, PHT * S);
+    ctx.fillStyle = '#F8FAFC'; ctx.fillRect(208 * S, 0, 8 * S, PHT * S); ctx.fillRect(744 * S, 0, 8 * S, PHT * S);
+    for (const lx of [387, 573]) for (let y = -160 + off; y < PHT; y += 160) { ctx.fillRect((lx - 4) * S, y * S, 8 * S, 80 * S); }
+    // slower traffic passing down
+    vehicle('bluecar', 293, ((s * 260) % 1200) - 200, 0, 96); vehicle('van', 666, ((s * 190 + 500) % 1200) - 200, 0, 100);
+    // speed lines
+    const sway = Math.sin(s * 2.2) * 10;
+    ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = 4 * S;
+    for (let i = 0; i < 6; i++) { const y = (i * 70 + dist * 40) % 420 + 470; ctx.beginPath(); ctx.moveTo((440 + sway + (i % 2) * 80) * S, y * S); ctx.lineTo((440 + sway + (i % 2) * 80) * S, (y + 70 + v) * S); ctx.stroke(); }
+    if (v > 80) rings(480 + sway, 470, s, C.offline, 80, 2, prog(v, 80, 100));
+    vehicle('civic', 480 + sway, 470, Math.sin(s * 2.2 + 1.2) * 0.04, 104);
+    carLabel(480 + sway, 470, 'Civic 19', `${Math.round(v)} km/h`, v > 80 ? C.offline : C.moving);
+    // limit sign
+    ctx.save(); ctx.fillStyle = '#fff'; ctx.strokeStyle = '#DC2626'; ctx.lineWidth = 14 * S; ctx.beginPath(); ctx.arc(110 * S, 120 * S, 66 * S, 0, 6.283); ctx.fill(); ctx.stroke(); ctx.restore();
+    T('80', 110, 142, 58, { color: C.ink, weight: 900 }); T('Limit', 110, 222, 24, { color: '#fff', shadow: 6 });
+    // speedometer
+    const gx = 800, gy = 170, gr = 122; ctx.save(); ctx.fillStyle = 'rgba(15,23,42,.9)'; ctx.beginPath(); ctx.arc(gx * S, gy * S, (gr + 22) * S, 0, 6.283); ctx.fill();
+    const a0 = Math.PI * 0.75, a1 = Math.PI * 2.25, ang = (k) => a0 + (a1 - a0) * k / 160;
+    ctx.lineWidth = 14 * S; ctx.lineCap = 'butt'; ctx.strokeStyle = 'rgba(255,255,255,.2)'; ctx.beginPath(); ctx.arc(gx * S, gy * S, gr * S, a0, a1); ctx.stroke();
+    ctx.strokeStyle = C.offline; ctx.beginPath(); ctx.arc(gx * S, gy * S, gr * S, ang(80), a1); ctx.stroke();
+    ctx.strokeStyle = v > 80 ? C.offline : C.moving; ctx.lineWidth = 14 * S; ctx.beginPath(); ctx.arc(gx * S, gy * S, (gr - 20) * S, a0, ang(v)); ctx.stroke();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 6 * S; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(gx * S, gy * S); ctx.lineTo((gx + Math.cos(ang(v)) * (gr - 30)) * S, (gy + Math.sin(ang(v)) * (gr - 30)) * S); ctx.stroke();
+    ctx.restore();
+    T(String(Math.round(v)), gx, gy + 70, 56, { color: v > 80 ? '#FCA5A5' : '#fff', weight: 900 }); T('km/h', gx, gy + 104, 22, { color: '#CBD5E1', weight: 600 });
+    // red flash when it crosses the limit
+    const fl = prog(s, 0.7, 0.8) * (1 - prog(s, 0.9, 1.4)); if (fl > 0) { ctx.fillStyle = `rgba(220,38,38,${0.3 * fl})`; ctx.fillRect(0, 0, PWD * S, PHT * S); }
+  },
+  // 3) Geofence enter School
+  (s) => {
+    drawMap(PWD, PHT, 150, 60);
+    const gc = [700, 280], gr = 150, inside = s >= 1.2;
+    ctx.save(); ctx.fillStyle = inside ? 'rgba(22,163,74,.22)' : 'rgba(0,112,128,.14)'; ctx.beginPath(); ctx.arc(gc[0] * S, gc[1] * S, gr * S, 0, 6.283); ctx.fill();
+    ctx.setLineDash([16 * S, 10 * S]); ctx.lineDashOffset = -s * 40 * S; ctx.strokeStyle = inside ? C.moving : C.teal; ctx.lineWidth = 6 * S; ctx.stroke(); ctx.restore();
+    if (inside) rings(gc[0], gc[1], s, C.moving, 160, 2, 1 - prog(s, 3, 4));
+    pill(gc[0], gc[1] - gr - 4, '🏫 School', { size: 28, bg: inside ? C.moving : C.teal, fg: '#fff' });
+    const pts = [[150, 740], [150, 280], [700, 280]];
+    const p = s < 1.2 ? 0.85 * prog(s, 0, 1.2) : 0.85 + 0.15 * out(prog(s, 1.2, 2.4));
+    trail(pts, p, C.moving, 10); const q = along(pts, p);
+    vehicle('corolla', q.x, q.y, q.ang, 96); carLabel(q.x, q.y, 'Corolla 22', inside ? 'Arrived' : 'Moving', C.moving);
+    timeChip('🕜 01:30 PM');
+  },
+  // 4) Geofence exit Home
+  (s) => {
+    drawMap(PWD, PHT, 150, 60);
+    const gc = [370, 500], gr = 150, outside = s >= 1.2;
+    ctx.save(); ctx.fillStyle = outside ? 'rgba(255,138,31,.2)' : 'rgba(0,112,128,.14)'; ctx.beginPath(); ctx.arc(gc[0] * S, gc[1] * S, gr * S, 0, 6.283); ctx.fill();
+    ctx.setLineDash([16 * S, 10 * S]); ctx.lineDashOffset = -s * 40 * S; ctx.strokeStyle = outside ? C.orange : C.teal; ctx.lineWidth = 6 * S; ctx.stroke(); ctx.restore();
+    if (outside) rings(gc[0], gc[1], s, C.orange, 160, 2, 1 - prog(s, 3, 4));
+    pill(gc[0], gc[1] + gr + 30, '🏠 Home', { size: 28, bg: outside ? C.orange : C.teal, fg: '#fff' });
+    const pts = [[370, 560], [370, 60], [900, 60]];
+    const p = s < 1.2 ? 0.204 * prog(s, 0, 1.2) : 0.204 + 0.75 * out(prog(s, 1.2, 4.0));
+    trail(pts, p, C.moving, 10); const q = along(pts, p);
+    vehicle('civic', q.x, q.y, q.ang, 96); carLabel(q.x, q.y + (q.y < 140 ? 150 : 0), 'Civic 19', outside ? 'Left Home' : 'Moving', outside ? C.orange : C.moving);
+    timeChip('🕠 05:45 PM');
+  },
+  // 5) Moving while ACC OFF (tow at night)
+  (s) => {
+    drawMap(PWD, PHT, 150, 60 + 0, true);
+    const ty = 480 - 260 * prog(s, 0, 4.1), cy = ty + 150;
+    trail([[590, 760], [590, cy]], 1, 'rgba(239,68,68,.8)', 10);
+    if (s > 1.0) rings(590, cy, s, C.offline, 110, 3, 1);
+    ctx.strokeStyle = '#CBD5E1'; ctx.lineWidth = 6 * S; ctx.beginPath(); ctx.moveTo(590 * S, (ty + 50) * S); ctx.lineTo(590 * S, (cy - 50) * S); ctx.stroke();
+    vehicle('tow', 590, ty, 0, 116); vehicle('hilux', 590, cy, 0, 100);
+    pill(590 + 150, cy, 'ACC OFF', { size: 26, bg: C.offline, fg: '#fff', align: 'left' });
+    pill(590 + 150, cy + 56, '18 km/h', { size: 24, bg: 'rgba(255,255,255,.95)', align: 'left' });
+    pill(590 - 90, cy, 'LEA-4521 Hilux', { size: 24, align: 'right' });
+    T('🌙', 90, 110, 80);
+    timeChip('🌙 02:41 AM', true);
+  },
+  // 6) Power cut
+  (s) => {
+    const g = ctx.createLinearGradient(0, 0, 0, PHT * S); g.addColorStop(0, '#1E293B'); g.addColorStop(1, '#0F172A'); ctx.fillStyle = g; ctx.fillRect(0, 0, PWD * S, PHT * S);
+    const cut = s >= 1.0;
+    // battery
+    ctx.fillStyle = '#334155'; rr(640, 470, 250, 190, 18); ctx.fill(); ctx.fillStyle = '#475569'; rr(640, 470, 250, 46, 18); ctx.fill();
+    ctx.fillStyle = '#EF4444'; rr(680, 446, 40, 30, 6); ctx.fill(); ctx.fillStyle = '#111827'; rr(810, 446, 40, 30, 6); ctx.fill();
+    T('12V', 765, 600, 52, { color: '#E2E8F0', weight: 900 }); T('Car battery', 765, 640, 24, { color: '#94A3B8', weight: 600 });
+    // wires (black stays, red is cut)
+    ctx.lineCap = 'round'; ctx.lineWidth = 16 * S;
+    ctx.strokeStyle = '#0B0F17'; ctx.beginPath(); ctx.moveTo(400 * S, 330 * S); ctx.bezierCurveTo(520 * S, 330 * S, 700 * S, 330 * S, 830 * S, 460 * S); ctx.stroke();
+    const gap = cut ? 34 * out(prog(s, 1.0, 1.4)) : 0;
+    ctx.strokeStyle = '#DC2626';
+    ctx.beginPath(); ctx.moveTo(400 * S, 280 * S); ctx.bezierCurveTo(470 * S, 280 * S, 520 * S, 300 * S, (560 - gap) * S, (330 + gap * 0.6) * S); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo((560 + gap) * S, (330 - gap * 0.2) * S); ctx.bezierCurveTo(620 * S, 360 * S, 690 * S, 380 * S, 700 * S, 460 * S); ctx.stroke();
+    if (cut) { ctx.fillStyle = '#B45309'; for (const e of [[560 - gap, 330 + gap * 0.6], [560 + gap, 330 - gap * 0.2]]) { ctx.beginPath(); ctx.arc(e[0] * S, e[1] * S, 9 * S, 0, 6.283); ctx.fill(); } }
+    // sparks
+    const sp = prog(s, 1.0, 1.9);
+    if (sp > 0 && sp < 1) for (let i = 0; i < 22; i++) { const a = hash(i, 5) * 6.283, d = sp * (60 + hash(i, 6) * 140); ctx.fillStyle = `rgba(253,224,71,${1 - sp})`; ctx.beginPath(); ctx.arc((560 + Math.cos(a) * d) * S, (330 + Math.sin(a) * d + sp * sp * 80) * S, (4 + hash(i, 8) * 4) * S, 0, 6.283); ctx.fill(); }
+    // cutter
+    const ca = out(prog(s, 0.2, 0.8)), close = prog(s, 0.8, 1.0), away = ease(prog(s, 1.5, 2.3));
+    ctx.save(); ctx.translate(lerp(760, 560, ca) * S + away * 300 * S, lerp(140, 300, ca) * S - away * 200 * S); ctx.rotate(-0.6);
+    for (const sg of [-1, 1]) { ctx.save(); ctx.rotate(sg * (0.35 - 0.33 * close)); ctx.fillStyle = '#CBD5E1'; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(sg * 16 * S, -90 * S); ctx.lineTo(0, -110 * S); ctx.closePath(); ctx.fill(); ctx.fillStyle = C.orange; rr(sg > 0 ? 0 : -24, 10, 24, 190, 12); ctx.fill(); ctx.restore(); }
+    ctx.fillStyle = '#64748B'; ctx.beginPath(); ctx.arc(0, 0, 14 * S, 0, 6.283); ctx.fill(); ctx.restore();
+    // tracker box
+    ctx.fillStyle = '#111827'; ctx.strokeStyle = '#334155'; ctx.lineWidth = 4 * S; rr(90, 210, 320, 200, 24); ctx.fill(); ctx.stroke();
+    T('GPS TRACKER', 250, 270, 28, { color: '#E2E8F0', weight: 900 });
+    const leds = [['GPS', C.moving, true], ['GSM', '#3B82F6', true], ['PWR', cut ? C.offline : C.moving, cut ? Math.floor(s * 4) % 2 === 0 : true]];
+    leds.forEach(([l, col, lit], i) => { const x = 150 + i * 100; ctx.fillStyle = lit ? col : '#1F2937'; if (lit) { ctx.shadowColor = col; ctx.shadowBlur = 20 * S; } ctx.beginPath(); ctx.arc(x * S, 320 * S, 14 * S, 0, 6.283); ctx.fill(); ctx.shadowBlur = 0; T(l, x, 370, 22, { color: '#94A3B8', weight: 700 }); });
+    if (cut) { pill(250, 470, '🔋 Backup battery ON', { size: 26, bg: '#FEF3C7', fg: '#92400E', alpha: prog(s, 1.3, 1.6) }); pill(250, 540, 'Alert sent ✓', { size: 26, bg: C.moving, fg: '#fff', alpha: prog(s, 1.5, 1.8) }); }
+    timeChip('🌙 03:12 AM', true);
+  },
+  // 7) Vibration / tow
+  (s) => {
+    ctx.fillStyle = '#273244'; ctx.fillRect(0, 0, PWD * S, PHT * S);
+    ctx.fillStyle = 'rgba(255,255,255,.06)'; for (let i = 0; i < 40; i++) { ctx.beginPath(); ctx.arc(hash(i, 1) * PWD * S, hash(i, 2) * PHT * S, 2 * S, 0, 6.283); ctx.fill(); }
+    ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 6 * S;
+    for (let i = 0; i < 6; i++) { const x = 150 + i * 165; ctx.beginPath(); ctx.moveTo(x * S, 160 * S); ctx.lineTo(x * S, 420 * S); ctx.stroke(); }
+    // street lamp glow
+    const lg = ctx.createRadialGradient(480 * S, 300 * S, 10, 480 * S, 300 * S, 420 * S); lg.addColorStop(0, 'rgba(255,214,150,.28)'); lg.addColorStop(1, 'rgba(255,214,150,0)'); ctx.fillStyle = lg; ctx.fillRect(0, 0, PWD * S, PHT * S);
+    vehicle('suv', 232, 290, 0, 110); vehicle('bluecar', 727, 290, 0, 106);
+    const vib = s > 0.6 ? 1 : 0, j = vib * (Math.sin(s * 70) * 6 + Math.sin(s * 53) * 4);
+    if (vib) for (const side of [-1, 1]) for (let k = 0; k < 3; k++) { const q = ((s - 0.6) * 1.8 + k / 3) % 1; ctx.strokeStyle = `rgba(252,165,165,${1 - q})`; ctx.lineWidth = 6 * S; ctx.beginPath(); ctx.arc(480 * S, 290 * S, (80 + q * 120) * S, side < 0 ? Math.PI - 0.6 : -0.6, side < 0 ? Math.PI + 0.6 : 0.6); ctx.stroke(); }
+    vehicle('civic2', 480 + j, 290, j * 0.01, 112);
+    pill(480, 168, vib ? '📳 Vibration detected' : 'Civic 19 • Parked', { size: 26, bg: vib ? C.offline : '#fff', fg: vib ? '#fff' : C.ink });
+    // person walking in
+    const pxp = lerp(1000, 640, out(prog(s, 0, 0.9))); vehicle('person', pxp, 470, -1.57, 90);
+    // G-sensor graph
+    ctx.fillStyle = 'rgba(15,23,42,.85)'; rr(40, 540, 880, 170, 24); ctx.fill();
+    T('G-sensor', 70, 580, 24, { color: '#94A3B8', align: 'left', weight: 700 });
+    ctx.strokeStyle = vib ? '#F87171' : '#4ADE80'; ctx.lineWidth = 4 * S; ctx.beginPath();
+    for (let x = 0; x <= 840; x += 4) { const tt = s - (840 - x) / 420; const amp = tt > 0.6 ? 46 * Math.min(1, (tt - 0.6) * 3) : 3; const y = 650 + Math.sin(tt * 47 + x * 0.05) * amp * (0.6 + 0.4 * Math.sin(x * 0.11)); x ? ctx.lineTo((60 + x) * S, y * S) : ctx.moveTo((60 + x) * S, y * S); }
+    ctx.stroke();
+    timeChip('🌙 03:20 AM', true);
+  },
+  // 8) Offline
+  (s) => {
+    drawMap(PWD, PHT, 150, 60);
+    const pts = [[0, 500], [810, 500]], p = 0.25 + 0.38 * out(prog(s, 0, 1.0)), q = along(pts, p);
+    const off = s >= 1.0;
+    trail(pts, p, C.moving, 10);
+    if (off) { ctx.save(); ctx.setLineDash([12 * S, 12 * S]); ctx.strokeStyle = 'rgba(100,116,139,.8)'; ctx.lineWidth = 8 * S; ctx.beginPath(); ctx.moveTo(q.x * S, q.y * S); ctx.lineTo((q.x + 240) * S, q.y * S); ctx.stroke(); ctx.restore(); T('?', q.x + 280, q.y + 22, 64, { color: C.offline, weight: 900 }); }
+    if (off) rings(q.x, q.y, s, C.offline, 90, 2, 1);
+    vehicle('hino', q.x, q.y, q.ang, 110, off ? 0.55 : 1);
+    carLabel(q.x, q.y, 'TRK-07 Hino', off ? 'Offline' : 'Moving', off ? C.offline : C.moving);
+    if (off) pill(q.x, q.y + 100, 'Last update 11:58 PM', { size: 24, alpha: prog(s, 1.2, 1.5) });
+    // signal bars card
+    ctx.fillStyle = 'rgba(255,255,255,.96)'; ctx.shadowColor = 'rgba(0,0,0,.2)'; ctx.shadowBlur = 20 * S; rr(60, 110, 300, 190, 28); ctx.fill(); ctx.shadowBlur = 0;
+    const bars = Math.max(0, 4 - Math.floor(prog(s, 0.3, 1.0) * 4.99));
+    for (let i = 0; i < 4; i++) { ctx.fillStyle = i < bars ? C.moving : '#E2E8F0'; rr(100 + i * 44, 240 - i * 30, 30, 34 + i * 30, 6); ctx.fill(); }
+    T(bars ? 'GSM signal' : 'No signal', 300, 290, 24, { color: bars ? C.grey : C.offline, align: 'right', weight: 800 });
+    T('📡', 300, 200, 64);
+    if (off) { ctx.strokeStyle = C.offline; ctx.lineWidth = 10 * S; ctx.beginPath(); ctx.moveTo(90 * S, 150 * S); ctx.lineTo(330 * S, 270 * S); ctx.stroke(); }
+    timeChip('🌙 11:58 PM');
+  },
+];
+
+function storyBg(t, red) {
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, red ? '#3A0A10' : '#062B30'); g.addColorStop(0.55, red ? '#1E0508' : '#03191C'); g.addColorStop(1, '#020A0C');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  // drifting glow dots
+  for (let i = 0; i < 26; i++) { const x = hash(i, 11) * W, y = ((hash(i, 12) * H - t * 40 * (0.5 + hash(i, 13))) % H + H) % H; ctx.fillStyle = red ? 'rgba(248,113,113,.18)' : 'rgba(110,225,235,.16)'; ctx.beginPath(); ctx.arc(x, y, (3 + hash(i, 14) * 5) * S, 0, 6.283); ctx.fill(); }
+}
+function chips(i, s) {
+  const y = 1500;
+  STORIES.forEach((st, k) => {
+    const x = 540 + (k - 3.5) * 118, done = k < i || (k === i && s >= NOTIF_AT), cur = k === i;
+    const pop = cur ? back(prog(s, NOTIF_AT, NOTIF_AT + 0.3)) : 1;
+    ctx.save(); ctx.translate(x * S, y * S); const sc = cur ? 1.12 * (0.85 + 0.15 * pop) : 0.9; ctx.scale(sc, sc);
+    ctx.fillStyle = done ? (st.red ? C.offline : C.teal) : 'rgba(255,255,255,.08)'; ctx.strokeStyle = cur ? C.orange : 'rgba(255,255,255,.25)'; ctx.lineWidth = (cur ? 5 : 2) * S;
+    ctx.beginPath(); ctx.arc(0, 0, 46 * S, 0, 6.283); ctx.fill(); ctx.stroke();
+    K.font(ctx, 42 * S, 400); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.globalAlpha = done ? 1 : 0.45; ctx.fillText(st.icon, 0, 3 * S); ctx.restore();
+  });
+  T(`Alert ${i + 1} of 8`, 540, 1596, 28, { color: '#9FE3EA', weight: 700 });
+}
+function scenesStories(t) {
+  const i = Math.min(7, Math.floor((t - ST0) / SD)), s = t - ST0 - i * SD, st = STORIES[i];
+  storyBg(t, st.red);
+  // alarm pulse for 5–7
+  if (st.red && s > NOTIF_AT) { const a = 0.25 * Math.max(0, Math.sin((s - NOTIF_AT) * 6)); const vg = ctx.createRadialGradient(W / 2, H / 2, H * 0.3, W / 2, H / 2, H * 0.75); vg.addColorStop(0, 'rgba(220,38,38,0)'); vg.addColorStop(1, `rgba(220,38,38,${a})`); ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H); }
+  chips(i, s);
+  // whip: slide in from right, out to the left
+  const inK = out(prog(s, 0, 0.38)), outK = i < 7 ? K.ease(prog(s, SD - 0.3, SD)) : 0;
+  const dx = (1 - inK) * 1100 - outK * 1100;
+  ctx.save(); ctx.translate(dx * S, 0);
+  // panel with subtle zoom
+  ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.5)'; ctx.shadowBlur = 40 * S; ctx.fillStyle = '#000'; rr(PX, PY, PWD, PHT, 44); ctx.fill(); ctx.restore();
+  ctx.save(); rr(PX, PY, PWD, PHT, 44); ctx.clip(); ctx.translate(PX * S, PY * S);
+  const z = 1.04 - 0.04 * out(prog(s, 0, SD)); ctx.translate(PWD / 2 * S, PHT / 2 * S); ctx.scale(z, z); ctx.translate(-PWD / 2 * S, -PHT / 2 * S);
+  DRAW[i](s);
+  ctx.restore();
+  ctx.save(); ctx.strokeStyle = st.red ? 'rgba(248,113,113,.6)' : 'rgba(110,225,235,.35)'; ctx.lineWidth = 3 * S; rr(PX, PY, PWD, PHT, 44); ctx.stroke(); ctx.restore();
+  // notification slides up + shakes (buzz)
+  const na = prog(s, NOTIF_AT, NOTIF_AT + 0.3), ny = 1180 + (1 - back(na)) * 160;
+  const sh = s > NOTIF_AT ? Math.sin((s - NOTIF_AT) * 80) * 10 * Math.exp(-(s - NOTIF_AT) * 7) : 0;
+  notif(PX, ny, PWD, st.n, na, sh);
+  ctx.restore();
+  // whip streaks
+  const wk = Math.max(1 - prog(s, 0, 0.3), i < 7 ? prog(s, SD - 0.25, SD) : 0);
+  if (wk > 0.02) { ctx.save(); ctx.globalAlpha = 0.5 * wk; ctx.fillStyle = '#fff'; for (let k = 0; k < 14; k++) { const y = hash(k, i) * H, w = (200 + hash(k, 9) * 600) * S; ctx.fillRect(hash(k, i + 3) * W - w / 2, y, w, (2 + hash(k, 4) * 5) * S); } ctx.restore(); }
+  // caption (top), with the alert name as sub line
+  const ca = Math.min(prog(s, 0.2, 0.5), i < 7 ? 1 - prog(s, SD - 0.25, SD) : 1);
+  K.caption(ctx, W, H, ca, st.cap, st.sub, { accent: st.red ? C.offline : C.orange });
+}
+
+// ---------- Channels: App / SMS / WhatsApp ----------
+function scenesChannels(t) {
+  const s = t - 40; storyBg(t, false);
+  const drift = -20 * ease(prog(s, 0, 6));
+  ctx.save(); ctx.translate(0, drift * S);
+  const lab = (x, y, text, col, a) => pill(x, y, text, { size: 28, bg: col, fg: '#fff', align: 'left', alpha: a });
+  // App push
+  const a1 = out(prog(s, 0.3, 0.75)); ctx.save(); ctx.translate((1 - a1) * -1100 * S, 0);
+  lab(60, 410, '📱 App push', C.teal, a1);
+  notif(60, 450, 960, { title: '🚨 Vehicle moving while ACC is OFF', body: 'LEA-4521 Hilux • 02:41 AM • 18 km/h\n📍 Johar Town, Lahore', red: true }, a1);
+  ctx.restore();
+  // SMS
+  const a2 = out(prog(s, 0.95, 1.4)); ctx.save(); ctx.translate((1 - a2) * 1100 * S, 0); ctx.globalAlpha = a2;
+  lab(60, 720, '✉️ SMS', '#2563EB', 1);
+  ctx.fillStyle = '#F1F5F9'; rr(60, 760, 960, 250, 36); ctx.fill();
+  T('XMART', 100, 805, 26, { color: C.grey, align: 'left', weight: 800 }); T('Text message • 02:41', 980, 805, 24, { color: C.grey, align: 'right', weight: 600 });
+  ctx.fillStyle = '#E2E8F0'; rr(90, 828, 880, 160, 30); ctx.fill();
+  T('LEA-4521 Hilux: moving while ACC is OFF at 2026-12-24 02:41:10 https://maps.google.com/maps?q=31.469812,74.272301', 120, 875, 29, { color: C.ink, align: 'left', weight: 500, maxW: 820 * S, lh: 1.3 });
+  ctx.restore();
+  // WhatsApp-style chat
+  const a3 = out(prog(s, 1.6, 2.05)); ctx.save(); ctx.translate((1 - a3) * -1100 * S, 0); ctx.globalAlpha = a3;
+  lab(60, 1060, '💬 WhatsApp', '#16A34A', 1);
+  ctx.save(); rr(60, 1100, 960, 470, 36); ctx.clip();
+  ctx.fillStyle = '#ECE5DD'; ctx.fillRect(60 * S, 1100 * S, 960 * S, 470 * S);
+  ctx.fillStyle = '#075E54'; ctx.fillRect(60 * S, 1100 * S, 960 * S, 80 * S);
+  if (K.img.icon) { ctx.save(); ctx.beginPath(); ctx.arc(120 * S, 1140 * S, 26 * S, 0, 6.283); ctx.clip(); ctx.drawImage(K.img.icon, 94 * S, 1114 * S, 52 * S, 52 * S); ctx.restore(); }
+  T('XMart Track', 166, 1150, 30, { align: 'left', weight: 800 });
+  ctx.fillStyle = '#fff'; ctx.shadowColor = 'rgba(0,0,0,.12)'; ctx.shadowBlur = 6 * S; rr(100, 1200, 820, 350, 22); ctx.fill(); ctx.shadowBlur = 0;
+  const lines = [['🚘 LEA-4521 Hilux', 800], ['🚨 Vehicle moving while ACC is OFF', 600], ['🕒 2026-12-24 02:41:10 (Pakistan time)', 500], ['⚡ Speed: 18 km/h', 500], ['📍 Johar Town, Lahore', 500], ['🗺️ maps.google.com/maps?q=31.4698,74.2723', 500]];
+  lines.forEach(([l, wgt], k) => { const la = prog(s, 2.1 + k * 0.12, 2.35 + k * 0.12); T(l, 130, 1248 + k * 44, 29, { color: k === 5 ? '#0369A1' : C.ink, align: 'left', weight: wgt, alpha: la }); });
+  T('XMart Track', 130, 1520, 26, { color: C.grey, align: 'left', weight: 500, alpha: prog(s, 2.9, 3.1) }); T('02:41 ✓✓', 900, 1530, 22, { color: '#34B7F1', align: 'right', weight: 600, alpha: prog(s, 2.9, 3.1) });
+  ctx.restore(); ctx.restore();
+  ctx.restore();
+  const ca = Math.min(prog(s, 0.1, 0.4), 1 - prog(s, 5.75, 6));
+  K.caption(ctx, W, H, ca, 'App, SMS and WhatsApp', 'Your choice — get the same alert where you want it');
+}
+
+// ---------- Settings: toggles per alert type ----------
+const ROWS = [['Engine ON (ACC ON)', true], ['Engine OFF (ACC OFF)', true], ['Overspeed', false], ['Entered a geofence', true], ['Left a geofence', true],
+  ['Moving while the engine is OFF', true], ['Alarm (power cut, vibration …)', true], ['Tracker online', true], ['Tracker offline', true]];
+const TAPS = [[46.9, 2, 'row'], [47.7, 7, 'row'], [48.5, 'wa', 'chip']];
+function settingsScreen(t) {
+  return (cx, w, h) => {
+    cx.shadowColor = 'rgba(0,0,0,0)'; cx.shadowOffsetY = 0; cx.shadowBlur = 0;
+    const s = w / 480;
+    cx.fillStyle = '#F4F6F8'; cx.fillRect(0, 0, w, h);
+    cx.fillStyle = '#fff'; cx.fillRect(0, 0, w, 130 * s);
+    cx.fillStyle = C.ink; K.font(cx, 17 * s, 700); cx.textAlign = 'left'; cx.fillText('9:41', 30 * s, 34 * s); cx.textAlign = 'right'; cx.fillText('4G ▮▮▮ 92%', w - 26 * s, 34 * s);
+    cx.textAlign = 'left'; K.font(cx, 30 * s, 800); cx.fillStyle = C.ink; cx.fillText('‹', 22 * s, 96 * s); K.font(cx, 26 * s, 800); cx.fillText('Alert settings', 56 * s, 96 * s);
+    // channel chips
+    const waOn = t >= 48.55;
+    [['📱 App', true], ['✉️ SMS', true], ['💬 WhatsApp', waOn]].forEach(([l, on], k) => {
+      const x = 20 * s + k * 150 * s, y = 150 * s; cx.fillStyle = on ? C.teal : '#fff'; cx.strokeStyle = on ? C.teal : '#CBD5E1'; cx.lineWidth = 2 * s;
+      K.rr(cx, x, y, 138 * s, 50 * s, 25 * s); cx.fill(); cx.stroke(); cx.fillStyle = on ? '#fff' : C.ink; K.font(cx, 18 * s, 800); cx.textAlign = 'center'; cx.fillText(l, x + 69 * s, y + 32 * s);
+    });
+    cx.textAlign = 'left'; K.font(cx, 16 * s, 700); cx.fillStyle = C.grey; cx.fillText('ALERTS', 26 * s, 240 * s);
+    cx.fillStyle = '#fff'; K.rr(cx, 14 * s, 254 * s, w - 28 * s, ROWS.length * 64 * s, 20 * s); cx.fill();
+    ROWS.forEach(([l, def], k) => {
+      let on = def; for (const [tt, idx] of TAPS) if (idx === k && t >= tt + 0.05) on = !on;
+      const tap = TAPS.find((q) => q[1] === k); const kk = tap ? out(prog(t, tap[0], tap[0] + 0.25)) : 1; const pos = tap ? (def ? 1 - kk : kk) : (on ? 1 : 0);
+      const y = 254 * s + k * 64 * s;
+      if (k) { cx.fillStyle = '#E2E8F0'; cx.fillRect(30 * s, y, w - 60 * s, 1.5 * s); }
+      cx.fillStyle = C.ink; K.font(cx, 19 * s, 600); cx.textAlign = 'left'; cx.fillText(l, 32 * s, y + 39 * s, w - 150 * s);
+      const sx = w - 100 * s, sy = y + 18 * s; cx.fillStyle = pos > 0.5 ? C.teal : '#CBD5E1'; K.rr(cx, sx, sy, 64 * s, 30 * s, 15 * s); cx.fill();
+      cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(sx + (15 + 34 * pos) * s, sy + 15 * s, 12 * s, 0, 6.283); cx.fill();
+    });
+    const qy = 254 * s + ROWS.length * 64 * s + 24 * s;
+    cx.fillStyle = '#fff'; K.rr(cx, 14 * s, qy, w - 28 * s, 64 * s, 20 * s); cx.fill();
+    cx.fillStyle = C.ink; K.font(cx, 19 * s, 600); cx.fillText('Quiet hours', 32 * s, qy + 40 * s); cx.textAlign = 'right'; cx.fillStyle = C.grey; cx.fillText('Off  ›', w - 32 * s, qy + 40 * s);
+    cx.textAlign = 'left'; K.font(cx, 15 * s, 600); cx.fillStyle = C.grey; cx.fillText('Times shown in Pakistan time (PKT)', 26 * s, qy + 100 * s);
+  };
+}
+function scenesSettings(t) {
+  const s = t - 46; storyBg(t, false);
+  const pw = 600, px = 240, py = 380 + (1 - out(prog(s, 0, 0.5))) * 400;
+  const zoom = 1 + 0.06 * ease(prog(s, 0.5, 4));
+  ctx.save(); ctx.translate(540 * S, 900 * S); ctx.scale(zoom, zoom); ctx.translate(-540 * S, -900 * S);
+  K.phone(ctx, px * S, py * S, pw * S, settingsScreen(t), { tilt: -0.025 + 0.02 * ease(prog(s, 0, 4)) });
+  // pointer (screen coords approximated, phone tilt is tiny)
+  const sc = (pw - 2 * pw * 0.035) / 480, ox = px + pw * 0.035, oy = py + pw * 0.035;
+  const target = (tp) => tp[2] === 'chip' ? [ox + (20 + 300 + 69) * sc, oy + 175 * sc] : [ox + (480 - 68) * sc, oy + (254 + tp[1] * 64 + 33) * sc];
+  let pxp = 900, pyp = 1700, click = -1;
+  TAPS.forEach((tp, k) => { const [x, y] = target(tp), prev = k ? target(TAPS[k - 1]) : [900, 1700]; const m = ease(prog(t, tp[0] - 0.55, tp[0] - 0.05)); if (t >= tp[0] - 0.55) { pxp = lerp(prev[0], x, m); pyp = lerp(prev[1], y, m); click = tp[0]; } });
+  if (s > 0.3) K.pointer(ctx, pxp * S, pyp * S, t, click, { kind: 'tap', S });
+  ctx.restore();
+  const ca = Math.min(prog(s, 0.1, 0.4), 1 - prog(s, 3.7, 4));
+  K.caption(ctx, W, H, ca, 'Turn each alert on or off', 'Per alert type, per channel');
+}
+
+// ---------- main ----------
+window.render = (t) => {
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.clearRect(0, 0, W, H);
+  if (t < 4) { scene0(t); return; }
+  if (t < 7.5) {
+    K.logo(ctx, W, H, t - 4, { tagline: 'Smart alerts that matter', sub: 'App • SMS • WhatsApp' });
+    const fi = 1 - prog(t, 4, 4.3); if (fi > 0) { ctx.fillStyle = `rgba(255,255,255,${fi})`; ctx.fillRect(0, 0, W, H); }
+    return;
+  }
+  if (t < 40) {
+    scenesStories(t);
+    const xf = 1 - prog(t, 7.5, 7.85); if (xf > 0) { ctx.globalAlpha = xf; K.logo(ctx, W, H, t - 4, { tagline: 'Smart alerts that matter', sub: 'App • SMS • WhatsApp' }); ctx.globalAlpha = 1; }
+    const fo = prog(t, 39.7, 40); if (fo > 0) { ctx.fillStyle = `rgba(2,10,12,${fo})`; ctx.fillRect(0, 0, W, H); }
+    return;
+  }
+  if (t < 46) {
+    scenesChannels(t);
+    const fi = 1 - prog(t, 40, 40.3); if (fi > 0) { ctx.fillStyle = `rgba(2,10,12,${fi})`; ctx.fillRect(0, 0, W, H); }
+    const fo = prog(t, 45.75, 46); if (fo > 0) { ctx.fillStyle = `rgba(2,10,12,${fo})`; ctx.fillRect(0, 0, W, H); }
+    return;
+  }
+  if (t < 50) {
+    scenesSettings(t);
+    const fi = 1 - prog(t, 46, 46.25); if (fi > 0) { ctx.fillStyle = `rgba(2,10,12,${fi})`; ctx.fillRect(0, 0, W, H); }
+    const fo = prog(t, 49.7, 50); if (fo > 0) { ctx.fillStyle = `rgba(255,255,255,${fo})`; ctx.fillRect(0, 0, W, H); }
+    return;
+  }
+  K.endCard(ctx, W, H, t - 50, { headline: 'Never miss what matters', sub: 'Alerts by app, SMS and WhatsApp' });
+  const fi = 1 - prog(t, 50, 50.35); if (fi > 0) { ctx.fillStyle = `rgba(255,255,255,${fi})`; ctx.fillRect(0, 0, W, H); }
+};
+</script></body></html>

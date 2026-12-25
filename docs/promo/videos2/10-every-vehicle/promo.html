@@ -1,0 +1,615 @@
+<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;overflow:hidden;background:#000}</style></head>
+<body><canvas id="c"></canvas>
+<script src="../shared/d3.min.js"></script><script src="../shared/topojson-client.min.js"></script>
+<script src="../shared/world50.js"></script><script src="../shared/kit.js"></script>
+<script>
+/* XMart Track promo 10 — "Har Gaari, Aik App" (every vehicle type). 1080x1920, 52 s. */
+const c = document.getElementById('c'); c.width = innerWidth; c.height = innerHeight;
+const ctx = c.getContext('2d'), W = c.width, H = c.height;
+const K = KIT, S = Math.min(W, H) / 1080;
+const { prog, ease, out, back, fade, lerp, clamp } = K;
+const off = document.createElement('canvas'); off.width = W; off.height = H; const octx = off.getContext('2d');
+
+// ---------- images ----------
+const TYPES = ['sedan', 'suv', 'pickup', 'van', 'truck', 'bus', 'motorcycle', 'rickshaw', 'tractor', 'excavator', 'tanker', 'boat'];
+const TYPE_LABEL = { sedan: 'Car', suv: 'SUV', pickup: 'Pickup', van: 'Van', truck: 'Truck', bus: 'Bus', motorcycle: 'Bike', rickshaw: 'Loader', tractor: 'Tractor', excavator: 'Excavator', tanker: 'Tanker', boat: 'Boat' };
+const need = new Set(['motorcycle-red', 'sedan-blue', 'pickup-green', 'truck-orange', 'bus-purple', 'excavator-yellow', 'boat-teal',
+  'pickup-white', 'bus-yellow', 'rickshaw-green', 'sedan-gray', 'van-teal', 'sedan-silver', 'suv-black', 'tractor-red', 'tanker-blue']);
+TYPES.forEach((t) => { need.add(t + '-gray'); need.add(t + '-teal'); });
+const imgs = {}; need.forEach((k) => { imgs[k] = '../shared/assets/vehicles/' + k + '.png'; });
+window.READY = K.load(imgs);
+const IM = (k) => K.img[k];
+
+const SW = { black: '#1F2937', blue: '#2563EB', gray: '#6B7280', green: '#16A34A', maroon: '#7F1D1D', orange: '#F97316', purple: '#7C3AED', red: '#DC2626', silver: '#CBD5E1', teal: '#0D9488', white: '#FFFFFF', yellow: '#FACC15' };
+const ST = { moving: K.C.moving, static: K.C.stopped, idle: K.C.idle, offline: K.C.offline };
+
+// ---------- small drawing helpers (dp space inside the phone) ----------
+function tx(g, s, x, y, size, weight = 700, color = '#0F172A', align = 'left') {
+  g.font = `${weight} ${size}px ${K.FONT}`; g.fillStyle = color; g.textAlign = align; g.textBaseline = 'alphabetic'; g.fillText(s, x, y);
+}
+function tw(g, s, size, weight = 700) { g.font = `${weight} ${size}px ${K.FONT}`; return g.measureText(s).width; }
+function rr(g, x, y, w, h, r, fill, stroke, lw = 1) { K.rr(g, x, y, w, h, r); if (fill) { g.fillStyle = fill; g.fill(); } if (stroke) { g.strokeStyle = stroke; g.lineWidth = lw; g.stroke(); } }
+function circ(g, x, y, r, fill, stroke, lw = 1) { g.beginPath(); g.arc(x, y, r, 0, 6.2832); if (fill) { g.fillStyle = fill; g.fill(); } if (stroke) { g.strokeStyle = stroke; g.lineWidth = lw; g.stroke(); } }
+function icon(g, key, x, y, size, ang = 0, alpha = 1) {
+  const im = IM(key); if (!im) return; g.save(); g.globalAlpha *= alpha; g.translate(x, y); g.rotate(ang);
+  g.imageSmoothingQuality = 'high'; g.drawImage(im, -size / 2, -size / 2, size, size); g.restore();
+}
+function rng(seed) { let s = seed >>> 0; return () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+// simple vector glyphs
+function glyph(g, kind, x, y, s, col) {
+  g.save(); g.translate(x, y); g.strokeStyle = col; g.fillStyle = col; g.lineWidth = s * 0.16; g.lineCap = 'round'; g.lineJoin = 'round';
+  if (kind === 'power') { g.beginPath(); g.arc(0, 0.05 * s, s * 0.38, -1.05, 4.19); g.stroke(); g.beginPath(); g.moveTo(0, -0.5 * s); g.lineTo(0, 0); g.stroke(); }
+  else if (kind === 'play') { g.beginPath(); g.moveTo(-0.25 * s, -0.38 * s); g.lineTo(0.38 * s, 0); g.lineTo(-0.25 * s, 0.38 * s); g.closePath(); g.fill(); }
+  else if (kind === 'clock') { g.beginPath(); g.arc(0, 0, s * 0.42, 0, 6.28); g.stroke(); g.beginPath(); g.moveTo(0, -0.25 * s); g.lineTo(0, 0); g.lineTo(0.2 * s, 0.12 * s); g.stroke(); }
+  else if (kind === 'pin') { g.beginPath(); g.arc(0, -0.12 * s, s * 0.3, Math.PI * 0.85, Math.PI * 2.15); g.lineTo(0, 0.48 * s); g.closePath(); g.fill(); circ(g, 0, -0.12 * s, s * 0.12, '#fff'); }
+  else if (kind === 'check') { g.lineWidth = s * 0.2; g.beginPath(); g.moveTo(-0.32 * s, 0.02 * s); g.lineTo(-0.08 * s, 0.26 * s); g.lineTo(0.36 * s, -0.24 * s); g.stroke(); }
+  else if (kind === 'bell') { g.beginPath(); g.moveTo(-0.34 * s, 0.22 * s); g.quadraticCurveTo(-0.3 * s, -0.42 * s, 0, -0.42 * s); g.quadraticCurveTo(0.3 * s, -0.42 * s, 0.34 * s, 0.22 * s); g.closePath(); g.fill(); circ(g, 0, 0.34 * s, s * 0.09, col); }
+  else if (kind === 'plus') { g.beginPath(); g.moveTo(-0.36 * s, 0); g.lineTo(0.36 * s, 0); g.moveTo(0, -0.36 * s); g.lineTo(0, 0.36 * s); g.stroke(); }
+  else if (kind === 'layers') { for (const o of [0.16, -0.12]) { g.beginPath(); g.moveTo(-0.4 * s, o * s); g.lineTo(0, (o - 0.2) * s); g.lineTo(0.4 * s, o * s); g.lineTo(0, (o + 0.2) * s); g.closePath(); o > 0 ? g.stroke() : g.fill(); } }
+  else if (kind === 'fence') { g.beginPath(); g.arc(0, 0, s * 0.4, 0, 6.28); g.setLineDash([s * 0.15, s * 0.1]); g.stroke(); g.setLineDash([]); circ(g, 0, 0, s * 0.12, col); }
+  else if (kind === 'history') { g.beginPath(); g.arc(0, 0, s * 0.4, -2.6, 2.6); g.stroke(); g.beginPath(); g.moveTo(0, -0.2 * s); g.lineTo(0, 0); g.lineTo(0.18 * s, 0.1 * s); g.stroke(); }
+  else if (kind === 'code') { g.beginPath(); g.moveTo(-0.15 * s, -0.3 * s); g.lineTo(-0.42 * s, 0); g.lineTo(-0.15 * s, 0.3 * s); g.moveTo(0.15 * s, -0.3 * s); g.lineTo(0.42 * s, 0); g.lineTo(0.15 * s, 0.3 * s); g.stroke(); }
+  else if (kind === 'nav') { g.beginPath(); g.moveTo(0, -0.42 * s); g.lineTo(0.32 * s, 0.38 * s); g.lineTo(0, 0.2 * s); g.lineTo(-0.32 * s, 0.38 * s); g.closePath(); g.fill(); }
+  else if (kind === 'grid') { for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) circ(g, (i - 1) * 0.28 * s, (j - 1) * 0.28 * s, s * 0.08, col); }
+  else if (kind === 'chat') { g.beginPath(); g.arc(0, -0.02 * s, s * 0.4, 0, 6.28); g.fill(); g.beginPath(); g.moveTo(-0.3 * s, 0.2 * s); g.lineTo(-0.42 * s, 0.45 * s); g.lineTo(-0.08 * s, 0.34 * s); g.fill(); }
+  else if (kind === 'sms') { rr(g, -0.42 * s, -0.32 * s, 0.84 * s, 0.6 * s, 0.12 * s, col); g.beginPath(); g.moveTo(-0.2 * s, 0.26 * s); g.lineTo(-0.3 * s, 0.46 * s); g.lineTo(0.02 * s, 0.26 * s); g.fill(); }
+  else if (kind === 'search') { g.beginPath(); g.arc(-0.06 * s, -0.06 * s, s * 0.28, 0, 6.28); g.stroke(); g.beginPath(); g.moveTo(0.14 * s, 0.14 * s); g.lineTo(0.4 * s, 0.4 * s); g.stroke(); }
+  else if (kind === 'monitor') { g.strokeRect(-0.4 * s, -0.32 * s, 0.8 * s, 0.52 * s); g.beginPath(); g.moveTo(-0.2 * s, 0.4 * s); g.lineTo(0.2 * s, 0.4 * s); g.stroke(); }
+  else if (kind === 'person') { circ(g, 0, -0.18 * s, s * 0.18, col); g.beginPath(); g.arc(0, 0.42 * s, s * 0.36, Math.PI, 0); g.fill(); }
+  else if (kind === 'home') { g.beginPath(); g.moveTo(-0.4 * s, 0); g.lineTo(0, -0.38 * s); g.lineTo(0.4 * s, 0); g.lineTo(0.28 * s, 0); g.lineTo(0.28 * s, 0.36 * s); g.lineTo(-0.28 * s, 0.36 * s); g.lineTo(-0.28 * s, 0); g.closePath(); g.fill(); }
+  else if (kind === 'shop') { g.fillRect(-0.36 * s, -0.1 * s, 0.72 * s, 0.46 * s); g.beginPath(); g.moveTo(-0.44 * s, -0.08 * s); g.lineTo(-0.3 * s, -0.4 * s); g.lineTo(0.3 * s, -0.4 * s); g.lineTo(0.44 * s, -0.08 * s); g.closePath(); g.fill(); }
+  g.restore();
+}
+
+// ---------- the drawn city map (map units) ----------
+function mkPath(pts) { const seg = []; let L = 0; for (let i = 1; i < pts.length; i++) { const [ax, ay] = pts[i - 1], [bx, by] = pts[i]; const l = Math.hypot(bx - ax, by - ay); seg.push({ ax, ay, bx, by, l0: L, l }); L += l; } return { pts, seg, L }; }
+function at(p, d) { d = clamp(d, 0, p.L - 0.01); let s = p.seg[p.seg.length - 1]; for (const q of p.seg) if (d < q.l0 + q.l) { s = q; break; } const k = (d - s.l0) / s.l; return { x: lerp(s.ax, s.bx, k), y: lerp(s.ay, s.by, k), ang: Math.atan2(s.by - s.ay, s.bx - s.ax) + Math.PI / 2 }; }
+const riverY = (x) => 905 - 0.1 * x + 26 * Math.sin(x / 140);
+const riverPts = []; for (let x = -260; x <= 1060; x += 20) riverPts.push([x, riverY(x)]);
+const RIVER = mkPath(riverPts);
+const MAIN = [
+  { n: 'Mall Road', p: [[-260, 300], [1060, 300]], lx: 560, ly: 300, rot: 0 },
+  { n: 'Jail Road', p: [[-260, 560], [1060, 560]], lx: 230, ly: 560, rot: 0 },
+  { n: 'Ferozepur Road', p: [[420, -260], [420, 1360]], lx: 420, ly: 120, rot: -Math.PI / 2 },
+  { n: 'Canal Road', p: [[-260, 10], [940, 730]], lx: 320, ly: 364, rot: Math.atan2(720, 1200) },
+];
+const SITE = { x: 560, y: 380, w: 130, h: 120 };
+const CELLS = (() => {
+  const r = rng(42), out = [];
+  for (let cx = -300; cx < 1100; cx += 100) for (let cy = -300; cy < 1400; cy += 100) {
+    const mid = riverY(cx + 50); if (cy + 100 > mid - 60 && cy < mid + 60) continue;
+    const kind = r() < 0.1 ? 'park' : 'blk'; const b = [];
+    if (kind === 'blk') { const n = 2 + Math.floor(r() * 3); for (let i = 0; i < n; i++) { const w = 18 + r() * 30, h = 16 + r() * 30; b.push([cx + 10 + r() * (80 - w), cy + 10 + r() * (80 - h), w, h, r()]); } }
+    out.push({ cx, cy, kind, b, f: r() });
+  }
+  return out;
+})();
+const STYLES = {
+  normal: { land: '#EEF0F3', blk: '#E4E7EB', bld: '#D6DAE0', bldS: '#C9CED6', park: '#CDEBC7', water: '#A9D6F5', site: '#F1E2BC', minor: '#FFFFFF', main: '#FFFFFF', mainS: '#CDD3DC', lab: '#5B6573', labS: '#FFFFFF', glow: null },
+  satellite: { land: '#3D5733', blk: null, bld: '#8E8D86', bldS: '#6E6D66', park: '#28502A', water: '#1E4B5C', site: '#9B8460', minor: 'rgba(170,165,150,.75)', main: '#A9A79F', mainS: '#5C5A52', lab: '#FFFFFF', labS: 'rgba(0,0,0,.65)', glow: null,
+    fields: ['#4A6A39', '#5D7A41', '#6C6A3E', '#7B6B4A', '#3F6038', '#566E3B'] },
+  night: { land: '#0E1828', blk: '#122036', bld: '#1A2A45', bldS: '#22365A', park: '#10301F', water: '#071F38', site: '#272630', minor: '#22324D', main: '#33476B', mainS: '#1B2840', lab: '#9FB4D6', labS: '#0E1828', glow: '#F7B955' },
+};
+function drawMap(g, cam, style, vx, vy, vw, vh, extra) {
+  const s = STYLES[style];
+  g.save(); g.beginPath(); g.rect(vx, vy, vw, vh); g.clip();
+  g.translate(vx + vw / 2, vy + vh / 2); g.scale(cam.z, cam.z); g.translate(-cam.x, -cam.y);
+  g.fillStyle = s.land; g.fillRect(-400, -400, 1600, 1900);
+  for (const q of CELLS) {
+    if (q.cx + 100 < cam.x - vw / 2 / cam.z - 20 || q.cx > cam.x + vw / 2 / cam.z + 20 || q.cy + 100 < cam.y - vh / 2 / cam.z - 20 || q.cy > cam.y + vh / 2 / cam.z + 20) continue;
+    if (q.kind === 'park') { g.fillStyle = s.park; g.fillRect(q.cx + 6, q.cy + 6, 88, 88); if (style !== 'night') { g.fillStyle = style === 'normal' ? '#B5DFAE' : '#21452A'; for (let i = 0; i < 5; i++) { g.beginPath(); g.arc(q.cx + 20 + ((i * 37) % 60), q.cy + 22 + ((i * 23) % 56), 7, 0, 6.28); g.fill(); } } continue; }
+    if (s.fields) { g.fillStyle = s.fields[Math.floor(q.f * s.fields.length)]; g.fillRect(q.cx + 4, q.cy + 4, 92, 92); }
+    else if (s.blk) { g.fillStyle = s.blk; g.fillRect(q.cx + 5, q.cy + 5, 90, 90); }
+    for (const [x, y, w, h, z] of q.b) {
+      g.fillStyle = s.bld; g.fillRect(x, y, w, h); g.strokeStyle = s.bldS; g.lineWidth = 1; g.strokeRect(x, y, w, h);
+      if (style === 'night' && z > 0.45) { g.fillStyle = 'rgba(255,214,120,.55)'; g.fillRect(x + 3, y + 3, 3, 3); if (w > 26) g.fillRect(x + w - 7, y + h - 7, 3, 3); }
+      if (style === 'satellite') { g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(x + w, y + 3, 3, h); }
+    }
+  }
+  // construction site
+  g.fillStyle = s.site; g.fillRect(SITE.x, SITE.y, SITE.w, SITE.h);
+  g.strokeStyle = style === 'night' ? '#F59E0B' : '#D97706'; g.setLineDash([6, 5]); g.lineWidth = 2; g.strokeRect(SITE.x, SITE.y, SITE.w, SITE.h); g.setLineDash([]);
+  // river
+  g.strokeStyle = s.water; g.lineWidth = 92; g.lineCap = 'round'; g.beginPath(); riverPts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke();
+  // minor roads
+  g.strokeStyle = s.minor; g.lineWidth = 9; g.lineCap = 'butt'; g.beginPath();
+  for (let x = -300; x <= 1100; x += 100) { g.moveTo(x, -300); g.lineTo(x, 1400); }
+  for (let y = -300; y <= 1400; y += 100) { g.moveTo(-300, y); g.lineTo(1100, y); }
+  g.stroke();
+  // river over minor roads except bridges at main roads
+  g.strokeStyle = s.water; g.lineWidth = 80; g.lineCap = 'round'; g.beginPath(); riverPts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke();
+  if (style === 'normal') { g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 2; g.setLineDash([18, 22]); g.beginPath(); riverPts.forEach(([x, y], i) => (i ? g.lineTo(x, y - 14) : g.moveTo(x, y - 14))); g.stroke(); g.setLineDash([]); }
+  // main roads
+  for (const pass of [0, 1, 2]) for (const r of MAIN) {
+    g.beginPath(); r.p.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+    if (pass === 0) { g.strokeStyle = s.mainS; g.lineWidth = 27; g.stroke(); }
+    else if (pass === 1) { g.strokeStyle = s.main; g.lineWidth = 22; g.stroke(); }
+    else if (s.glow) { g.strokeStyle = s.glow; g.globalAlpha = 0.55; g.lineWidth = 3; g.stroke(); g.globalAlpha = 1; }
+    else if (style === 'satellite') { g.strokeStyle = 'rgba(255,255,255,.55)'; g.setLineDash([10, 12]); g.lineWidth = 1.6; g.stroke(); g.setLineDash([]); }
+  }
+  if (extra) extra(g);
+  // labels
+  g.font = `700 13px ${K.FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (const r of MAIN) { g.save(); g.translate(r.lx, r.ly); g.rotate(r.rot); g.lineWidth = 4; g.strokeStyle = s.labS; g.strokeText(r.n, 0, 0); g.fillStyle = s.lab; g.fillText(r.n, 0, 0); g.restore(); }
+  g.save(); g.font = `italic 700 15px ${K.FONT}`; g.fillStyle = style === 'normal' ? '#4A8BC2' : s.lab; g.fillText('River Ravi', 250, riverY(250) + 4); g.restore();
+  g.font = `700 11px ${K.FONT}`; g.fillStyle = style === 'night' ? '#F59E0B' : '#92400E'; g.fillText('Construction site', SITE.x + SITE.w / 2, SITE.y - 10);
+  g.restore();
+}
+const toS = (cam, vx, vy, vw, vh, x, y) => [vx + vw / 2 + (x - cam.x) * cam.z, vy + vh / 2 + (y - cam.y) * cam.z];
+
+// vehicles on the map
+const VEH = [
+  { id: 'bike', name: 'Bike 07', img: 'motorcycle-red', path: mkPath([[200, -260], [200, 1300]]), off: 800, spd: 44, st: 'moving' },
+  { id: 'civic', name: 'Civic 19', img: 'sedan-blue', path: mkPath([[-260, 306], [1060, 306]]), off: 620, spd: 52, st: 'moving' },
+  { id: 'hilux', name: 'LEA-4521 Hilux', img: 'pickup-white', path: mkPath([[-260, 4], [940, 724]]), off: 700, spd: 40, st: 'moving' },
+  { id: 'truck', name: 'TRK-07 Hino', img: 'truck-orange', path: mkPath([[1060, 553], [-260, 553]]), off: 620, spd: 34, st: 'moving' },
+  { id: 'bus', name: 'Bus 12', img: 'bus-yellow', path: mkPath([[414, -260], [414, 1360]]), off: 420, spd: 30, st: 'moving' },
+  { id: 'exc', name: 'EXC-03', img: 'excavator-yellow', custom: (u) => { const x = 625 + 26 * Math.sin(u * 0.9), y = 445 + 10 * Math.sin(u * 0.45); return { x, y, ang: Math.cos(u * 0.9) >= 0 ? Math.PI / 2 : -Math.PI / 2 }; }, st: 'idle' },
+  { id: 'boat', name: 'Boat 2', img: 'boat-teal', path: RIVER, off: 560, spd: 26, st: 'moving' },
+  { id: 'loader', name: 'Loader 5', img: 'rickshaw-green', path: mkPath([[700, 820], [700, -260]]), off: 150, spd: 30, st: 'moving' },
+  { id: 'van', name: 'Van 04', img: 'sedan-gray', path: mkPath([[-260, 197], [1060, 197]]), off: 380, spd: 30, st: 'moving' },
+];
+const VB = Object.fromEntries(VEH.map((v) => [v.id, v]));
+const vpos = (v, u) => (v.custom ? v.custom(u) : at(v.path, v.off + v.spd * u));
+
+function marker(g, x, y, ang, img, label, { alpha = 1, sc = 1, size = 30, st = 'moving', ring = -1, ringCol = K.C.orange, labelOn = true } = {}) {
+  if (alpha <= 0.01 || sc <= 0.01) return;
+  g.save(); g.globalAlpha *= alpha; g.translate(x, y);
+  if (ring >= 0 && ring < 1) { g.strokeStyle = ringCol; g.globalAlpha = alpha * (1 - ring); g.lineWidth = 3; g.beginPath(); g.arc(0, 0, 14 + 34 * ring, 0, 6.28); g.stroke(); g.globalAlpha = alpha; }
+  g.scale(sc, sc);
+  g.fillStyle = 'rgba(0,0,0,.18)'; g.beginPath(); g.ellipse(2, 4, size * 0.42, size * 0.46, 0, 0, 6.28); g.fill();
+  icon(g, img, 0, 0, size, ang);
+  if (labelOn) {
+    const w = tw(g, label, 10, 800) + 22, ly = -size * 0.5 - 22;
+    g.shadowColor = 'rgba(0,0,0,.18)'; g.shadowBlur = 4; rr(g, -w / 2, ly, w, 17, 8.5, '#fff'); g.shadowBlur = 0;
+    circ(g, -w / 2 + 9, ly + 8.5, 3.2, ST[st]); tx(g, label, -w / 2 + 15, ly + 12.5, 10, 800, '#0F172A');
+  }
+  g.restore();
+}
+
+// ---------- phone chrome (dp) ----------
+const PW = 360;
+function statusBar(g, dark = false) {
+  g.fillStyle = dark ? '#0B1220' : '#FFFFFF'; g.fillRect(0, 0, PW, 30);
+  const col = dark ? '#fff' : '#0F172A'; tx(g, '10:46', 22, 21, 12.5, 700, col);
+  tx(g, '4G', 278, 21, 11, 800, col); for (let i = 0; i < 4; i++) { g.fillStyle = col; g.fillRect(296 + i * 4.5, 18 - i * 2.4, 3, 3 + i * 2.4); }
+  rr(g, 318, 11, 22, 11, 3, null, col, 1.3); g.fillStyle = col; g.fillRect(320, 13, 16, 7); g.fillRect(341, 14.5, 2, 4);
+}
+function appHeader(g, tab) {
+  g.fillStyle = '#fff'; g.fillRect(0, 30, PW, 76);
+  const ic = K.img.icon; if (ic) { g.save(); K.rr(g, 14, 37, 26, 26, 6); g.clip(); g.drawImage(ic, 14, 37, 26, 26); g.restore(); }
+  tx(g, 'XMart Track', 48, 56, 17, 800, '#0F172A');
+  glyph(g, 'bell', 298, 50, 20, '#0F172A'); glyph(g, 'plus', 332, 50, 18, '#0F172A');
+  const tabs = [['List', 90], ['Map', 270]];
+  tabs.forEach(([n, x]) => tx(g, n, x, 92, 14, n === tab ? 800 : 600, n === tab ? K.C.teal : '#64748B', 'center'));
+  g.fillStyle = '#E2E8F0'; g.fillRect(0, 104, PW, 1.5);
+  g.fillStyle = K.C.teal; g.fillRect((tab === 'List' ? 90 : 270) - 50, 101, 100, 3);
+}
+function sheetBg(g, y, h) { g.save(); g.shadowColor = 'rgba(0,0,0,.25)'; g.shadowBlur = 18; rr(g, 0, y, PW, h + 30, 20, '#fff'); g.restore(); rr(g, PW / 2 - 22, y + 8, 44, 4.5, 2.5, '#CBD5E1'); }
+function dim(g, a, ph) { if (a > 0) { g.fillStyle = `rgba(15,23,42,${0.38 * a})`; g.fillRect(0, 0, PW, ph); } }
+
+// pointer with keyframes [[time, x, y, click]]
+function pointer(g, u, keys, scale = 0.62) {
+  if (!keys.length || u < keys[0][0] - 0.5 || u > keys[keys.length - 1][0] + 0.7) return;
+  let x = keys[0][1], y = keys[0][2], clickAt = -1;
+  for (let i = 0; i < keys.length; i++) {
+    const [kt, kx, ky, kc] = keys[i];
+    if (i > 0) { const k = ease(prog(u, kt - 0.45, kt - 0.05)); x = lerp(x, kx, k); y = lerp(y, ky, k); }
+    if (kc && u >= kt) clickAt = kt;
+  }
+  const a = Math.min(prog(u, keys[0][0] - 0.5, keys[0][0] - 0.25), 1 - prog(u, keys[keys.length - 1][0] + 0.4, keys[keys.length - 1][0] + 0.7));
+  g.save(); g.globalAlpha *= a; K.pointer(g, x, y, u, clickAt, { kind: 'tap', S: scale }); g.restore();
+}
+
+// phone placed in the 1080x1920 frame; camera = {s, fx, fy} zoom around a frame point
+function phone(g, cx, cy, w, drawDp, { tilt = 0, scale = 1, alpha = 1 } = {}) {
+  const h = w * 2.08; g.save(); g.translate(cx, cy); g.scale(scale, scale);
+  // same frame as KIT.phone, but the shadow is switched off before the screen and the notch are drawn
+  const r = w * 0.13, x = -w / 2, y = -h / 2; g.globalAlpha *= alpha; g.rotate(tilt);
+  g.save(); g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = w * 0.12; g.shadowOffsetY = w * 0.05;
+  g.fillStyle = '#0B0F17'; K.rr(g, x, y, w, h, r); g.fill(); g.restore();
+  const b = w * 0.035; g.save(); K.rr(g, x + b, y + b, w - 2 * b, h - 2 * b, r - b); g.clip(); g.translate(x + b, y + b);
+  const k = (w - 2 * b) / PW; g.scale(k, k); drawDp(g, (h - 2 * b) / k); g.restore();
+  g.fillStyle = '#0B0F17'; K.rr(g, -w * 0.15, y + b + w * 0.025, w * 0.3, w * 0.075, w * 0.04); g.fill();
+  g.restore();
+}
+const PHW = 600 * S, PHX = W / 2, PHY = 470 * S + PHW * 1.04;
+
+// ---------- backgrounds ----------
+function appBg(g, t) {
+  const bg = g.createRadialGradient(W / 2, H * 0.45, 50, W / 2, H * 0.45, H * 0.85);
+  bg.addColorStop(0, '#0E6670'); bg.addColorStop(0.55, '#064149'); bg.addColorStop(1, '#021A1E');
+  g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  g.save(); g.strokeStyle = 'rgba(255,255,255,.045)'; g.lineWidth = 2 * S; const o = (t * 18 * S) % (120 * S);
+  g.beginPath(); for (let x = -120 * S + o; x < W; x += 120 * S) { g.moveTo(x, 0); g.lineTo(x, H); } for (let y = -120 * S + o; y < H; y += 120 * S) { g.moveTo(0, y); g.lineTo(W, y); } g.stroke(); g.restore();
+  const keys = ['motorcycle-red', 'truck-orange', 'bus-yellow', 'boat-teal', 'sedan-blue', 'excavator-yellow', 'pickup-green', 'rickshaw-green'];
+  for (let i = 0; i < 8; i++) {
+    const sp = 40 + i * 9, y = ((i * 263 + t * sp) % (H + 300 * S)) - 150 * S, x = (i % 2 ? 0.07 : 0.93) * W + Math.sin(i + t * 0.3) * 30 * S;
+    icon(g, keys[i], x, H - y, 120 * S, Math.PI, 0.09);
+  }
+}
+function caption(g, u, dur, main, sub) {
+  const a = fade(u, 0.25, 0.65, dur - 0.35, dur); if (a <= 0) return;
+  g.save(); g.translate(0, (1 - out(prog(u, 0.25, 0.75))) * -40 * S); K.caption(g, W, H, a, main, sub, { pos: 'top' }); g.restore();
+}
+
+// ---------- SCENE 1: vehicle morph (0–4) ----------
+const MORPH = [['motorcycle-red', 'BIKE', '#EF4444'], ['sedan-blue', 'CAR', '#3B82F6'], ['pickup-green', 'PICKUP', '#22C55E'], ['truck-orange', 'TRUCK', '#F97316'],
+  ['bus-purple', 'BUS', '#8B5CF6'], ['excavator-yellow', 'EXCAVATOR', '#EAB308'], ['boat-teal', 'BOAT', '#14B8A6']];
+function scene1(g, u) {
+  const step = 0.54, s0 = 0.12; const i = clamp(Math.floor((u - s0) / step), 0, 6); const lu = u - s0 - i * step;
+  const [key, name, col] = MORPH[i];
+  g.fillStyle = '#04121A'; g.fillRect(0, 0, W, H);
+  const cx = W / 2, cy = H * 0.47;
+  // colour burst
+  const bg = g.createRadialGradient(cx, cy, 0, cx, cy, H * 0.7); bg.addColorStop(0, col); bg.addColorStop(0.45, col + '55'); bg.addColorStop(1, '#04121A00');
+  g.globalAlpha = 0.85; g.fillStyle = bg; g.fillRect(0, 0, W, H); g.globalAlpha = 1;
+  g.save(); g.translate(cx, cy); g.rotate(u * 0.6 + i * 0.4); g.fillStyle = 'rgba(255,255,255,.10)';
+  for (let k = 0; k < 16; k++) { g.rotate(Math.PI / 8); g.beginPath(); g.moveTo(0, 0); g.lineTo(1500 * S, -90 * S); g.lineTo(1500 * S, 90 * S); g.closePath(); if (k % 2 === 0) g.fill(); }
+  g.restore();
+  // shock ring at each change
+  const rk = prog(lu, 0, 0.45); g.save(); g.strokeStyle = '#fff'; g.globalAlpha = 0.7 * (1 - rk); g.lineWidth = 18 * S * (1 - rk) + 2;
+  g.beginPath(); g.arc(cx, cy, (250 + 420 * out(rk)) * S, 0, 6.28); g.stroke(); g.restore();
+  // confetti dots
+  const r = rng(100 + i);
+  for (let k = 0; k < 26; k++) { const a = r() * 6.28, d = (240 + 380 * out(prog(lu, 0, 0.5)) * (0.6 + r() * 0.6)) * S; g.globalAlpha = 1 - prog(lu, 0.25, 0.54); circ(g, cx + Math.cos(a) * d, cy + Math.sin(a) * d, (6 + r() * 10) * S, r() > 0.5 ? '#fff' : '#FFB020'); }
+  g.globalAlpha = 1;
+  // badge
+  const pop = back(prog(lu, 0, 0.2)) * (u > 3.95 ? 1 : 1), sc = 0.4 + 0.6 * pop;
+  g.save(); g.translate(cx, cy); g.scale(sc, sc); g.rotate((1 - prog(lu, 0, 0.25)) * -0.4);
+  g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 50 * S; circ(g, 0, 0, 235 * S, '#fff'); g.shadowBlur = 0;
+  circ(g, 0, 0, 218 * S, null, col, 16 * S);
+  icon(g, key, 0, 0, 330 * S, 0); g.restore();
+  // big name
+  const na = prog(lu, 0.04, 0.2);
+  K.text(g, name, cx, cy + 370 * S + (1 - out(na)) * 40 * S, { size: 96 * S, weight: 900, alpha: na, shadow: 18 * S });
+  // counter tray (vehicles collected)
+  const ty = H * 0.775, n = 7, gap = 118 * S, x0 = cx - gap * (n - 1) / 2;
+  for (let k = 0; k < n; k++) {
+    const on = k < i || (k === i && lu > 0.28); const a = on ? back(prog(k === i ? lu : 9, 0.28, 0.5)) : 0;
+    circ(g, x0 + k * gap, ty, 46 * S, 'rgba(255,255,255,.12)', 'rgba(255,255,255,.25)', 2 * S);
+    if (a > 0) { g.save(); g.translate(x0 + k * gap, ty); g.scale(a, a); circ(g, 0, 0, 46 * S, '#fff'); icon(g, MORPH[k][0], 0, 0, 74 * S); g.restore(); }
+  }
+  K.text(g, `${Math.min(7, i + (lu > 0.28 ? 1 : 0))} / 7`, cx, ty + 110 * S, { size: 34 * S, weight: 800, color: '#CFE8F0' });
+  // caption
+  const ca = prog(u, 0.05, 0.4);
+  g.save(); g.translate(0, (1 - out(ca)) * -50 * S); K.caption(g, W, H, ca, 'Bike ho ya truck…', '', { pos: 'top' }); g.restore();
+}
+
+// ---------- SCENE 2: logo (4–7.5) ----------
+function scene2(g, u) {
+  K.logo(g, W, H, u, { tagline: 'Har gaari, aik app', dur: 3.5 });
+  const keys = MORPH.map((m) => m[0]), n = keys.length, gap = 120 * S, x0 = W / 2 - gap * (n - 1) / 2, y = H * 0.43 + 260 * S + 200 * S;
+  keys.forEach((k, i) => {
+    const a = back(prog(u, 1.5 + i * 0.1, 1.85 + i * 0.1)); if (a <= 0) return;
+    g.save(); g.translate(x0 + i * gap, y + Math.sin(u * 3 + i) * 6 * S); g.scale(a, a);
+    circ(g, 0, 0, 48 * S, 'rgba(255,255,255,.95)'); icon(g, k, 0, 0, 76 * S); g.restore();
+  });
+}
+
+// ---------- SCENE 3: live map with every vehicle type (7.5–15) ----------
+const MAPV = { x: 0, y: 105, w: PW };
+function scene3(g, u) {
+  appBg(g, u + 7.5);
+  const ent = out(prog(u, 0, 0.7));
+  const vanNew = u >= 6.3;
+  phone(g, PHX, PHY + (1 - ent) * 220 * S, PHW, (d, ph) => {
+    const vh = ph - MAPV.y, cam = { x: 430 + 20 * Math.sin(u * 0.2), y: 470 - u * 6, z: 0.6 + 0.05 * ease(prog(u, 0, 7.5)) };
+    drawMap(d, cam, 'normal', 0, MAPV.y, PW, vh);
+    VEH.forEach((v, i) => {
+      const p = vpos(v, u); const [x, y] = toS(cam, 0, MAPV.y, PW, vh, p.x, p.y);
+      const t0 = 0.45 + i * 0.3; const sc = back(prog(u, t0, t0 + 0.3));
+      let img = v.img, ring = prog(u, t0, t0 + 0.8);
+      if (v.id === 'van' && vanNew) { img = 'van-teal'; ring = prog(u, 6.3, 7.1); }
+      marker(d, x, y, p.ang, img, v.name, { sc, st: v.st, ring: ring > 0 && ring < 1 ? ring : -1, ringCol: v.id === 'van' && vanNew ? '#0D9488' : K.C.orange });
+    });
+    // map buttons
+    circ(d, 334, 128, 15, '#fff', '#E2E8F0'); glyph(d, 'layers', 334, 128, 16, '#334155');
+    circ(d, 334, 164, 15, '#fff', '#E2E8F0'); glyph(d, 'nav', 334, 164, 13, '#334155');
+    // legend chip
+    rr(d, 10, 116, 132, 24, 12, 'rgba(255,255,255,.95)'); circ(d, 24, 128, 4, K.C.moving); tx(d, '9 vehicles live', 34, 132.5, 11, 800, '#0F172A');
+    statusBar(d); appHeader(d, 'Map');
+    // icon + colour picker sheet
+    const so = ease(prog(u, 3.75, 4.15)) * (1 - ease(prog(u, 6.05, 6.4)));
+    const van = vpos(VB.van, 3.4), vs = toS(cam, 0, MAPV.y, PW, vh, van.x, van.y);
+    dim(d, so, ph);
+    if (so > 0) {
+      const sy = ph - 360 * so; sheetBg(d, sy, 360);
+      const colr = u >= 5.3 ? 'teal' : 'gray', selType = u >= 4.6 ? 'van' : 'sedan';
+      tx(d, 'Vehicle icon', 18, sy + 40, 17, 800); tx(d, 'Van 04  •  choose icon and colour', 18, sy + 58, 11, 600, '#64748B');
+      icon(d, selType + '-' + colr, 322, sy + 44, 38, 0);
+      TYPES.forEach((t, i) => {
+        const col = i % 6, row = Math.floor(i / 6), x = 12 + col * 58, y = sy + 74 + row * 64, sel = t === selType;
+        rr(d, x, y, 52, 58, 10, sel ? '#E0F2F1' : '#F1F5F9', sel ? K.C.teal : null, 2);
+        icon(d, t + '-' + colr, x + 26, y + 22, 30); tx(d, TYPE_LABEL[t], x + 26, y + 51, 9, 700, sel ? K.C.teal : '#475569', 'center');
+      });
+      tx(d, 'Colour', 18, sy + 222, 12, 800, '#334155');
+      Object.entries(SW).forEach(([n, cl], i) => { const x = 26 + i * 28.5, y = sy + 244; circ(d, x, y, 11, cl, n === 'white' || n === 'silver' ? '#CBD5E1' : null, 1); if (n === colr) circ(d, x, y, 14.5, null, '#0F172A', 2.2); });
+      rr(d, 18, sy + 276, PW - 36, 44, 12, K.C.teal); tx(d, 'Save', PW / 2, sy + 304, 15, 800, '#fff', 'center');
+      // tap keys (coordinates relative to the sheet once it is up)
+      const syUp = ph - 360;
+      pointer(d, u, [[3.4, vs[0], vs[1], 1], [4.6, 12 + 3 * 58 + 26, syUp + 74 + 22, 1], [5.3, 26 + 9 * 28.5, syUp + 244, 1], [6.0, PW / 2, syUp + 298, 1]]);
+    } else pointer(d, u, [[3.4, vs[0], vs[1], 1]]);
+  }, { tilt: (1 - ent) * 0.06 + 0.012 * Math.sin(u * 0.6) });
+  caption(g, u, 7.5, 'Har gaari ka apna icon aur rang', 'Choose icon and colour');
+}
+
+// ---------- SCENE 4: list with statuses (15–22) ----------
+const ROWS = [
+  { n: 'Bike 07', img: 'motorcycle-red', st: 'moving', lab: 'Moving', imei: '352312090062014', spd: 38, l3: 'Today 64 km', dur: '12m' },
+  { n: 'LEA-4521 Hilux', img: 'pickup-white', st: 'idle', lab: 'Idle', imei: '352312090062002', l3: 'Idle since 10:42', dur: '4m' },
+  { n: 'TRK-07 Hino', img: 'truck-orange', st: 'moving', lab: 'Moving', imei: '352312090062031', spd: 62, l3: 'Today 148 km', dur: '1h 05m' },
+  { n: 'Bus 12', img: 'bus-yellow', st: 'static', lab: 'Static', imei: '352312090062003', l3: 'Parked since 08:32', dur: '2h 14m' },
+  { n: 'Civic 19', img: 'sedan-blue', st: 'moving', lab: 'Moving', imei: '352312090062001', spd: 47, l3: 'Today 52 km', dur: '20m' },
+  { n: 'EXC-03', img: 'excavator-yellow', st: 'idle', lab: 'Idle', imei: '352312090062045', l3: 'Idle since 09:58', dur: '48m' },
+  { n: 'Boat 2', img: 'boat-teal', st: 'offline', lab: 'Offline', imei: '867857033266518', l3: 'Last update 23 Dec', dur: '1d 11h' },
+];
+function scene4(g, u) {
+  appBg(g, u + 15);
+  const zin = ease(prog(u, 3.3, 4.3)) * (1 - ease(prog(u, 5.7, 6.5)));
+  const filt = u >= 2.9 && u < 6.1; const fk = prog(u, 2.9, 3.2) * (1 - prog(u, 6.1, 6.4));
+  // zoom towards the Hilux row
+  const fx = W / 2 - 60 * S, fy = PHY - 330 * S, zs = 1 + 0.32 * zin;
+  g.save(); g.translate(fx, fy); g.scale(zs, zs); g.translate(-fx, -fy);
+  phone(g, PHX, PHY, PHW, (d, ph) => {
+    d.fillStyle = '#F1F5F9'; d.fillRect(0, 0, PW, ph);
+    statusBar(d); appHeader(d, 'List');
+    rr(d, 12, 114, PW - 24, 34, 17, '#fff', '#E2E8F0'); glyph(d, 'search', 30, 131, 16, '#64748B'); tx(d, 'IMEI / Device Name / SIM No.', 46, 135.5, 12, 500, '#94A3B8');
+    const cnt = (n) => Math.round(n * out(prog(u, 0.3, 1.3)));
+    const chips = [['All', 7, null], ['Moving', 3, 'moving'], ['Idle', 2, 'idle'], ['Static', 1, 'static'], ['Offline', 1, 'offline']];
+    let x = 10; const active = filt ? 'Idle' : 'All', chipX = {};
+    chips.forEach(([n, v, st]) => {
+      const s = `${n}(${cnt(v)})`, w = tw(d, s, 11.5, 700) + 20, on = n === active; chipX[n] = x + w / 2;
+      rr(d, x, 156, w, 26, 13, on ? K.C.teal : '#fff', on ? null : '#E2E8F0'); if (st && !on) circ(d, x + 9, 169, 3, ST[st]);
+      tx(d, s, x + w / 2 + (st && !on ? 3 : 0), 173, 11.5, 700, on ? '#fff' : '#334155', 'center'); x += w + 6;
+    });
+    ROWS.forEach((r, i) => {
+      const y = 192 + i * 77, a = out(prog(u, 0.35 + i * 0.12, 0.75 + i * 0.12)); if (a <= 0) return;
+      const keep = r.st === 'idle'; const al = keep ? 1 : 1 - 0.72 * fk;
+      d.save(); d.globalAlpha = al; d.translate((1 - a) * 380, 0);
+      d.shadowColor = 'rgba(15,23,42,.08)'; d.shadowBlur = 6; rr(d, 8, y, PW - 16, 70, 12, '#fff', keep && fk > 0 ? K.C.idle : null, 2 * fk); d.shadowBlur = 0;
+      const col = ST[r.st]; circ(d, 40, y + 29, 21, '#fff', col, 3); icon(d, r.img, 40, y + 29, 30);
+      const dw = tw(d, r.dur, 8.5, 800) + 10; rr(d, 40 - dw / 2, y + 52, dw, 13, 6.5, '#fff', col, 1.2); tx(d, r.dur, 40, y + 61.5, 8.5, 800, col, 'center');
+      tx(d, r.n, 72, y + 22, 14.5, 800, '#0F172A');
+      tx(d, `${r.imei} • ${r.st === 'offline' ? 'ACC OFF' : 'ACC ON'}`, 72, y + 38, 9.5, 500, '#64748B');
+      const l3c = r.st === 'idle' ? '#D97706' : r.st === 'offline' ? '#DC2626' : r.st === 'static' ? '#2563EB' : K.C.teal;
+      tx(d, r.l3, 72, y + 58, 11.5, 800, l3c);
+      tx(d, r.lab, PW - 22, y + 22, 12, 800, col, 'right');
+      if (r.spd) { const sp = r.spd + Math.round(3 * Math.sin(u * 1.7 + i)); tx(d, `${sp} km/h`, PW - 22, y + 58, 12, 800, '#0F172A', 'right'); }
+      d.restore();
+    });
+    // bottom nav
+    d.fillStyle = '#fff'; d.fillRect(0, ph - 50, PW, 50); d.fillStyle = '#E2E8F0'; d.fillRect(0, ph - 50, PW, 1);
+    [['Monitor', 'monitor', 60], ['Alerts', 'bell', 180], ['Me', 'person', 300]].forEach(([n, gl, x], i) => { const cl = i === 0 ? K.C.teal : '#64748B'; glyph(d, gl, x, ph - 32, 18, cl); tx(d, n, x, ph - 9, 10, 700, cl, 'center'); });
+    pointer(d, u, [[2.8, chipX.Idle || 200, 169, 1], [6.0, chipX.All || 30, 169, 1]]);
+  }, { tilt: -0.012 + 0.01 * Math.sin(u * 0.5) });
+  g.restore();
+  // floating callout when zoomed
+  const ca = zin; if (ca > 0.02) {
+    g.save(); g.globalAlpha = ca; const bx = W / 2, by = H * 0.81;
+    K.font(g, 40 * S, 900); const s = 'Idle since 10:42 • ACC ON', w = g.measureText(s).width + 80 * S;
+    g.translate(0, (1 - out(ca)) * 30 * S); rr(g, bx - w / 2, by, w, 84 * S, 42 * S, '#F59E0B'); K.text(g, s, bx, by + 56 * S, { size: 40 * S, weight: 900 }); g.restore();
+  }
+  caption(g, u, 7, 'Kaun chal rahi hai, kaun khari hai', 'Status at a glance');
+}
+
+// ---------- SCENE 5: map styles (22–29) ----------
+function miniStyle(d, x, y, w, h, st) {
+  const s = STYLES[st]; d.save(); K.rr(d, x, y, w, h, 10); d.clip();
+  d.fillStyle = s.fields ? s.fields[1] : s.land; d.fillRect(x, y, w, h);
+  if (s.fields) { s.fields.forEach((f, i) => { d.fillStyle = f; d.fillRect(x + (i % 3) * w / 3, y + Math.floor(i / 3) * h / 2, w / 3 - 2, h / 2 - 2); }); }
+  else { d.fillStyle = s.bld; for (let i = 0; i < 6; i++) d.fillRect(x + 8 + (i % 3) * 30, y + 8 + Math.floor(i / 3) * 34, 18, 16); }
+  d.strokeStyle = s.water; d.lineWidth = 12; d.beginPath(); d.moveTo(x, y + h - 14); d.quadraticCurveTo(x + w / 2, y + h - 30, x + w, y + h - 20); d.stroke();
+  d.strokeStyle = s.main; d.lineWidth = 7; d.beginPath(); d.moveTo(x, y + h * 0.45); d.lineTo(x + w, y + h * 0.4); d.moveTo(x + w * 0.55, y); d.lineTo(x + w * 0.5, y + h); d.stroke();
+  if (s.glow) { d.strokeStyle = s.glow; d.lineWidth = 1.5; d.stroke(); }
+  d.restore();
+}
+function scene5(g, u) {
+  appBg(g, u + 22);
+  const ent = 1;
+  phone(g, PHX, PHY, PHW, (d, ph) => {
+    const vh = ph - MAPV.y, cam = { x: 400 + u * 7, y: 560 + 10 * Math.sin(u * 0.4), z: 0.78 + 0.06 * ease(prog(u, 0, 7)) };
+    const syUp = ph - 250, cards = [['Normal', 'normal'], ['Satellite', 'satellite'], ['Night', 'night']];
+    const cardX = (i) => 14 + i * 113;
+    const tapS = [cardX(1) + 50, syUp + 108], tapN = [cardX(2) + 50, syUp + 108];
+    const w1 = prog(u, 2.0, 2.75), w2 = prog(u, 4.2, 4.95);
+    const base = u < 2.75 ? 'normal' : u < 4.95 ? 'satellite' : 'night';
+    const drawAll = (st) => {
+      drawMap(d, cam, st, 0, MAPV.y, PW, vh);
+      VEH.forEach((v) => { const p = vpos(v, u + 8); const [x, y] = toS(cam, 0, MAPV.y, PW, vh, p.x, p.y); marker(d, x, y, p.ang, v.id === 'van' ? 'van-teal' : v.img, v.name, { st: v.st }); });
+    };
+    drawAll(base);
+    const wipe = (k, st, [px, py]) => { if (k <= 0 || k >= 1) return; d.save(); d.beginPath(); d.arc(px, py, 900 * ease(k), 0, 6.28); d.clip(); drawAll(st); d.restore(); };
+    wipe(w1, 'satellite', tapS); wipe(w2, 'night', tapN);
+    circ(d, 334, 128, 15, '#fff', '#E2E8F0'); glyph(d, 'layers', 334, 128, 16, '#334155');
+    // style pill
+    const cur = u < 2.4 ? 'Normal map' : u < 4.6 ? 'Satellite' : 'Night mode', pa = u < 2.4 ? 1 : fade(u, u < 4.6 ? 2.5 : 4.7, u < 4.6 ? 2.8 : 5.0, 99, 100);
+    d.save(); d.globalAlpha = pa; const pw = tw(d, cur, 12, 800) + 26; rr(d, 12, 116, pw, 26, 13, 'rgba(15,23,42,.82)'); tx(d, cur, 12 + pw / 2, 133.5, 12, 800, '#fff', 'center'); d.restore();
+    statusBar(d, base === 'night' && w2 >= 1); appHeader(d, 'Map');
+    const so = ease(prog(u, 1.0, 1.35)) * (1 - ease(prog(u, 5.9, 6.3)));
+    if (so > 0) {
+      const sy = ph - 250 * so; sheetBg(d, sy, 250);
+      tx(d, 'Map type', 18, sy + 40, 17, 800); tx(d, 'Same live cars on every map', 18, sy + 58, 11, 600, '#64748B');
+      const sel = u < 1.9 ? 0 : u < 4.1 ? 1 : 2;
+      cards.forEach(([n, st], i) => {
+        const x = cardX(i), y = sy + 72; miniStyle(d, x, y, 104, 84, st);
+        if (i === sel) rr(d, x - 2, y - 2, 108, 88, 12, null, K.C.teal, 3);
+        tx(d, n, x + 52, y + 106, 12.5, i === sel ? 800 : 600, i === sel ? K.C.teal : '#334155', 'center');
+        if (i === sel) { circ(d, x + 92, y + 12, 9, K.C.teal); glyph(d, 'check', x + 92, y + 12, 11, '#fff'); }
+      });
+    }
+    pointer(d, u, [[0.75, 334, 128, 1], [1.9, tapS[0], tapS[1], 1], [4.1, tapN[0], tapN[1], 1]]);
+  }, { tilt: 0.01 * Math.sin(u * 0.5), scale: 1 + 0.025 * Math.sin(u * 0.4) });
+  caption(g, u, 7, 'Map, satellite ya night', 'Map styles');
+}
+
+// ---------- SCENE 6: commands (29–36) ----------
+function scene6(g, u) {
+  appBg(g, u + 29);
+  phone(g, PHX, PHY, PHW, (d, ph) => {
+    const tr = VB.truck, tu = u + 2, p = vpos(tr, tu);
+    const vh = ph - MAPV.y, cam = { x: p.x - 30, y: p.y + 70, z: 1.25 };
+    drawMap(d, cam, 'normal', 0, MAPV.y, PW, vh, (m) => {
+      const d0 = tr.off + tr.spd * tu; m.strokeStyle = K.C.moving; m.lineWidth = 6; m.lineCap = 'round'; m.beginPath();
+      for (let k = 0; k <= 20; k++) { const q = at(tr.path, d0 - 260 + k * 13); k ? m.lineTo(q.x, q.y) : m.moveTo(q.x, q.y); } m.stroke();
+    });
+    ['civic', 'bus', 'hilux', 'loader'].forEach((id) => { const v = VB[id], q = vpos(v, u + 5); const [x, y] = toS(cam, 0, MAPV.y, PW, vh, q.x, q.y); marker(d, x, y, q.ang, v.img, v.name, { st: v.st, size: 28 }); });
+    const [tx0, ty0] = toS(cam, 0, MAPV.y, PW, vh, p.x, p.y);
+    const pr = u > 5.8 ? ((u - 5.8) % 0.9) / 0.9 : -1;
+    marker(d, tx0, ty0, p.ang, tr.img, tr.name, { size: 36, ring: pr, ringCol: '#2563EB' });
+    statusBar(d); appHeader(d, 'Map');
+    // vehicle card
+    const cy = ph - 196; d.save(); d.shadowColor = 'rgba(0,0,0,.2)'; d.shadowBlur = 14; rr(d, 0, cy, PW, 220, 18, '#fff'); d.restore();
+    rr(d, PW / 2 - 20, cy + 7, 40, 4, 2, '#CBD5E1');
+    circ(d, 30, cy + 34, 17, '#fff', K.C.moving, 2.5); icon(d, 'truck-orange', 30, cy + 34, 24);
+    tx(d, 'TRK-07 Hino', 56, cy + 32, 16, 800); tx(d, 'ACC ON • Jail Road, Lahore', 56, cy + 48, 10.5, 600, '#64748B');
+    rr(d, PW - 78, cy + 20, 64, 22, 11, '#DCFCE7'); tx(d, 'Moving', PW - 46, cy + 35, 11, 800, K.C.moving, 'center');
+    const sp = 52 + Math.round(4 * Math.sin(u * 1.3));
+    [[String(sp), 'km/h'], [(148 + u * 0.4).toFixed(1), 'km today'], ['ON', 'Engine']].forEach(([a, b], i) => {
+      const x = 12 + i * 114; rr(d, x, cy + 62, 108, 52, 10, '#F8FAFC', '#E2E8F0');
+      tx(d, a, x + 54, cy + 86, 17, 800, i === 2 ? K.C.moving : '#0F172A', 'center'); tx(d, b, x + 54, cy + 104, 9.5, 600, '#64748B', 'center');
+    });
+    const btn = [['Geofence', '#F97316', 'fence'], ['Playback', '#2563EB', 'history'], ['Commands', '#0F766E', 'code'], ['Navigate', '#475569', 'nav'], ['More', '#7C3AED', 'grid']];
+    btn.forEach(([n, cl, gl], i) => { const x = 10 + i * 69, y = cy + 124; rr(d, x, y, 63, 54, 11, cl); glyph(d, gl, x + 31.5, y + 20, 17, '#fff'); tx(d, n, x + 31.5, y + 45, 9.5, 800, '#fff', 'center'); });
+    // commands sheet
+    const so = ease(prog(u, 1.1, 1.45)) * (1 - ease(prog(u, 5.65, 6.0)));
+    const H2 = 390, syUp = ph - H2;
+    dim(d, so, ph);
+    const rowsY = (i) => syUp + 84 + i * 60;
+    if (so > 0) {
+      const sy = ph - H2 * so; sheetBg(d, sy, H2);
+      tx(d, 'Commands', 18, sy + 42, 18, 800); tx(d, 'TRK-07 Hino • IMEI 352312090062031', 18, sy + 60, 10.5, 600, '#64748B');
+      const rows = [['Engine cut-off', 'Stop the engine (speed ≤ 20 km/h)', '#DC2626', 'power', ''], ['Resume engine', 'Allow the engine to start', '#16A34A', 'play', ''],
+        ['Upload interval', 'How often the tracker reports', '#0F766E', 'clock', '10 s'], ['Locate now', 'Ask the tracker for its location', '#2563EB', 'pin', '']];
+      rows.forEach(([n, s2, cl, gl, val], i) => {
+        const y = sy + 84 + i * 60, hl = i === 3 ? prog(u, 2.4, 2.55) * (1 - prog(u, 5.6, 5.8)) : 0;
+        rr(d, 12, y, PW - 24, 52, 12, hl > 0 ? `rgba(37,99,235,${0.1 * hl})` : '#F8FAFC', hl > 0 ? '#2563EB' : '#E2E8F0', hl > 0 ? 2 : 1);
+        circ(d, 40, y + 26, 16, cl + '22'); glyph(d, gl, 40, y + 26, 17, cl);
+        tx(d, n, 66, y + 23, 14, 800); tx(d, s2, 66, y + 40, 10, 600, '#64748B');
+        if (val) { rr(d, PW - 76, y + 14, 44, 24, 12, '#E0F2F1'); tx(d, val, PW - 54, y + 30.5, 12, 800, K.C.teal, 'center'); }
+        tx(d, '›', PW - 26, y + 33, 20, 700, '#94A3B8', 'center');
+      });
+      tx(d, 'Command Logs  ›', PW / 2, sy + 352, 12.5, 800, K.C.teal, 'center');
+    }
+    // dialog: sending → reply
+    const da = prog(u, 2.6, 2.8) * (1 - prog(u, 5.6, 5.8));
+    if (da > 0) {
+      d.save(); d.globalAlpha = da; d.fillStyle = 'rgba(15,23,42,.35)'; d.fillRect(0, 0, PW, ph);
+      const dy = 190, sc = 0.9 + 0.1 * back(prog(u, 2.6, 2.85)); d.translate(PW / 2, dy + 85); d.scale(sc, sc); d.translate(-PW / 2, -dy - 85);
+      d.shadowColor = 'rgba(0,0,0,.3)'; d.shadowBlur = 20; rr(d, 34, dy, PW - 68, 190, 18, '#fff'); d.shadowBlur = 0;
+      if (u < 4.0) {
+        d.save(); d.translate(PW / 2, dy + 56); d.rotate(u * 7); d.strokeStyle = '#2563EB'; d.lineWidth = 5; d.lineCap = 'round'; d.beginPath(); d.arc(0, 0, 20, 0, 4.4); d.stroke(); d.restore();
+        tx(d, 'Sending command…', PW / 2, dy + 112, 16, 800, '#0F172A', 'center');
+        tx(d, 'Locate now  →  TRK-07 Hino', PW / 2, dy + 134, 11.5, 600, '#64748B', 'center');
+        const dots = '.'.repeat(1 + (Math.floor(u * 3) % 3)); tx(d, 'Waiting for tracker reply' + dots, PW / 2, dy + 160, 11, 700, '#2563EB', 'center');
+      } else {
+        const ok = back(prog(u, 4.0, 4.3)); d.save(); d.translate(PW / 2, dy + 50); d.scale(ok, ok); circ(d, 0, 0, 24, '#16A34A'); glyph(d, 'check', 0, 0, 26, '#fff'); d.restore();
+        tx(d, 'Location sent', PW / 2, dy + 100, 18, 800, '#16A34A', 'center');
+        tx(d, 'Reply: 31.5204, 74.3587  •  10:46', PW / 2, dy + 122, 11.5, 600, '#334155', 'center');
+        rr(d, PW / 2 - 60, dy + 138, 120, 36, 18, K.C.teal); tx(d, 'OK', PW / 2, dy + 161, 14, 800, '#fff', 'center');
+      }
+      d.restore();
+    }
+    pointer(d, u, [[0.9, 10 + 2 * 69 + 31, ph - 196 + 150, 1], [2.4, PW / 2, rowsY(3) + 26, 1], [5.5, PW / 2, 190 + 156, 1]]);
+  }, { tilt: 0.012 * Math.sin(u * 0.5 + 1), scale: 1 + 0.03 * ease(prog(u, 0, 7)) });
+  // "Location sent" callout outside the phone
+  const ca = fade(u, 4.1, 4.4, 6.4, 6.8);
+  if (ca > 0) { g.save(); g.globalAlpha = ca; const s = '✓ Location sent', by = H * 0.81; K.font(g, 42 * S, 900); const w = g.measureText(s).width + 90 * S; rr(g, W / 2 - w / 2, by, w, 88 * S, 44 * S, '#16A34A'); K.text(g, s, W / 2, by + 59 * S, { size: 42 * S, weight: 900 }); g.restore(); }
+  caption(g, u, 7, 'Commands aik tap par', 'Commands from the app');
+}
+
+// ---------- SCENE 7: delivery bike + geofence (36–43) ----------
+const FENCE = [[30, 150], [340, 130], [370, 290], [310, 420], [90, 430], [10, 300]];
+const BIKE_P = mkPath([[200, 150], [200, 250], [300, 250], [300, 350], [200, 350], [200, 900]]);
+function scene7(g, u) {
+  appBg(g, u + 36);
+  const ex = 3.3; // exit time
+  const bd = 20 + 58 * u, bp = at(BIKE_P, bd);
+  const alert = prog(u, ex, ex + 0.25);
+  // red pulse behind the phone on exit
+  if (u > ex) { const k = ((u - ex) % 1); g.save(); g.globalAlpha = 0.5 * (1 - k); g.strokeStyle = '#EF4444'; g.lineWidth = 30 * S; K.rr(g, PHX - PHW / 2 - 20 * S - k * 60 * S, PHY - PHW * 1.04 - 20 * S - k * 60 * S, PHW + 40 * S + k * 120 * S, PHW * 2.08 + 40 * S + k * 120 * S, 90 * S); g.stroke(); g.restore(); }
+  phone(g, PHX, PHY, PHW, (d, ph) => {
+    const vh = ph - MAPV.y, cam = { x: 190, y: 250 + Math.max(0, bp.y - 280) * 0.7, z: 1.05 };
+    drawMap(d, cam, 'normal', 0, MAPV.y, PW, vh, (m) => {
+      const red = u > ex ? 0.5 + 0.5 * Math.sin((u - ex) * 10) : 0;
+      m.beginPath(); FENCE.forEach(([x, y], i) => (i ? m.lineTo(x, y) : m.moveTo(x, y))); m.closePath();
+      m.fillStyle = u > ex ? `rgba(239,68,68,${0.12 + 0.1 * red})` : 'rgba(13,148,136,.16)'; m.fill();
+      m.setLineDash([12, 8]); m.lineWidth = 4; m.strokeStyle = u > ex ? '#EF4444' : '#0D9488'; m.stroke(); m.setLineDash([]);
+      // route walked so far
+      m.strokeStyle = K.C.moving; m.lineWidth = 6; m.lineCap = 'round'; m.lineJoin = 'round'; m.beginPath();
+      for (let k = 0; k <= 40; k++) { const q = at(BIKE_P, (bd * k) / 40); k ? m.lineTo(q.x, q.y) : m.moveTo(q.x, q.y); } m.stroke();
+    });
+    // fence label
+    const [lx, ly] = toS(cam, 0, MAPV.y, PW, vh, 190, 160);
+    const lab = u > ex ? 'Area A • rider outside!' : 'Area A • Delivery zone', lw = tw(d, lab, 11.5, 800) + 24;
+    rr(d, lx - lw / 2, ly - 4, lw, 24, 12, u > ex ? '#EF4444' : '#0D9488'); tx(d, lab, lx, ly + 12.5, 11.5, 800, '#fff', 'center');
+    // shop + drop points
+    const [sx, sy] = toS(cam, 0, MAPV.y, PW, vh, 140, 205); circ(d, sx, sy, 13, '#7C3AED', '#fff', 2.5); glyph(d, 'shop', sx, sy, 14, '#fff');
+    tx(d, 'Ahmed Traders', sx, sy + 26, 10, 800, '#5B21B6', 'center');
+    [[300, 250, 0.9], [300, 350, 2.0], [110, 380, 9]].forEach(([x, y, done], i) => {
+      const [px, py] = toS(cam, 0, MAPV.y, PW, vh, x + 22, y); const ok = u > done;
+      circ(d, px, py, 11, ok ? '#16A34A' : '#F97316', '#fff', 2); ok ? glyph(d, 'check', px, py, 11, '#fff') : glyph(d, 'home', px, py, 12, '#fff');
+    });
+    const [bx, by] = toS(cam, 0, MAPV.y, PW, vh, bp.x, bp.y);
+    marker(d, bx, by, bp.ang, 'motorcycle-red', 'Bike 07 • Rider', { size: 34, st: 'moving', ring: u > ex ? ((u - ex) % 0.8) / 0.8 : -1, ringCol: '#EF4444' });
+    // speed chip
+    rr(d, 10, 116, 118, 26, 13, 'rgba(15,23,42,.82)'); tx(d, `Bike 07 • ${30 + Math.round(4 * Math.sin(u * 2))} km/h`, 69, 133.5, 11, 800, '#fff', 'center');
+    statusBar(d); appHeader(d, 'Map');
+    // bottom alert card
+    const ca = out(prog(u, ex + 0.6, ex + 1.0));
+    if (ca > 0) {
+      const cy = ph - 200 * ca; d.save(); d.shadowColor = 'rgba(0,0,0,.25)'; d.shadowBlur = 16; rr(d, 0, cy, PW, 230, 18, '#fff'); d.restore();
+      rr(d, 12, cy + 14, PW - 24, 58, 12, '#FEE2E2'); circ(d, 40, cy + 43, 16, '#EF4444'); glyph(d, 'fence', 40, cy + 43, 18, '#fff');
+      tx(d, 'Rider left the delivery area', 64, cy + 39, 14, 800, '#B91C1C'); tx(d, 'Bike 07 • exit Area A • 10:52', 64, cy + 57, 10.5, 600, '#7F1D1D');
+      tx(d, 'Sent to:', 14, cy + 98, 11, 700, '#64748B');
+      [['App', 'bell', K.C.teal], ['SMS', 'sms', '#2563EB'], ['WhatsApp', 'chat', '#22A35A']].forEach(([n, gl, cl], i) => {
+        const x = 66 + i * 92, k = back(prog(u, ex + 1.1 + i * 0.2, ex + 1.4 + i * 0.2)); if (k <= 0) return;
+        d.save(); d.translate(x + 42, cy + 94); d.scale(k, k); rr(d, -42, -15, 84, 30, 15, cl + '1F', cl, 1.5); glyph(d, gl, -24, 0, 14, cl); tx(d, n, 6, 4.5, 11, 800, cl, 'center'); d.restore();
+      });
+      rr(d, 12, cy + 122, 160, 44, 12, K.C.teal); tx(d, 'Track live', 92, cy + 149, 13.5, 800, '#fff', 'center');
+      rr(d, 184, cy + 122, 164, 44, 12, '#fff', '#CBD5E1', 1.5); tx(d, 'Playback', 266, cy + 149, 13.5, 800, '#334155', 'center');
+    }
+    // push banner from the top
+    const ba = out(prog(u, ex + 0.15, ex + 0.5)) * (1 - prog(u, 6.6, 7));
+    if (ba > 0) {
+      const y = -90 + 98 * ba; d.save(); d.shadowColor = 'rgba(0,0,0,.3)'; d.shadowBlur = 16; rr(d, 8, y, PW - 16, 80, 16, '#fff'); d.restore();
+      const ic = K.img.icon; if (ic) { d.save(); K.rr(d, 20, y + 14, 30, 30, 7); d.clip(); d.drawImage(ic, 20, y + 14, 30, 30); d.restore(); }
+      tx(d, 'XMART TRACK • now', 60, y + 24, 9.5, 700, '#64748B'); tx(d, 'Geofence exit: Bike 07', 60, y + 44, 14, 800, '#0F172A');
+      tx(d, 'Left Area A at 10:52 • 32 km/h', 60, y + 63, 11, 600, '#334155');
+      circ(d, PW - 30, y + 22, 5, '#EF4444');
+    }
+  }, { tilt: u > ex ? 0.008 * Math.sin((u - ex) * 40) * (1 - prog(u, ex, ex + 0.5)) : 0.01 * Math.sin(u * 0.5), scale: 1 + 0.03 * ease(prog(u, 0, 3.3)) });
+  caption(g, u, 7, 'Delivery bikes bhi control mein', 'Geofence alerts for bikes');
+}
+
+// ---------- SCENE 8: end card (43–52) ----------
+function scene8(g, u) {
+  K.endCard(g, W, H, u, { headline: 'Har gaari, aik app', sub: 'Car • Bike • Truck • Bus • Machinery', cta: 'xmarttrack.site' });
+  // vehicle parade on a road
+  const ra = prog(u, 1.4, 2.0); if (ra <= 0) return;
+  const ry = H * 0.765; g.save(); g.globalAlpha = ra;
+  g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, ry - 70 * S, W, 140 * S);
+  g.strokeStyle = 'rgba(255,255,255,.5)'; g.lineWidth = 5 * S; g.setLineDash([40 * S, 30 * S]); g.lineDashOffset = u * 180 * S; g.beginPath(); g.moveTo(0, ry); g.lineTo(W, ry); g.stroke(); g.setLineDash([]);
+  const list = ['motorcycle-red', 'sedan-blue', 'rickshaw-green', 'pickup-white', 'truck-orange', 'bus-yellow', 'excavator-yellow', 'suv-black', 'tractor-red', 'tanker-blue', 'van-teal', 'sedan-silver'];
+  const gap = 170 * S, span = gap * list.length;
+  list.forEach((k, i) => { let x = ((i * gap + (u - 1.4) * 160 * S) % span) - 100 * S; icon(g, k, x, ry + (i % 2 ? 28 : -28) * S, 96 * S, Math.PI / 2); });
+  g.restore();
+}
+
+// ---------- timeline ----------
+const SC = [[0, 4, scene1], [4, 7.5, scene2], [7.5, 15, scene3], [15, 22, scene4], [22, 29, scene5], [29, 36, scene6], [36, 43, scene7], [43, 52, scene8]];
+window.render = (t) => {
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1;
+  let i = SC.findIndex(([a, b]) => t >= a && t < b); if (i < 0) i = SC.length - 1;
+  const [a, , f] = SC[i]; ctx.save(); f(ctx, t - a); ctx.restore();
+  // cross-fade: previous scene keeps running for 0.4 s on top, fading out (not for the morph → logo, which flashes)
+  if (i > 1 && t - a < 0.4) {
+    const [pa, , pf] = SC[i - 1]; octx.setTransform(1, 0, 0, 1, 0, 0); octx.globalAlpha = 1; octx.save(); pf(octx, t - pa); octx.restore();
+    const k = (t - a) / 0.4; ctx.save(); ctx.globalAlpha = 1 - ease(k); ctx.translate(W / 2, H / 2); ctx.scale(1 + 0.06 * k, 1 + 0.06 * k); ctx.translate(-W / 2, -H / 2); ctx.drawImage(off, 0, 0); ctx.restore();
+  }
+  // flashes
+  const fl = (c, w) => Math.max(0, 1 - Math.abs(t - c) / w);
+  const f1 = Math.max(fl(4, 0.22), 0.6 * fl(43, 0.25));
+  if (f1 > 0) { ctx.fillStyle = `rgba(255,255,255,${f1})`; ctx.fillRect(0, 0, W, H); }
+};
+</script></body></html>

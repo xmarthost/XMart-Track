@@ -1,0 +1,813 @@
+<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;overflow:hidden;background:#000}</style></head>
+<body><canvas id="c"></canvas>
+<script src="../shared/d3.min.js"></script><script src="../shared/topojson-client.min.js"></script>
+<script src="../shared/world50.js"></script><script src="../shared/kit.js"></script>
+<script>
+// XMart Track promo 4 — "Fleet Owner Ka Din" (1920x1080, 60 s). Script: ../SCRIPTS.md, Video 4.
+const c = document.getElementById('c'); c.width = innerWidth; c.height = innerHeight;
+const ctx = c.getContext('2d'), W = c.width, H = c.height;
+const K = KIT, P = K.prog, E = K.ease, O = K.out, BK = K.back, L = K.lerp, F = K.fade, C = K.C;
+const V = '../shared/assets/vehicles/';
+window.READY = K.load({
+  carMoving: '../shared/assets/car-moving@2x.png',
+  truckW: V + 'truck-white.png', truckO: V + 'truck-orange.png', truckB: V + 'truck-blue.png', truckR: V + 'truck-red.png',
+  pickW: V + 'pickup-white.png', pickS: V + 'pickup-silver.png', pickO: V + 'pickup-orange.png', pickR: V + 'pickup-red.png', pickT: V + 'pickup-teal.png',
+  bikeR: V + 'motorcycle-red.png', bikeK: V + 'motorcycle-black.png', bikeB: V + 'motorcycle-blue.png', sedan: V + 'sedan-blue.png',
+});
+
+// ---------- small helpers ----------
+const off = document.createElement('canvas'); off.width = W; off.height = H; const octx = off.getContext('2d');
+function T(g, s, x, y, size, weight = 700, color = C.ink, align = 'left', maxW) {
+  K.font(g, size, weight); g.fillStyle = color; g.textAlign = align; g.textBaseline = 'alphabetic';
+  if (maxW) g.fillText(s, x, y, maxW); else g.fillText(s, x, y);
+}
+function tw(g, s, size, weight = 700) { K.font(g, size, weight); return g.measureText(s).width; }
+function pill(g, x, y, s, color, size = 14, { fill = false, align = 'left', h } = {}) {
+  const w = tw(g, s, size, 800) + size * 1.4, hh = h || size * 1.9;
+  const x0 = align === 'right' ? x - w : align === 'center' ? x - w / 2 : x;
+  g.fillStyle = fill ? color : color + '1F'; K.rr(g, x0, y, w, hh, hh / 2); g.fill();
+  if (!fill) { g.strokeStyle = color + '66'; g.lineWidth = 1.2; g.stroke(); }
+  T(g, s, x0 + w / 2, y + hh / 2 + size * 0.36, size, 800, fill ? '#fff' : color, 'center');
+  return w;
+}
+function card(g, x, y, w, h, r = 16, fill = '#fff', shadow = 0.12) {
+  g.save(); g.shadowColor = `rgba(15,23,42,${shadow})`; g.shadowBlur = 18; g.shadowOffsetY = 4;
+  g.fillStyle = fill; K.rr(g, x, y, w, h, r); g.fill(); g.restore();
+}
+function mix(a, b, k) { return a.map((v, i) => Math.round(v + (b[i] - v) * k)); }
+const rgb = (a, al = 1) => `rgba(${a[0]},${a[1]},${a[2]},${al})`;
+function rng(seed) { return () => { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+function hash(i, j) { let h = Math.imul(i, 374761393) + Math.imul(j, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+function img(g, name, x, y, s, rot = 0, alpha = 1) {
+  const im = K.img[name]; if (!im) return; g.save(); g.globalAlpha *= alpha; g.translate(x, y); g.rotate(rot); g.drawImage(im, -s / 2, -s / 2, s, s); g.restore();
+}
+const PHONE = (g, x, y, w, fn, o) => K.phone(g, x, y, w, (q, a, b) => { q.shadowColor = 'rgba(0,0,0,0)'; q.shadowBlur = 0; q.shadowOffsetY = 0; fn(q, a, b); }, o);
+const STAT = { moving: C.moving, static: C.stopped, idle: C.idle, offline: C.offline };
+
+// ---------- drawn city map (world coords, grid roads) ----------
+const G = 260;
+function drawMap(g, rx, ry, rw, rh, cam, style = 'day', extra) {
+  const N = style === 'night';
+  const col = N ? { bg: '#16212C', b1: '#1F2D3B', b2: '#233344', park: '#173226', road: '#2D3F52', roadO: '#101820', maj: '#40597A', majO: '#101820', canal: '#1A3D63', lab: '#7F93A8' }
+    : { bg: '#EEF1F4', b1: '#E1E6EC', b2: '#D9DFE6', park: '#CFEBD5', road: '#FFFFFF', roadO: '#D3DAE2', maj: '#FCE6A4', majO: '#E8C467', canal: '#AFD6F7', lab: '#7A8796' };
+  g.save(); g.beginPath(); g.rect(rx, ry, rw, rh); g.clip();
+  g.fillStyle = col.bg; g.fillRect(rx, ry, rw, rh);
+  g.translate(rx + rw / 2, ry + rh / 2); g.scale(cam.z, cam.z); g.translate(-cam.x, -cam.y);
+  const x0 = cam.x - rw / 2 / cam.z, x1 = cam.x + rw / 2 / cam.z, y0 = cam.y - rh / 2 / cam.z, y1 = cam.y + rh / 2 / cam.z;
+  const i0 = Math.floor(x0 / G) - 1, i1 = Math.ceil(x1 / G) + 1, j0 = Math.floor(y0 / G) - 1, j1 = Math.ceil(y1 / G) + 1;
+  for (let i = i0; i < i1; i++) for (let j = j0; j < j1; j++) {
+    const r = hash(i, j), bx = i * G, by = j * G;
+    if (r < 0.12) { g.fillStyle = col.park; K.rr(g, bx + 18, by + 18, G - 36, G - 36, 14); g.fill(); continue; }
+    for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) {
+      const q = hash(i * 7 + a, j * 13 + b), s = (G - 50) / 2;
+      g.fillStyle = q > 0.5 ? col.b1 : col.b2;
+      const pad = 6 + q * 14; K.rr(g, bx + 20 + a * (s + 10) + pad / 2, by + 20 + b * (s + 10) + pad / 2, s - pad, s - pad * (0.5 + q), 6); g.fill();
+    }
+  }
+  g.fillStyle = col.canal; g.fillRect(x0 - 10, 3 * G + 104, x1 - x0 + 20, 52);
+  const roads = (w, ow, maj) => {
+    for (let i = i0; i <= i1; i++) { if ((i % 3 === 0) !== maj) continue; g.lineWidth = w; g.beginPath(); g.moveTo(i * G, y0 - 50); g.lineTo(i * G, y1 + 50); g.stroke(); }
+    for (let j = j0; j <= j1; j++) { if ((j % 3 === 0) !== maj) continue; g.lineWidth = w; g.beginPath(); g.moveTo(x0 - 50, j * G); g.lineTo(x1 + 50, j * G); g.stroke(); }
+  };
+  g.strokeStyle = col.roadO; roads(22, 0, false); g.strokeStyle = col.majO; roads(36, 0, true);
+  g.strokeStyle = col.road; roads(17, 0, false); g.strokeStyle = col.maj; roads(29, 0, true);
+  // labels
+  g.fillStyle = col.lab; K.font(g, 20, 700); g.textAlign = 'center';
+  for (let k = Math.floor(x0 / 900); k <= Math.ceil(x1 / 900); k++) g.fillText('Canal Road', k * 900 + 130, 3 * G + 136);
+  for (let k = Math.floor(y0 / 1000); k <= Math.ceil(y1 / 1000); k++) {
+    g.save(); g.translate(6 * G + 34, k * 1000 + 130); g.rotate(-Math.PI / 2); g.fillText('M-2 Motorway', 0, 6); g.restore();
+    g.save(); g.translate(3 * G + 32, k * 1000 + 600); g.rotate(-Math.PI / 2); g.fillText('Main Boulevard', 0, 6); g.restore();
+  }
+  if (extra) extra(g);
+  g.restore();
+}
+function marker(g, x, y, ang, name, status, s, label, alpha = 1) {
+  g.save(); g.globalAlpha *= alpha;
+  const col = STAT[status];
+  g.fillStyle = col + '40'; g.beginPath(); g.arc(x, y, s * 0.78, 0, 6.283); g.fill();
+  g.fillStyle = '#fff'; g.strokeStyle = col; g.lineWidth = s * 0.09; g.beginPath(); g.arc(x, y, s * 0.56, 0, 6.283); g.fill(); g.stroke();
+  img(g, name, x, y, s * 0.92, ang + Math.PI / 2);
+  if (label) {
+    K.font(g, s * 0.42, 800); const w = g.measureText(label).width + s * 0.5;
+    g.fillStyle = '#fff'; g.shadowColor = 'rgba(0,0,0,.2)'; g.shadowBlur = 6; K.rr(g, x - w / 2, y - s * 1.45, w, s * 0.62, s * 0.31); g.fill(); g.shadowBlur = 0;
+    g.fillStyle = col; g.beginPath(); g.arc(x - w / 2 + s * 0.25, y - s * 1.14, s * 0.08, 0, 6.283); g.fill();
+    T(g, label, x + s * 0.06, y - s * 0.98, s * 0.42, 800, C.ink, 'center');
+  }
+  g.restore();
+}
+function polyLen(pl) { const cum = [0]; for (let i = 1; i < pl.length; i++) cum.push(cum[i - 1] + Math.hypot(pl[i][0] - pl[i - 1][0], pl[i][1] - pl[i - 1][1])); return cum; }
+function posAt(pl, cum, d) {
+  d = K.clamp(d, 0, cum[cum.length - 1]);
+  let i = 1; while (i < cum.length - 1 && cum[i] < d) i++;
+  const a = pl[i - 1], b = pl[i], k = (d - cum[i - 1]) / Math.max(1e-6, cum[i] - cum[i - 1]);
+  return { x: a[0] + (b[0] - a[0]) * k, y: a[1] + (b[1] - a[1]) * k, a: Math.atan2(b[1] - a[1], b[0] - a[0]) };
+}
+
+// ---------- fleet (24 vehicles) ----------
+const NAMES = ['TRK-07 Hino', 'LEA-4521 Hilux', 'Shehzore 03', 'Pickup 14', 'TRK-11 Mazda', 'Bike-05 Honda', 'TRK-02 Isuzu', 'Pickup 09', 'Bike-12', 'TRK-15 Hino', 'Pickup 21', 'Bike-08', 'TRK-04 Isuzu', 'Pickup 17', 'Bike-03', 'TRK-19 Hino', 'Pickup 06', 'Bike-10', 'TRK-09 Mazda', 'Pickup 11', 'Bike-14', 'TRK-21 Hino', 'Pickup 02', 'Bike-01'];
+const IMGS = ['truckW', 'pickW', 'pickS', 'pickO', 'truckO', 'bikeR', 'truckB', 'pickT', 'bikeK', 'truckW', 'pickR', 'bikeB', 'truckR', 'pickW', 'bikeR', 'truckO', 'pickS', 'bikeK', 'truckB', 'pickO', 'bikeB', 'truckW', 'pickT', 'bikeR'];
+const FLEET = (() => {
+  const r = rng(42), list = [];
+  for (let n = 0; n < 24; n++) {
+    const col = n % 6, row = Math.floor(n / 6);
+    const sx = 75 + col * 74, sy = 85 + row * 92;
+    const v = { name: NAMES[n], img: IMGS[n], slot: [sx, sy] };
+    // vehicles 20..23 stay (static), 23 is offline elsewhere
+    if (n >= 19) { v.kind = n === 23 ? 'offline' : 'static'; list.push(v); continue; }
+    let cur = [2, 2], prev = [2, 1]; const pts = [[sx, sy], [sx, 470], [520, 470], [520, 520]];
+    for (let s = 0; s < 18; s++) {
+      const opts = [[1, 0], [-1, 0], [0, 1], [0, -1]].map((d) => [cur[0] + d[0], cur[1] + d[1]])
+        .filter((q) => !(q[0] <= 2 && q[1] <= 2) && !(q[0] === prev[0] && q[1] === prev[1]) && q[0] > -5 && q[0] < 14 && q[1] > -4 && q[1] < 10)
+        .sort((a, b) => Math.hypot(b[0] - 1, b[1] - 1) - Math.hypot(a[0] - 1, a[1] - 1));
+      const x = r(), idx = Math.min(opts.length - 1, x < 0.55 ? 0 : x < 0.85 ? 1 : 2);
+      prev = cur; cur = opts[idx]; pts.push([cur[0] * G, cur[1] * G]);
+    }
+    v.route = pts; v.cum = polyLen(pts); v.start = 0.6 + n * 0.2; v.speed = 190 + r() * 60;
+    v.kind = n === 18 ? 'idle' : 'moving'; if (v.kind === 'idle') v.stopD = v.cum[6];
+    list.push(v);
+  }
+  return list;
+})();
+function fleetAt(u) { // u: seconds since vehicles started leaving
+  return FLEET.map((v) => {
+    if (v.kind === 'offline') return { ...v, x: -260, y: 3 * G - 0, a: 0, st: 'offline' };
+    if (!v.route) return { ...v, x: v.slot[0], y: v.slot[1], a: -Math.PI / 2, st: 'static' };
+    let d = Math.max(0, u - v.start) * v.speed;
+    let st = d > 0 ? 'moving' : 'static';
+    if (v.kind === 'idle' && d >= v.stopD) { d = v.stopD; st = 'idle'; }
+    const p = posAt(v.route, v.cum, d); if (d === 0) p.a = -Math.PI / 2;
+    return { ...v, x: p.x, y: p.y, a: p.a, st };
+  });
+}
+function depot(g, z, night) {
+  g.save(); g.fillStyle = night ? '#24323F' : '#E7E2D6'; g.strokeStyle = night ? '#5B7186' : '#9AA5B1'; g.lineWidth = 6;
+  g.setLineDash([16, 10]); K.rr(g, 20, 20, 480, 480, 18); g.fill(); g.stroke(); g.setLineDash([]);
+  g.strokeStyle = night ? '#3A4B5C' : '#FFFFFF'; g.lineWidth = 3;
+  for (let col = 0; col < 7; col++) { g.beginPath(); g.moveTo(38 + col * 74, 50); g.lineTo(38 + col * 74, 400); g.stroke(); }
+  g.fillStyle = night ? '#9FB3C8' : '#64748B'; K.font(g, 26, 900); g.textAlign = 'center'; g.fillText('DEPOT', 260, 455);
+  g.fillStyle = night ? '#3A4B5C' : '#CBD5E1'; g.fillRect(496, 440, 10, 60);
+  g.restore();
+}
+
+// ---------- clock ----------
+const CK = [[0, 180], [3.2, 420], [7.5, 435], [14.7, 442], [15.4, 640], [21.6, 646], [22.3, 810], [28.6, 816], [29.3, 960], [36.6, 966], [37.3, 1110], [44.6, 1116], [45.3, 1260], [50.6, 1265], [51.3, 1380], [60, 1384]];
+function clockMin(t) {
+  for (let i = 1; i < CK.length; i++) if (t <= CK[i][0]) { const k = (t - CK[i - 1][0]) / (CK[i][0] - CK[i - 1][0]); const big = CK[i][1] - CK[i - 1][1] > 30; return L(CK[i - 1][1], CK[i][1], big ? E(k) : k); }
+  return CK[CK.length - 1][1];
+}
+function fmt(m) { const h = Math.floor(m / 60) % 24, mm = Math.floor(m % 60); return `${(h % 12) || 12}:${String(mm).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; }
+function clockFace(g, x, y, r, m) {
+  g.save();
+  g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = r * 0.25; g.fillStyle = '#fff'; g.beginPath(); g.arc(x, y, r, 0, 6.283); g.fill(); g.shadowBlur = 0;
+  g.strokeStyle = C.teal; g.lineWidth = r * 0.08; g.beginPath(); g.arc(x, y, r * 0.96, 0, 6.283); g.stroke();
+  for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283; g.strokeStyle = i % 3 ? '#94A3B8' : C.ink; g.lineWidth = r * (i % 3 ? 0.03 : 0.055);
+    g.beginPath(); g.moveTo(x + Math.sin(a) * r * 0.72, y - Math.cos(a) * r * 0.72); g.lineTo(x + Math.sin(a) * r * 0.84, y - Math.cos(a) * r * 0.84); g.stroke(); }
+  const h = m / 60, ha = (h % 12) / 12 * 6.283, ma = (m % 60) / 60 * 6.283;
+  const sun = h >= 6 && h < 18.5;
+  if (sun) { g.fillStyle = '#FBBF24'; g.beginPath(); g.arc(x, y + r * 0.4, r * 0.11, 0, 6.283); g.fill(); }
+  else { g.fillStyle = '#64748B'; g.beginPath(); g.arc(x, y + r * 0.4, r * 0.11, 0, 6.283); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.arc(x + r * 0.05, y + r * 0.37, r * 0.1, 0, 6.283); g.fill(); }
+  g.lineCap = 'round'; g.strokeStyle = C.tealDark; g.lineWidth = r * 0.085; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.sin(ha) * r * 0.48, y - Math.cos(ha) * r * 0.48); g.stroke();
+  g.strokeStyle = C.orange; g.lineWidth = r * 0.055; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.sin(ma) * r * 0.72, y - Math.cos(ma) * r * 0.72); g.stroke();
+  g.fillStyle = C.ink; g.beginPath(); g.arc(x, y, r * 0.07, 0, 6.283); g.fill();
+  g.restore();
+}
+const LABELS = [[7.5, 'Depot'], [15, 'On the road'], [22, 'Lunch time'], [29, 'Office'], [37, 'Evening'], [45, 'Office TV'], [51, 'Bedtime']];
+function cornerClock(g, t, alpha) {
+  if (alpha <= 0.01) return; const m = clockMin(t);
+  g.save(); g.globalAlpha = alpha;
+  const x = 1790, y = 112, r = 66;
+  g.fillStyle = 'rgba(6,20,30,.8)'; K.rr(g, x - 106, 22, 212, 240, 26); g.fill();
+  clockFace(g, x, y, r, m);
+  T(g, fmt(m), x, y + r + 44, 32, 900, '#fff', 'center');
+  let lab = ''; for (const [a, s] of LABELS) if (t >= a) lab = s;
+  T(g, lab, x, y + r + 74, 19, 700, '#9FE3EA', 'center');
+  g.restore();
+}
+
+// ---------- phone screens ----------
+function statusBar(g, w, time, dark = false) {
+  const col = dark ? '#E2E8F0' : C.ink;
+  T(g, time, 26, 30, 15, 800, col); T(g, '4G  92%', w - 24, 30, 14, 800, col, 'right');
+}
+function appHeader(g, w, y = 44, title = 'XMart Track') {
+  if (K.img.logo) { g.save(); K.rr(g, 16, y + 4, 38, 38, 9); g.clip(); g.drawImage(K.img.logo, 16, y + 4, 38, 38); g.restore(); }
+  T(g, title, 64, y + 31, 21, 900, C.ink);
+  g.fillStyle = '#E2E8F0'; g.beginPath(); g.arc(w - 34, y + 23, 17, 0, 6.283); g.fill();
+  g.fillStyle = C.ink; g.beginPath(); g.moveTo(w - 41, y + 29); g.quadraticCurveTo(w - 41, y + 14, w - 34, y + 14); g.quadraticCurveTo(w - 27, y + 14, w - 27, y + 29); g.closePath(); g.fill();
+}
+function bottomNav(g, w, h, active = 0) {
+  g.fillStyle = '#fff'; g.fillRect(0, h - 64, w, 64); g.fillStyle = '#E2E8F0'; g.fillRect(0, h - 64, w, 1);
+  ['Monitor', 'Alerts', 'Reports', 'Me'].forEach((s, i) => {
+    const x = w / 8 + i * w / 4, col = i === active ? C.teal : '#64748B';
+    g.fillStyle = col; K.rr(g, x - 11, h - 52, 22, 18, 4); g.fill();
+    T(g, s, x, h - 16, 12, 700, col, 'center');
+  });
+}
+function vehRow(g, x, y, w, v, k = 1) {
+  g.save(); g.globalAlpha *= k; g.translate((1 - O(k)) * 60, 0);
+  card(g, x, y, w, 70, 16, '#fff', 0.08);
+  if (v.hi) { g.strokeStyle = C.idle; g.lineWidth = 2.5; K.rr(g, x, y, w, 70, 16); g.stroke(); }
+  const col = STAT[v.st];
+  g.fillStyle = col + '22'; g.beginPath(); g.arc(x + 36, y + 35, 24, 0, 6.283); g.fill();
+  g.strokeStyle = col; g.lineWidth = 2.5; g.stroke();
+  img(g, v.img, x + 36, y + 35, 34);
+  T(g, v.name, x + 72, y + 28, 16, 900, C.ink);
+  T(g, v.sub, x + 72, y + 51, 12.5, 600, '#64748B', 'left', w - 160);
+  const lab = { moving: 'Moving', static: 'Static', idle: 'Idle', offline: 'Offline' }[v.st];
+  T(g, lab, x + w - 12, y + 26, 14, 800, col, 'right');
+  if (v.badge) pill(g, x + w - 12, y + 38, v.badge, col, 12, { align: 'right' });
+  g.restore();
+}
+
+// Scene C phone: fleet overview
+function phoneFleet(g, w, h, u, counts) {
+  g.fillStyle = '#F3F6F9'; g.fillRect(0, 0, w, h);
+  statusBar(g, w, '7:15'); appHeader(g, w);
+  T(g, 'Fleet overview', 18, 124, 20, 900);
+  const pulse = 0.5 + 0.5 * Math.sin(u * 6); g.fillStyle = `rgba(22,163,74,${0.4 + 0.6 * pulse})`; g.beginPath(); g.arc(w - 74, 118, 5, 0, 6.283); g.fill();
+  T(g, 'LIVE', w - 64, 124, 13, 900, C.moving);
+  T(g, '24 vehicles • Ahmed Logistics', 18, 146, 13, 600, '#64748B');
+  const tiles = [['Moving', counts.moving, C.moving], ['Static', counts.static, C.stopped], ['Idle', counts.idle, C.idle], ['Offline', counts.offline, C.offline]];
+  const tw2 = (w - 42) / 2;
+  tiles.forEach(([lab, n, col], i) => {
+    const x = 14 + (i % 2) * (tw2 + 14), y = 162 + Math.floor(i / 2) * 100, k = O(P(u, 0.1 + i * 0.1, 0.6 + i * 0.1));
+    g.save(); g.globalAlpha = k; card(g, x, y + (1 - k) * 20, tw2, 88, 16);
+    g.fillStyle = col; K.rr(g, x, y + 14 + (1 - k) * 20, 5, 60, 3); g.fill();
+    T(g, String(n), x + 20, y + 52 + (1 - k) * 20, 40, 900, col);
+    T(g, lab, x + 20, y + 76 + (1 - k) * 20, 14, 700, '#64748B');
+    img(g, ['carMoving', 'pickS', 'truckO', 'bikeR'][i], x + tw2 - 32, y + 40 + (1 - k) * 20, 40, 0, 0.9);
+    g.restore();
+  });
+  // distribution bar
+  let bx = 18; const bw = w - 36, tot = 24;
+  tiles.forEach(([, n, col]) => { const ww = bw * n / tot; g.fillStyle = col; g.fillRect(bx, 368, ww, 10); bx += ww; });
+  g.fillStyle = '#E2E8F0'; g.fillRect(bx, 368, Math.max(0, 18 + bw - bx), 10);
+  T(g, 'Vehicles', 18, 410, 16, 900);
+  T(g, 'Sort: Status ▾', w - 18, 410, 13, 700, C.teal, 'right');
+  const rows = [
+    { name: 'TRK-07 Hino', img: 'truckW', st: 'moving', sub: 'Ferozepur Road • 46 km/h', badge: '46 km/h' },
+    { name: 'LEA-4521 Hilux', img: 'pickW', st: 'moving', sub: 'Main Boulevard • 38 km/h', badge: '38 km/h' },
+    { name: 'Bike-05 Honda', img: 'bikeR', st: 'moving', sub: 'Canal Road • 31 km/h', badge: '31 km/h' },
+    { name: 'Shehzore 03', img: 'pickS', st: 'static', sub: 'Depot • parked 9h 40m', badge: '9h40m' },
+  ];
+  rows.forEach((v, i) => vehRow(g, 14, 424 + i * 80, w - 28, v, P(u, 1.2 + i * 0.25, 1.7 + i * 0.25)));
+  bottomNav(g, w, h, 0);
+}
+
+// ---------- scenes ----------
+// A: sunrise time-lapse over a Lahore skyline (0–4)
+const SKY = (() => { const r = rng(9), b = []; let x = -20; while (x < 1960) { const w = 40 + r() * 80; b.push([x, w, 50 + r() * 170, r()]); x += w + 4; } return b; })();
+const BIRDS = [[0.2, 520, 1.0], [0.5, 470, 0.8], [0.7, 560, 0.9], [0.9, 500, 0.7], [1.2, 440, 0.85]];
+function skyline(g, col, lights) {
+  const base = 840;
+  g.fillStyle = col;
+  for (const [x, w, h] of SKY) g.fillRect(x, base - h, w, h);
+  // minar-like tower (generic silhouette)
+  const mx = 620; g.beginPath(); g.moveTo(mx - 110, base); g.lineTo(mx - 80, base - 70); g.lineTo(mx + 80, base - 70); g.lineTo(mx + 110, base); g.fill();
+  g.beginPath(); g.moveTo(mx - 34, base - 70); g.lineTo(mx - 16, base - 400); g.lineTo(mx + 16, base - 400); g.lineTo(mx + 34, base - 70); g.fill();
+  for (const yy of [base - 190, base - 300, base - 400]) g.fillRect(mx - 30, yy - 10, 60, 14);
+  g.beginPath(); g.moveTo(mx - 14, base - 410); g.quadraticCurveTo(mx, base - 470, mx + 14, base - 410); g.fill(); g.fillRect(mx - 2, base - 490, 4, 40);
+  // mosque-like domes and minarets (generic)
+  const dx = 1180; g.fillRect(dx - 200, base - 130, 400, 130);
+  g.beginPath(); g.arc(dx, base - 130, 90, Math.PI, 0); g.fill(); g.beginPath(); g.arc(dx - 140, base - 130, 45, Math.PI, 0); g.fill(); g.beginPath(); g.arc(dx + 140, base - 130, 45, Math.PI, 0); g.fill();
+  for (const mm of [-235, 235]) { g.fillRect(dx + mm - 12, base - 300, 24, 300); g.beginPath(); g.arc(dx + mm, base - 300, 16, Math.PI, 0); g.fill(); }
+  g.fillRect(dx - 2, base - 260, 4, 40);
+  if (lights > 0.01) {
+    g.fillStyle = `rgba(255,214,120,${lights})`;
+    for (const [x, w, h, q] of SKY) for (let yy = base - h + 14; yy < base - 14; yy += 22) for (let xx = x + 8; xx < x + w - 10; xx += 16) if (hash(xx | 0, yy | 0) < 0.35 * (0.5 + q)) g.fillRect(xx, yy, 7, 10);
+  }
+  g.fillStyle = col; g.fillRect(0, base, W, H - base);
+}
+function sceneA(g, t) {
+  const u = t, k = E(P(u, 0, 3.4));
+  const top = k < 0.5 ? mix([10, 14, 42], [70, 86, 150], k * 2) : mix([70, 86, 150], [96, 170, 222], (k - 0.5) * 2);
+  const hor = k < 0.5 ? mix([34, 36, 84], [250, 146, 88], k * 2) : mix([250, 146, 88], [255, 224, 178], (k - 0.5) * 2);
+  g.save(); const z = 1 + 0.05 * P(u, 0, 4); g.translate(960, 700); g.scale(z, z); g.translate(-960, -700);
+  const sg = g.createLinearGradient(0, 0, 0, 840); sg.addColorStop(0, rgb(top)); sg.addColorStop(1, rgb(hor)); g.fillStyle = sg; g.fillRect(-100, -100, W + 200, H + 200);
+  // stars
+  const sa = 1 - P(u, 0, 1.6); if (sa > 0) { const r = rng(3); for (let i = 0; i < 160; i++) { g.fillStyle = `rgba(255,255,255,${sa * (0.3 + 0.7 * r())})`; g.fillRect(r() * W, r() * 600, 2, 2); } }
+  // sun
+  const sy = L(1000, 330, O(P(u, 0.2, 3.8))), sx = L(1420, 1500, P(u, 0, 4));
+  const gl = g.createRadialGradient(sx, sy, 20, sx, sy, 520); gl.addColorStop(0, 'rgba(255,220,140,.85)'); gl.addColorStop(0.3, 'rgba(255,170,80,.35)'); gl.addColorStop(1, 'rgba(255,150,60,0)');
+  g.fillStyle = gl; g.fillRect(0, 0, W, H); g.fillStyle = '#FFE9A8'; g.beginPath(); g.arc(sx, sy, 72, 0, 6.283); g.fill();
+  // clouds racing (time-lapse)
+  for (let i = 0; i < 7; i++) {
+    const cx = ((i * 380 + 2600 - u * 420) % 2600) - 300, cy = 140 + (i * 97) % 300, s = 0.7 + (i % 3) * 0.3;
+    g.fillStyle = `rgba(255,255,255,${0.12 + 0.35 * k})`;
+    for (const [ox, oy, r] of [[0, 0, 50], [50, -18, 62], [110, 0, 48], [55, 14, 55]]) { g.beginPath(); g.arc(cx + ox * s, cy + oy * s, r * s, 0, 6.283); g.fill(); }
+  }
+  skyline(g, rgb(mix([12, 16, 38], [38, 52, 84], k)), 1 - P(u, 1.6, 3.2));
+  // birds
+  g.strokeStyle = 'rgba(20,24,40,.85)'; g.lineWidth = 3; g.lineCap = 'round';
+  for (const [d, y, s] of BIRDS) { const bx = -100 + (u - d + 0.6) * 520, by = y - (u - d) * 40, f = Math.sin(u * 14 + d * 9) * 9 * s;
+    g.beginPath(); g.moveTo(bx - 18 * s, by - f); g.quadraticCurveTo(bx - 8 * s, by - 6 * s, bx, by); g.quadraticCurveTo(bx + 8 * s, by - 6 * s, bx + 18 * s, by - f); g.stroke(); }
+  g.restore();
+  // big clock
+  const m = clockMin(t), ca = O(P(u, 0, 0.5)), sc = 0.8 + 0.2 * BK(P(u, 0, 0.6));
+  g.save(); g.globalAlpha = ca; g.translate(960, 330); g.scale(sc, sc);
+  clockFace(g, 0, 0, 160, m);
+  const lock = u > 3.2;
+  K.font(g, 64, 900); const s = fmt(m); const ww = g.measureText(s).width + 70;
+  g.fillStyle = lock ? C.orange : 'rgba(6,20,30,.75)'; K.rr(g, -ww / 2, 190, ww, 86, 43); g.fill();
+  T(g, s, 0, 256, 64, 900, '#fff', 'center');
+  g.restore();
+  T(g, 'Lahore', 960, 108, 30, 800, '#fff', 'center');
+}
+// C: 7:15 fleet leaves depot (7.5–15)
+function countsAt(fu) {
+  const f = fleetAt(fu); const n = { moving: 0, static: 0, idle: 0, offline: 0 }; f.forEach((v) => n[v.st]++); return [f, n];
+}
+function sceneC(g, t) {
+  const u = t - 7.5, fu = u - 0.2;
+  const z = L(1.08, 0.8, E(P(u, 0, 7.5)));
+  const cam = { x: 260 - (560 - 960) / z, y: 260 - (430 - 540) / z, z };
+  const [fl, n] = countsAt(fu);
+  drawMap(g, 0, 0, W, H, cam, 'day', (m) => {
+    depot(m, z);
+    // trails of moving vehicles
+    fl.forEach((v) => { if (v.st !== 'moving' || !v.route) return; const d = Math.max(0, fu - v.start) * v.speed;
+      m.strokeStyle = 'rgba(0,112,128,.35)'; m.lineWidth = 6 / z; m.beginPath(); let first = true;
+      for (let s = Math.max(0, d - 260); s <= d; s += 20) { const p = posAt(v.route, v.cum, s); if (first) { m.moveTo(p.x, p.y); first = false; } else m.lineTo(p.x, p.y); } m.stroke(); });
+    const lab = { 'TRK-07 Hino': 1, 'LEA-4521 Hilux': 1, 'Bike-05 Honda': 1 };
+    fl.forEach((v) => marker(m, v.x, v.y, v.a, v.img, v.st, 40 / z, lab[v.name] && v.st === 'moving' ? v.name : (v.st === 'offline' || v.st === 'idle') ? v.name + ' • ' + (v.st === 'offline' ? 'Offline' : 'Idle') : ''));
+  });
+  // dark vignette left for depth
+  const vg = g.createLinearGradient(0, 0, 0, H); vg.addColorStop(0.7, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.35)'); g.fillStyle = vg; g.fillRect(0, 0, W, H);
+  // live chip
+  const ca = O(P(u, 0.4, 0.9));
+  g.save(); g.globalAlpha = ca; card(g, 40, 40, 360, 64, 32, '#fff', 0.2);
+  g.fillStyle = C.moving; g.beginPath(); g.arc(76, 72, 9 + 2 * Math.sin(u * 6), 0, 6.283); g.fill();
+  T(g, `Live map • ${n.moving} moving`, 100, 81, 26, 900, C.ink); g.restore();
+  const px = 1240 + 520 * (1 - O(P(u, 0, 0.9)));
+  PHONE(g, px, 40, 380, (pg, w, h) => phoneFleet(pg, w, h, u, n), { tilt: 0.05 * (1 - O(P(u, 0, 1.2))) });
+}
+// D: 10:40 overspeed alert (15–22)
+function truckY(u) { return 2600 - u * 300; }
+const OTHERS = [[5 * G, 9 * G, 'pickW', 'moving', -1.57], [7 * G, 8 * G, 'bikeR', 'static', 0], [4 * G, 7 * G, 'truckO', 'idle', 0], [8 * G, 10 * G, 'pickS', 'moving', 0], [6 * G + 0, 11 * G, 'pickO', 'moving', -1.57]];
+function phoneAlert(g, w, h, u) {
+  const ty = truckY(u), tx = 6 * G;
+  const f = E(P(u, 2.1, 2.7));
+  const cam = { x: L(1500, tx, f), y: L(2350, ty - 40, f), z: L(0.55, 1.15, f) };
+  g.fillStyle = '#F3F6F9'; g.fillRect(0, 0, w, h);
+  drawMap(g, 0, 100, w, h - 100, cam, 'day', (m) => {
+    m.strokeStyle = 'rgba(220,38,38,.75)'; m.lineWidth = 8 / cam.z; m.lineCap = 'round'; m.beginPath(); m.moveTo(tx, ty + 420); m.lineTo(tx, ty); m.stroke();
+    OTHERS.forEach(([x, y, im, st, a]) => marker(m, x, y, a, im, st, 34 / cam.z));
+    const s = 44 / cam.z;
+    if (u > 0.4) { m.strokeStyle = `rgba(220,38,38,${1 - (u * 1.2) % 1})`; m.lineWidth = 4 / cam.z; m.beginPath(); m.arc(tx, ty, s * (0.6 + ((u * 1.2) % 1)), 0, 6.283); m.stroke(); }
+    marker(m, tx, ty, -Math.PI / 2, 'truckW', 'moving', s, 'TRK-07 Hino');
+    if (f > 0.5) { m.save(); m.globalAlpha = P(u, 2.4, 2.8); K.font(m, 20 / cam.z, 900); m.fillStyle = C.offline; K.rr(m, tx + 34 / cam.z, ty - 14 / cam.z, 116 / cam.z, 32 / cam.z, 16 / cam.z); m.fill();
+      m.fillStyle = '#fff'; m.textAlign = 'center'; m.fillText(`${Math.round(104 + Math.sin(u * 3))} km/h`, tx + 92 / cam.z, ty + 9 / cam.z); m.restore(); }
+  });
+  g.fillStyle = '#fff'; g.fillRect(0, 0, w, 100); statusBar(g, w, '10:40'); appHeader(g, w);
+  // follow chip
+  if (f > 0.05) { g.save(); g.globalAlpha = f; card(g, w / 2 - 120, 112, 240, 36, 18, C.teal, 0.2); T(g, 'Following • TRK-07 Hino', w / 2, 136, 14, 800, '#fff', 'center'); g.restore(); }
+  // bottom sheet
+  const sk = O(P(u, 2.5, 3.1));
+  if (sk > 0) {
+    const y = h - 250 * sk; g.save(); card(g, 0, y, w, 270, 22, '#fff', 0.25);
+    g.fillStyle = '#CBD5E1'; K.rr(g, w / 2 - 22, y + 8, 44, 5, 3); g.fill();
+    g.fillStyle = '#DCFCE7'; g.beginPath(); g.arc(36, y + 48, 22, 0, 6.283); g.fill(); img(g, 'truckW', 36, y + 48, 32);
+    T(g, 'TRK-07 Hino', 68, y + 46, 18, 900); T(g, 'M-2 Motorway • ACC ON', 68, y + 66, 12.5, 600, '#64748B');
+    pill(g, w - 14, y + 30, 'Overspeed', C.offline, 12, { align: 'right' });
+    const st = [[String(Math.round(104 + Math.sin(u * 3))), 'km/h', C.offline], ['186', 'km today', C.ink], ['ON', 'Engine', C.moving]];
+    st.forEach(([a, b, col], i) => { const x = 12 + i * ((w - 24) / 3); g.fillStyle = '#F1F5F9'; K.rr(g, x + 3, y + 86, (w - 24) / 3 - 6, 62, 12); g.fill();
+      T(g, a, x + (w - 24) / 6, y + 116, 22, 900, col, 'center'); T(g, b, x + (w - 24) / 6, y + 137, 11.5, 600, '#64748B', 'center'); });
+    [['Geofence', '#D97706'], ['Playback', '#2563EB'], ['Commands', C.teal], ['Navigate', '#475569']].forEach(([s, col], i) => {
+      const bw = (w - 24) / 4, x = 12 + i * bw; g.fillStyle = col; K.rr(g, x + 3, y + 160, bw - 6, 54, 12); g.fill(); T(g, s, x + bw / 2, y + 194, 11.5, 800, '#fff', 'center'); });
+    g.restore();
+  }
+  // banner
+  const bk = BK(P(u, 0.4, 0.9)) * (1 - E(P(u, 2.0, 2.3)));
+  if (bk > 0.01) {
+    const y = -110 + 150 * bk; g.save(); card(g, 10, y, w - 20, 92, 18, '#fff', 0.35);
+    g.fillStyle = C.offline; K.rr(g, 10, y, 6, 92, 3); g.fill();
+    if (K.img.logo) { g.save(); K.rr(g, 24, y + 14, 34, 34, 8); g.clip(); g.drawImage(K.img.logo, 24, y + 14, 34, 34); g.restore(); }
+    T(g, 'XMart Track • now', 68, y + 26, 12, 700, '#64748B'); T(g, 'Overspeed 104 km/h', 68, y + 50, 17, 900, C.offline);
+    T(g, 'TRK-07 Hino • M-2 • 10:40 AM', 68, y + 74, 13, 700, C.ink);
+    g.restore();
+  }
+}
+function sceneD(g, t) {
+  const u = t - 15;
+  const bg = g.createLinearGradient(0, 0, W, H); bg.addColorStop(0, '#062F35'); bg.addColorStop(1, '#0B1B2B'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  g.strokeStyle = 'rgba(110,225,235,.06)'; g.lineWidth = 2; for (let x = -((u * 40) % 80); x < W; x += 80) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); }
+  for (let y = 0; y < H; y += 80) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
+  // red alarm glow
+  const al = Math.max(0, Math.sin(u * 8)) * (1 - P(u, 2.5, 3.5)) * P(u, 0.3, 0.5);
+  if (al > 0) { const rg = g.createRadialGradient(540, 230, 50, 540, 230, 700); rg.addColorStop(0, `rgba(220,38,38,${0.35 * al})`); rg.addColorStop(1, 'rgba(220,38,38,0)'); g.fillStyle = rg; g.fillRect(0, 0, W, H); }
+  // big notification
+  const nk = P(u, 0.3, 0.9), shake = Math.sin(u * 50) * 10 * (1 - P(u, 0.9, 1.6)) * (nk >= 1 ? 1 : 0);
+  if (nk > 0) {
+    g.save(); g.globalAlpha = Math.min(1, nk * 2); g.translate(90 + shake - (1 - BK(nk)) * 300, 120);
+    card(g, 0, 0, 900, 200, 30, '#fff', 0.4); g.fillStyle = C.offline; K.rr(g, 0, 0, 12, 200, 6); g.fill();
+    if (K.img.logo) { g.save(); K.rr(g, 40, 40, 92, 92, 22); g.clip(); g.drawImage(K.img.logo, 40, 40, 92, 92); g.restore(); }
+    T(g, 'XMart Track  •  now', 160, 62, 24, 700, '#64748B'); T(g, '10:40 AM', 870, 62, 24, 700, '#64748B', 'right');
+    T(g, 'Overspeed alert', 160, 112, 42, 900, C.offline);
+    T(g, 'TRK-07 Hino — Overspeed 104 km/h, M-2', 160, 160, 31, 700, C.ink);
+    g.restore();
+  }
+  // gauge
+  const gk = O(P(u, 1.0, 1.6));
+  if (gk > 0) {
+    const cx = 540, cy = 600, R = 210, v = 104 * E(P(u, 1.2, 2.4)) + (u > 2.4 ? Math.sin(u * 4) * 1.5 : 0);
+    const ang = (x) => Math.PI + (x / 140) * Math.PI;
+    g.save(); g.globalAlpha = gk; g.translate(cx, cy); g.scale(0.85 + 0.15 * gk, 0.85 + 0.15 * gk); g.translate(-cx, -cy);
+    g.fillStyle = 'rgba(6,20,30,.7)'; g.beginPath(); g.arc(cx, cy, R + 34, Math.PI, 0); g.closePath(); g.fill();
+    g.lineWidth = 26; g.lineCap = 'butt';
+    g.strokeStyle = 'rgba(255,255,255,.12)'; g.beginPath(); g.arc(cx, cy, R, Math.PI, 0); g.stroke();
+    g.strokeStyle = C.moving; g.beginPath(); g.arc(cx, cy, R, ang(0), ang(Math.min(v, 60))); g.stroke();
+    if (v > 60) { g.strokeStyle = C.idle; g.beginPath(); g.arc(cx, cy, R, ang(60), ang(Math.min(v, 100))); g.stroke(); }
+    if (v > 100) { g.strokeStyle = C.offline; g.beginPath(); g.arc(cx, cy, R, ang(100), ang(v)); g.stroke(); }
+    g.strokeStyle = 'rgba(220,38,38,.5)'; g.lineWidth = 6; g.beginPath(); g.arc(cx, cy, R + 22, ang(100), ang(140)); g.stroke();
+    for (let s = 0; s <= 140; s += 20) { const a = ang(s); T(g, String(s), cx + Math.cos(a) * (R - 46), cy + Math.sin(a) * (R - 46) + 8, 22, 700, '#CFE8F0', 'center'); }
+    const a = ang(v); g.strokeStyle = '#fff'; g.lineWidth = 8; g.lineCap = 'round'; g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.cos(a) * (R - 80), cy + Math.sin(a) * (R - 80)); g.stroke();
+    g.fillStyle = '#fff'; g.beginPath(); g.arc(cx, cy, 16, 0, 6.283); g.fill();
+    T(g, `${Math.round(v)} km/h`, cx, cy + 88, 64, 900, v > 100 ? '#FF6B6B' : '#fff', 'center');
+    g.restore();
+    g.save(); g.globalAlpha = P(u, 1.8, 2.3); pill(g, cx, cy + 112, 'Alert limit: 100 km/h', '#FF6B6B', 22, { align: 'center' }); g.restore();
+  }
+  const px = 1210 + 500 * (1 - O(P(u, 0, 0.8)));
+  PHONE(g, px, 40, 380, (pg, w, h) => phoneAlert(pg, w, h, u), {});
+  // tap on banner at u=2.0
+  const pa = F(u, 1.3, 1.6, 2.4, 2.7);
+  if (pa > 0) { g.save(); g.globalAlpha = pa; K.pointer(g, px + 13 + 190, 40 + 13 + 75 + (1 - P(u, 1.3, 1.9)) * 120, u, 2.0, { kind: 'tap', S: 1 }); g.restore(); }
+}
+// E: 1:30 PM idle time (22–29)
+function sideTruck(g, x, y, s) {
+  g.save(); g.translate(x, y); g.scale(s, s);
+  g.fillStyle = '#F8FAFC'; K.rr(g, -260, -210, 330, 190, 10); g.fill(); g.strokeStyle = '#CBD5E1'; g.lineWidth = 3; g.stroke();
+  g.fillStyle = C.teal; g.fillRect(-260, -90, 330, 16); T(g, 'XMART LOGISTICS', -95, -130, 28, 900, C.tealDark, 'center');
+  g.fillStyle = C.orange; g.beginPath(); g.moveTo(80, -20); g.lineTo(80, -170); g.lineTo(170, -170); g.lineTo(210, -100); g.lineTo(220, -20); g.closePath(); g.fill();
+  g.fillStyle = '#BFE3F0'; g.beginPath(); g.moveTo(100, -150); g.lineTo(165, -150); g.lineTo(195, -102); g.lineTo(100, -102); g.closePath(); g.fill();
+  g.fillStyle = '#334155'; g.fillRect(-270, -24, 500, 18);
+  for (const wx of [-190, -110, 160]) { g.fillStyle = '#1F2937'; g.beginPath(); g.arc(wx, -4, 36, 0, 6.283); g.fill(); g.fillStyle = '#94A3B8'; g.beginPath(); g.arc(wx, -4, 14, 0, 6.283); g.fill(); }
+  g.fillStyle = '#64748B'; g.fillRect(-282, -40, 16, 10);
+  g.restore();
+}
+function phoneIdle(g, w, h, u) {
+  g.fillStyle = '#F3F6F9'; g.fillRect(0, 0, w, h); statusBar(g, w, '1:30'); appHeader(g, w);
+  const chips = [['All(24)', 0], ['Moving(17)', 0], ['Idle(3)', 1], ['Static(3)', 0]]; let x = 14;
+  chips.forEach(([s, a]) => { K.font(g, 13, 800); const ww = g.measureText(s).width + 24; g.fillStyle = a ? C.teal : '#fff'; K.rr(g, x, 104, ww, 34, 17); g.fill(); T(g, s, x + ww / 2, 126, 13, 800, a ? '#fff' : '#475569', 'center'); x += ww + 8; });
+  const sorted = u > 1.0;
+  T(g, 'Sort by:', 16, 168, 13, 600, '#64748B');
+  g.fillStyle = sorted ? '#FFF3E0' : '#fff'; K.rr(g, 74, 150, 130, 28, 14); g.fill(); g.strokeStyle = sorted ? C.idle : '#CBD5E1'; g.lineWidth = 1.5; g.stroke();
+  T(g, sorted ? 'Idle time ▾' : 'Name ▾', 139, 169, 13, 800, sorted ? '#B45309' : C.ink, 'center');
+  const mins = 38 + Math.floor(P(u, 1.5, 6.5) * 2);
+  const rows = [
+    { name: 'TRK-11 Mazda', img: 'truckO', st: 'idle', sub: 'Idle since 12:52 • engine ON', badge: `${mins} min`, hi: u > 1.8 },
+    { name: 'LEA-4521 Hilux', img: 'pickW', st: 'idle', sub: 'Idle since 1:12 • engine ON', badge: '18 min' },
+    { name: 'Bike-05 Honda', img: 'bikeR', st: 'idle', sub: 'Idle since 1:24 • engine ON', badge: '6 min' },
+    { name: 'TRK-07 Hino', img: 'truckW', st: 'moving', sub: '62 km/h • 148 km today', badge: '62 km/h' },
+    { name: 'Shehzore 03', img: 'pickS', st: 'moving', sub: '41 km/h • 96 km today', badge: '41 km/h' },
+    { name: 'Pickup 14', img: 'pickO', st: 'static', sub: 'Parked • ACC OFF', badge: '1h 05m' },
+  ];
+  const before = [3, 1, 4, 0, 5, 2]; // row index at position (by name)
+  const sk = E(P(u, 1.0, 1.7));
+  rows.forEach((v, i) => {
+    const pb = before.indexOf(i), y = 192 + L(pb, i, sk) * 80;
+    vehRow(g, 14, y, w - 28, v, P(u, 0.1 + i * 0.08, 0.5 + i * 0.08));
+  });
+  bottomNav(g, w, h, 0);
+}
+function sceneE(g, t) {
+  const u = t - 22;
+  const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#E6F4F6'); bg.addColorStop(1, '#CFE6EA'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  // illustration window
+  g.save(); const ix = 70, iy = 50, iw = 1040, ih = 800; card(g, ix, iy, iw, ih, 36, '#fff', 0.2); K.rr(g, ix, iy, iw, ih, 36); g.clip();
+  const sky = g.createLinearGradient(0, iy, 0, iy + ih); sky.addColorStop(0, '#7CC4EA'); sky.addColorStop(0.65, '#D8F0FA'); g.fillStyle = sky; g.fillRect(ix, iy, iw, ih);
+  g.fillStyle = '#FFE9A8'; g.beginPath(); g.arc(ix + 820, iy + 120, 58, 0, 6.283); g.fill();
+  g.fillStyle = '#B9C7D3'; for (let i = 0; i < 9; i++) { const h = 120 + hash(i, 4) * 200; g.fillRect(ix + i * 120, iy + 560 - h, 100, h); }
+  g.fillStyle = '#93A3B3'; g.fillRect(ix, iy + 560, iw, 20);
+  g.fillStyle = '#6B7785'; g.fillRect(ix, iy + 580, iw, 220); g.fillStyle = '#FDE68A'; for (let x = ix; x < ix + iw; x += 120) g.fillRect(x + 20, iy + 720, 70, 10);
+  // haze & truck
+  const tx = ix + 470, ty = iy + 640 + Math.sin(u * 30) * 1.5;
+  sideTruck(g, tx, ty, 1.15);
+  // exhaust puffs
+  for (let i = 0; i < 9; i++) { const k = ((u * 0.6 + i / 9) % 1); g.fillStyle = `rgba(90,100,115,${0.45 * (1 - k)})`; g.beginPath(); g.arc(tx - 330 - k * 160, ty - 40 - k * 220 + Math.sin(k * 9 + i) * 10, 16 + k * 50, 0, 6.283); g.fill(); }
+  // timer bubble
+  const bk = BK(P(u, 0.6, 1.2));
+  if (bk > 0) {
+    g.save(); g.translate(tx - 60, iy + 170); g.scale(bk, bk);
+    card(g, -230, -70, 460, 150, 30, '#fff', 0.3); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(-20, 78); g.lineTo(20, 78); g.lineTo(0, 110); g.fill();
+    g.strokeStyle = C.idle; g.lineWidth = 8; g.beginPath(); g.arc(-160, 5, 38, 0, 6.283); g.stroke();
+    g.lineWidth = 6; g.beginPath(); g.moveTo(-160, 5); g.lineTo(-160 + Math.sin(u * 4) * 26, 5 - Math.cos(u * 4) * 26); g.stroke();
+    const mins = 38 + Math.floor(P(u, 1.5, 6.5) * 2), secs = Math.floor((u * 37) % 60);
+    T(g, `Idle ${mins}:${String(secs).padStart(2, '0')}`, -100, 0, 48, 900, '#B45309');
+    T(g, 'Engine ON • 0 km/h', -100, 46, 28, 700, '#475569');
+    g.restore();
+  }
+  // fuel gauge
+  const fk = O(P(u, 1.4, 2.0));
+  if (fk > 0) {
+    const gx = ix + iw - 160, gy = iy + 330; g.save(); g.globalAlpha = fk;
+    card(g, gx - 120, gy - 130, 240, 180, 24, 'rgba(255,255,255,.95)', 0.25);
+    g.lineWidth = 16; g.strokeStyle = '#E2E8F0'; g.beginPath(); g.arc(gx, gy, 80, Math.PI, 0); g.stroke();
+    g.strokeStyle = C.offline; g.beginPath(); g.arc(gx, gy, 80, Math.PI, Math.PI * 1.2); g.stroke();
+    const lv = L(0.62, 0.5, P(u, 1.5, 6.8)), a = Math.PI + lv * Math.PI; g.strokeStyle = C.ink; g.lineWidth = 6; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(gx, gy); g.lineTo(gx + Math.cos(a) * 66, gy + Math.sin(a) * 66); g.stroke();
+    T(g, 'E', gx - 92, gy + 34, 22, 900, C.offline, 'center'); T(g, 'F', gx + 92, gy + 34, 22, 900, C.moving, 'center'); T(g, 'Fuel', gx, gy + 34, 22, 800, '#475569', 'center');
+    g.restore();
+  }
+  g.restore();
+  const px = 1240 + 500 * (1 - O(P(u, 0, 0.8)));
+  PHONE(g, px, 40, 380, (pg, w, h) => phoneIdle(pg, w, h, u), {});
+  const pa = F(u, 0.5, 0.8, 1.3, 1.6); if (pa > 0) { g.save(); g.globalAlpha = pa; K.pointer(g, px + 13 + 139, 40 + 13 + 164, u, 1.0, { kind: 'tap' }); g.restore(); }
+}
+// ---------- laptop + web UI ----------
+const LX = 260, LY = 34, LW = 1400, LH = 790;
+function laptop(g, draw) {
+  g.save(); g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 50; g.shadowOffsetY = 20;
+  g.fillStyle = '#111827'; K.rr(g, LX, LY, LW, LH, 26); g.fill(); g.restore();
+  g.fillStyle = '#374151'; g.beginPath(); g.arc(LX + LW / 2, LY + 9, 3.5, 0, 6.283); g.fill();
+  g.save(); K.rr(g, LX + 16, LY + 18, LW - 32, LH - 34, 8); g.clip(); g.translate(LX + 16, LY + 18); draw(g, LW - 32, LH - 34); g.restore();
+  const bg = g.createLinearGradient(0, LY + LH, 0, LY + LH + 40); bg.addColorStop(0, '#D1D5DB'); bg.addColorStop(1, '#6B7280');
+  g.fillStyle = bg; g.beginPath(); g.moveTo(LX - 90, LY + LH + 4); g.lineTo(LX + LW + 90, LY + LH + 4); g.lineTo(LX + LW + 60, LY + LH + 36); g.lineTo(LX - 60, LY + LH + 36); g.closePath(); g.fill();
+  g.fillStyle = '#9CA3AF'; K.rr(g, LX + LW / 2 - 110, LY + LH + 4, 220, 10, 5); g.fill();
+}
+const NAV = ['Dashboard', 'Monitor', 'Playback', 'Geofences', 'Reports', 'Alerts', 'TV Mode'];
+function web(g, w, h, active, main) {
+  g.fillStyle = '#F4F7FA'; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#fff'; g.fillRect(0, 0, w, 56); g.fillStyle = '#E2E8F0'; g.fillRect(0, 56, w, 1);
+  if (K.img.logo) { g.save(); K.rr(g, 18, 8, 40, 40, 9); g.clip(); g.drawImage(K.img.logo, 18, 8, 40, 40); g.restore(); }
+  T(g, 'XMart Track', 68, 37, 24, 900, C.tealDark);
+  T(g, 'Current Customer', 270, 35, 15, 600, '#475569');
+  g.strokeStyle = '#CBD5E1'; g.lineWidth = 1.5; K.rr(g, 410, 12, 230, 34, 6); g.stroke(); T(g, 'Ahmed Logistics ▾', 424, 35, 15, 700, C.ink);
+  K.rr(g, 670, 12, 330, 34, 6); g.stroke(); T(g, 'IMEI / Device Name / SIM No.', 690, 35, 14, 500, '#94A3B8');
+  g.fillStyle = C.teal; g.beginPath(); g.arc(w - 40, 28, 18, 0, 6.283); g.fill(); T(g, 'A', w - 40, 34, 17, 800, '#fff', 'center');
+  g.fillStyle = '#0D4A55'; g.fillRect(0, 57, 96, h - 57);
+  NAV.forEach((s, i) => {
+    const y = 57 + i * 86, act = s === active;
+    if (act) { g.fillStyle = '#16707D'; g.fillRect(0, y, 96, 86); g.fillStyle = C.orange; g.fillRect(0, y, 5, 86); }
+    g.fillStyle = act ? '#fff' : '#9FCBD2'; K.rr(g, 36, y + 18, 24, 22, 5); g.fill();
+    T(g, s, 48, y + 64, 12.5, 700, act ? '#fff' : '#BFE0E5', 'center');
+  });
+  g.save(); g.translate(96, 57); g.beginPath(); g.rect(0, 0, w - 96, h - 57); g.clip(); main(g, w - 96, h - 57); g.restore();
+}
+// F: playback (29–37)
+const DAYS = [['Thu', '12-24', 156], ['Wed', '12-23', 231], ['Tue', '12-22', 198], ['Mon', '12-21', 245], ['Sun', '12-20', 0], ['Sat', '12-19', 168], ['Fri', '12-18', 212]];
+const ROUTE = [[0, 0], [0, 2 * G], [3 * G, 2 * G], [3 * G, 4 * G], [6 * G, 4 * G], [6 * G, 1 * G], [9 * G, 1 * G], [9 * G, 3 * G], [11 * G, 3 * G]].map(([x, y]) => [x - 5 * G, y - 2 * G]);
+const RCUM = polyLen(ROUTE);
+const SPEEDS = [38, 52, 74, 58, 96, 102, 66, 44];
+const PINS = [[2, '45m'], [4, '1h 20m'], [7, '25m']];
+function playMain(g, w, h, u) {
+  T(g, '←', 22, 42, 26, 700, '#475569'); T(g, 'TRK-07 Hino', 62, 42, 24, 900); g.fillStyle = '#CBD5E1'; g.fillRect(62, 56, 420, 1.5); T(g, '▾', 470, 42, 18, 700, '#475569');
+  const sel = u > 1.6 ? 1 : 0;
+  DAYS.forEach(([d, dt, km], i) => {
+    const x = 22 + i * 112, y = 72, a = sel === i, k = O(P(u, 0.1 + i * 0.06, 0.5 + i * 0.06));
+    g.save(); g.globalAlpha = k;
+    g.fillStyle = a ? C.teal : '#fff'; K.rr(g, x, y, 102, 96, 12); g.fill(); g.strokeStyle = a ? C.teal : '#D5DDE5'; g.lineWidth = 1.5; g.stroke();
+    T(g, d, x + 51, y + 26, 16, 700, a ? '#fff' : '#334155', 'center'); T(g, dt, x + 51, y + 50, 18, 800, a ? '#fff' : C.ink, 'center');
+    const kk = Math.round(km * O(P(u, 0.4, 1.4)));
+    T(g, km ? `${kk} km` : '0 km', x + 51, y + 80, 16, 900, a ? '#FFD8A8' : km ? C.teal : '#94A3B8', 'center');
+    g.restore();
+  });
+  g.strokeStyle = '#CBD5E1'; K.rr(g, 22 + 7 * 112, 92, 200, 56, 8); g.stroke(); T(g, '12/23/2026', 40 + 7 * 112, 128, 18, 700, C.ink);
+  // map
+  const mx = 22, my = 182, mw = w - 44, mh = 318;
+  const rk = P(u, 2.0, 4.0), dDraw = RCUM[RCUM.length - 1] * E(rk);
+  drawMap(g, mx, my, mw, mh, { x: 130, y: 0, z: 0.29 }, 'day', (m) => {
+    for (let i = 1; i < ROUTE.length; i++) {
+      if (RCUM[i - 1] >= dDraw) break;
+      const a = ROUTE[i - 1], b = ROUTE[i], k = Math.min(1, (dDraw - RCUM[i - 1]) / (RCUM[i] - RCUM[i - 1]));
+      const sp = SPEEDS[i - 1]; m.strokeStyle = sp < 60 ? C.moving : sp <= 90 ? C.idle : C.offline;
+      m.lineWidth = 22; m.lineCap = 'round'; m.beginPath(); m.moveTo(a[0], a[1]); m.lineTo(a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k); m.stroke();
+    }
+    PINS.forEach(([ix, lab], n) => { if (RCUM[ix] > dDraw) return; const p = ROUTE[ix], s = BK(P(u, 2.0 + 2.0 * RCUM[ix] / RCUM[RCUM.length - 1], 2.4 + 2.0 * RCUM[ix] / RCUM[RCUM.length - 1]));
+      m.save(); m.translate(p[0], p[1] - 10); m.scale(s, s); m.fillStyle = '#2563EB'; m.strokeStyle = '#fff'; m.lineWidth = 8; m.beginPath(); m.arc(0, 0, 58, 0, 6.283); m.fill(); m.stroke();
+      K.font(m, 64, 900); m.fillStyle = '#fff'; m.textAlign = 'center'; m.fillText('P', 0, 23);
+      K.font(m, 50, 900); const ww = m.measureText(lab).width + 40; m.fillStyle = '#fff'; K.rr(m, -ww / 2, -150, ww, 70, 35); m.fill(); m.fillStyle = C.ink; m.fillText(lab, 0, -98); m.restore(); });
+    m.fillStyle = C.moving; m.beginPath(); m.arc(ROUTE[0][0], ROUTE[0][1], 40, 0, 6.283); m.fill(); K.font(m, 44, 900); m.fillStyle = '#fff'; m.textAlign = 'center'; m.fillText('S', ROUTE[0][0], ROUTE[0][1] + 16);
+    if (u > 4.2) { const pk = P(u, 4.4, 7.8), p = posAt(ROUTE, RCUM, RCUM[RCUM.length - 1] * pk); img(m, 'truckW', p.x, p.y, 110, p.a + Math.PI / 2); }
+  });
+  // legend
+  g.save(); g.globalAlpha = P(u, 2.2, 2.6); card(g, mx + 14, my + 14, 360, 44, 22, 'rgba(255,255,255,.95)', 0.15);
+  [['< 60', C.moving], ['60–90', C.idle], ['> 90 km/h', C.offline]].forEach(([s, col], i) => { const x = mx + 34 + i * 108; g.fillStyle = col; K.rr(g, x, my + 30, 26, 10, 5); g.fill(); T(g, s, x + 32, my + 42, 14, 800, '#334155'); });
+  g.restore();
+  // player bar
+  const pk = P(u, 4.4, 7.8), py = my + mh + 14;
+  g.fillStyle = '#fff'; K.rr(g, 22, py, w - 44, 70, 12); g.fill();
+  g.fillStyle = C.ink; g.beginPath(); g.arc(62, py + 35, 24, 0, 6.283); g.fill();
+  g.fillStyle = '#fff'; if (pk > 0 && pk < 1) { g.fillRect(53, py + 24, 6, 22); g.fillRect(65, py + 24, 6, 22); } else { g.beginPath(); g.moveTo(55, py + 23); g.lineTo(74, py + 35); g.lineTo(55, py + 47); g.fill(); }
+  const secs = 7 * 3600 + 42 * 60 + pk * 11 * 3600, hh = Math.floor(secs / 3600), mm2 = Math.floor(secs / 60) % 60, ss = Math.floor(secs) % 60;
+  T(g, `2026-12-23 ${String(hh).padStart(2, '0')}:${String(mm2).padStart(2, '0')}:${String(ss).padStart(2, '0')}`, 104, py + 30, 15, 700, '#475569');
+  g.fillStyle = '#CFE3E7'; K.rr(g, 104, py + 44, w - 380, 6, 3); g.fill(); g.fillStyle = C.teal; K.rr(g, 104, py + 44, (w - 380) * pk, 6, 3); g.fill();
+  g.beginPath(); g.arc(104 + (w - 380) * pk, py + 47, 9, 0, 6.283); g.fill();
+  const sp = pk > 0 && pk < 1 ? SPEEDS[Math.min(7, Math.floor(pk * 8))] + Math.round(Math.sin(u * 7) * 3) : 0;
+  T(g, `${sp} km/h`, w - 180, py + 30, 16, 800, C.ink, 'right');
+  const fast = u > 4.2; g.fillStyle = fast ? C.orange : '#fff'; K.rr(g, w - 160, py + 16, 110, 38, 8); g.fill(); g.strokeStyle = '#CBD5E1'; g.stroke();
+  T(g, fast ? '16x ▾' : 'Medium ▾', w - 105, py + 41, 16, 800, fast ? '#fff' : C.ink, 'center');
+  // summary
+  const sy = py + 84, sk = P(u, 2.4, 3.4);
+  g.strokeStyle = C.teal; g.lineWidth = 1.5; K.rr(g, 22, sy, w - 44, 70, 12); g.stroke();
+  [['Driving', `${Math.round(6 * sk)}h ${Math.round(12 * sk)}m`, C.moving], ['Distance', `${Math.round(231 * sk)} km`, C.teal], ['Max speed', `${Math.round(102 * sk)} km/h`, C.idle], ['Parked', `${Math.round(2 * sk)}h ${Math.round(30 * sk)}m`, '#2563EB']]
+    .forEach(([a, b, col], i) => { const x = 22 + (w - 44) / 8 * (2 * i + 1); T(g, a, x, sy + 27, 14, 700, '#64748B', 'center'); T(g, b, x, sy + 55, 22, 900, col, 'center'); });
+}
+function sceneF(g, t) {
+  const u = t - 29;
+  const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#0B3B42'); bg.addColorStop(1, '#06161C'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  g.save(); const z = 1 + 0.12 * E(P(u, 4.4, 8)); const fx = 960, fy = 480; g.translate(fx, fy); g.scale(z, z); g.translate(-fx, -fy + (1 - O(P(u, 0, 0.8))) * 120);
+  laptop(g, (lg, w, h) => web(lg, w, h, 'Playback', (mg, mw, mh) => {
+    playMain(mg, mw, mh, u);
+    // mouse
+    const a = [700, 500], b = [22 + 112 + 51, 72 + 50], k = E(P(u, 0.6, 1.5));
+    const pa = 1 - P(u, 2.4, 2.8);
+    if (pa > 0) { mg.save(); mg.globalAlpha = pa; K.pointer(mg, L(a[0], b[0], k), L(a[1], b[1], k), u, 1.6, { kind: 'mouse', S: 1.2 }); mg.restore(); }
+    const b2 = [mw - 105, 182 + 318 + 14 + 35]; const k2 = E(P(u, 3.6, 4.1));
+    if (u > 3.4) { mg.save(); mg.globalAlpha = F(u, 3.4, 3.6, 5.0, 5.4); K.pointer(mg, L(b[0] + 300, b2[0], k2), L(b[1] + 300, b2[1], k2), u, 4.2, { kind: 'mouse', S: 1.2 }); mg.restore(); }
+  }));
+  g.restore();
+}
+// G: reports (37–45)
+const TRIPS = [['TRK-07 Hino', '07:42', '09:15', '84.2', '98'], ['LEA-4521 Hilux', '08:05', '08:51', '22.6', '71'], ['TRK-11 Mazda', '08:20', '12:52', '131.4', '88'], ['Bike-05 Honda', '09:02', '09:40', '11.8', '54'],
+  ['Shehzore 03', '09:30', '11:12', '46.9', '76'], ['TRK-02 Isuzu', '10:05', '13:44', '152.0', '94'], ['Pickup 09', '10:40', '11:05', '9.4', '48'], ['TRK-15 Hino', '11:15', '14:02', '118.3', '91'], ['Pickup 21', '12:10', '12:58', '17.2', '62']];
+function reportMain(g, w, h, u) {
+  T(g, 'Reports', 26, 46, 28, 900);
+  ['Trips', 'Stops', 'Summary'].forEach((s, i) => { const x = 26 + i * 120; T(g, s, x, 92, 18, i ? 600 : 900, i ? '#64748B' : C.teal); if (!i) { g.fillStyle = C.teal; g.fillRect(x, 102, 50, 3); } });
+  g.fillStyle = '#E2E8F0'; g.fillRect(26, 105, w - 52, 1);
+  g.strokeStyle = '#CBD5E1'; g.lineWidth = 1.5;
+  K.rr(g, w - 640, 20, 220, 40, 8); g.stroke(); T(g, 'All vehicles (24) ▾', w - 626, 46, 15, 700);
+  K.rr(g, w - 405, 20, 200, 40, 8); g.stroke(); T(g, 'Yesterday • 23 Dec ▾', w - 392, 46, 15, 700);
+  g.fillStyle = C.teal; K.rr(g, w - 190, 20, 160, 40, 8); g.fill(); T(g, 'Export ▾', w - 110, 46, 16, 900, '#fff', 'center');
+  const ck = O(P(u, 0.3, 1.5));
+  [['Total distance', `${Math.round(4812 * ck).toLocaleString('en-US')} km`, C.teal], ['Trips', String(Math.round(96 * ck)), C.moving], ['Driving time', `${Math.round(142 * ck)} h`, '#2563EB'], ['Idle time', `${Math.round(5 * ck)} h ${Math.round(40 * ck)} m`, C.idle]]
+    .forEach(([a, b, col], i) => { const cw = (w - 52 - 36) / 4, x = 26 + i * (cw + 12); card(g, x, 124, cw, 92, 14); g.fillStyle = col; K.rr(g, x, 138, 5, 64, 3); g.fill();
+      T(g, a, x + 22, 158, 15, 700, '#64748B'); T(g, b, x + 22, 196, 30, 900, col); });
+  const cols = [['Vehicle', 26], ['Start', 330], ['End', 480], ['Distance (km)', 630], ['Max speed', 830], ['Duration', 1010]];
+  card(g, 26, 232, w - 52, h - 250, 14); g.fillStyle = '#F1F5F9'; K.rr(g, 26, 232, w - 52, 44, 14); g.fill();
+  cols.forEach(([s, x]) => T(g, s, x + 20, 260, 14, 800, '#475569'));
+  TRIPS.forEach((r, i) => {
+    const k = P(u, 0.8 + i * 0.2, 1.1 + i * 0.2); if (k <= 0) return;
+    const y = 276 + i * 46; g.save(); g.globalAlpha = k; g.translate(0, (1 - O(k)) * 14);
+    if (i % 2) { g.fillStyle = '#F8FAFC'; g.fillRect(27, y, w - 54, 46); }
+    T(g, r[0], 46, y + 30, 16, 800); T(g, r[1], 350, y + 30, 16, 600); T(g, r[2], 500, y + 30, 16, 600); T(g, r[3], 650, y + 30, 16, 800, C.teal);
+    T(g, r[4] + ' km/h', 850, y + 30, 16, 700, +r[4] > 90 ? C.offline : C.ink);
+    const [h1, m1] = r[1].split(':').map(Number), [h2, m2] = r[2].split(':').map(Number), d = h2 * 60 + m2 - h1 * 60 - m1;
+    T(g, `${Math.floor(d / 60)}h ${d % 60}m`, 1030, y + 30, 16, 600);
+    g.restore();
+  });
+  // dropdown
+  const dk = P(u, 3.4, 3.6) * (1 - P(u, 4.4, 4.6));
+  if (dk > 0) { g.save(); g.globalAlpha = dk; card(g, w - 190, 66, 160, 100, 10, '#fff', 0.25);
+    g.fillStyle = u > 4.0 ? '#FEE2E2' : '#fff'; g.fillRect(w - 186, 72, 152, 42);
+    g.fillStyle = C.offline; K.rr(g, w - 176, 80, 34, 26, 4); g.fill(); T(g, 'PDF', w - 159, 98, 11, 900, '#fff', 'center'); T(g, 'PDF', w - 130, 100, 16, 800);
+    g.fillStyle = C.moving; K.rr(g, w - 176, 126, 34, 26, 4); g.fill(); T(g, 'XLS', w - 159, 144, 11, 900, '#fff', 'center'); T(g, 'Excel', w - 130, 146, 16, 800); g.restore(); }
+  // toast
+  const tk = F(u, 4.5, 4.8, 7.4, 7.8);
+  if (tk > 0) { g.save(); g.globalAlpha = tk; card(g, w / 2 - 170, h - 80, 340, 52, 26, C.ink, 0.3); T(g, '✓  Trips report.pdf downloaded', w / 2, h - 47, 16, 800, '#fff', 'center'); g.restore(); }
+}
+function pdfPage(g, w) {
+  const h = w * 1.414; card(g, 0, 0, w, h, 6, '#fff', 0.45);
+  if (K.img.logo) g.drawImage(K.img.logo, 24, 22, 56, 56);
+  T(g, 'XMart Track', 90, 50, 22, 900, C.tealDark); T(g, 'Trips report', 90, 74, 15, 700, '#64748B');
+  g.fillStyle = C.offline; K.rr(g, w - 84, 26, 60, 30, 5); g.fill(); T(g, 'PDF', w - 54, 47, 15, 900, '#fff', 'center');
+  T(g, 'Ahmed Logistics • 23 Dec 2026 • All vehicles (24)', 24, 112, 13, 600, '#475569');
+  [['4,812 km', 'Distance'], ['96', 'Trips'], ['5 h 40 m', 'Idle']].forEach(([a, b], i) => { const x = 24 + i * (w - 48) / 3; g.fillStyle = '#F1F5F9'; K.rr(g, x + 3, 128, (w - 48) / 3 - 6, 60, 8); g.fill(); T(g, a, x + 14, 156, 17, 900, C.teal); T(g, b, x + 14, 178, 12, 600, '#64748B'); });
+  g.fillStyle = C.teal; g.fillRect(24, 206, w - 48, 26); T(g, 'Vehicle        Start     End      km      Max', 34, 224, 12, 800, '#fff');
+  TRIPS.forEach((r, i) => { const y = 232 + i * 30; if (i % 2) { g.fillStyle = '#F8FAFC'; g.fillRect(24, y, w - 48, 30); } T(g, r[0], 34, y + 20, 12, 700); T(g, r[1], 34 + (w - 48) * 0.36, y + 20, 12, 600); T(g, r[2], 34 + (w - 48) * 0.53, y + 20, 12, 600); T(g, r[3], 34 + (w - 48) * 0.7, y + 20, 12, 800, C.teal); T(g, r[4], 34 + (w - 48) * 0.87, y + 20, 12, 600); });
+  g.fillStyle = '#E2E8F0'; for (let i = 0; i < 4; i++) g.fillRect(24, h - 120 + i * 20, (w - 48) * (0.9 - i * 0.15), 8);
+  T(g, 'xmarttrack.site', w / 2, h - 24, 12, 700, '#94A3B8', 'center');
+}
+function sceneG(g, t) {
+  const u = t - 37;
+  const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#103B45'); bg.addColorStop(1, '#071A20'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  // evening glow
+  const eg = g.createRadialGradient(1700, 100, 20, 1700, 100, 900); eg.addColorStop(0, 'rgba(255,138,31,.22)'); eg.addColorStop(1, 'rgba(255,138,31,0)'); g.fillStyle = eg; g.fillRect(0, 0, W, H);
+  g.save(); const z = 1 + 0.05 * E(P(u, 0, 3.5)) - 0.06 * E(P(u, 4.4, 5.4)); g.translate(960, 420); g.scale(z, z); g.translate(-960, -420);
+  laptop(g, (lg, w, h) => web(lg, w, h, 'Reports', (mg, mw, mh) => {
+    reportMain(mg, mw, mh, u);
+    const p0 = [500, 600], p1 = [mw - 110, 40], p2 = [mw - 120, 92];
+    const k1 = E(P(u, 2.4, 3.2)), k2 = E(P(u, 3.6, 3.95));
+    const x = k2 > 0 ? L(p1[0], p2[0], k2) : L(p0[0], p1[0], k1), y = k2 > 0 ? L(p1[1], p2[1], k2) : L(p0[1], p1[1], k1);
+    const pa = F(u, 2.2, 2.5, 5.0, 5.4); if (pa > 0) { mg.save(); mg.globalAlpha = pa; K.pointer(mg, x, y, u, u < 3.8 ? 3.35 : 4.0, { kind: 'mouse', S: 1.2 }); mg.restore(); }
+  }));
+  g.restore();
+  // PDF flies out
+  const fk = P(u, 4.4, 5.6);
+  if (fk > 0) {
+    const e = E(fk), x = L(1520, 1240, e), y = L(140, 150, e), s = L(0.15, 1, e), rot = L(0.5, -0.05, e) + Math.sin(u * 1.5) * 0.01 * e;
+    g.save(); g.translate(x, y); g.rotate(rot); g.scale(s, s); g.globalAlpha = Math.min(1, fk * 3); pdfPage(g, 480); g.restore();
+  }
+}
+// H: 9 PM office TV mode (45–51)
+function tvScreen(g, w, h, u) {
+  g.fillStyle = '#0D1A24'; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#12232F'; g.fillRect(0, 0, w, 64);
+  if (K.img.logo) { g.save(); K.rr(g, 18, 10, 44, 44, 10); g.clip(); g.drawImage(K.img.logo, 18, 10, 44, 44); g.restore(); }
+  T(g, 'XMart Track  •  TV Mode', 76, 42, 26, 900, '#fff');
+  T(g, '9:00 PM  •  Thu 24 Dec', w - 22, 42, 22, 700, '#9FE3EA', 'right');
+  const pulse = 0.5 + 0.5 * Math.sin(u * 5); g.fillStyle = `rgba(34,197,94,${0.5 + 0.5 * pulse})`; const lx = w - 22 - tw(g, '9:00 PM  •  Thu 24 Dec', 22, 700) - 90; g.beginPath(); g.arc(lx, 34, 7, 0, 6.283); g.fill(); T(g, 'LIVE', lx + 12, 41, 18, 900, '#22C55E');
+  const ck = O(P(u, 0.2, 1.4));
+  [['Moving', 3, C.moving], ['Static', 19, C.stopped], ['Idle', 1, C.idle], ['Offline', 1, C.offline]].forEach(([a, n, col], i) => {
+    const y = 82 + i * 118; g.fillStyle = '#152B39'; K.rr(g, 18, y, 270, 104, 14); g.fill(); g.fillStyle = col; K.rr(g, 18, y, 7, 104, 3); g.fill();
+    T(g, String(Math.round(n * ck)), 44, y + 66, 56, 900, col); T(g, a, 270, y + 62, 22, 700, '#B6C6D3', 'right');
+  });
+  // map
+  const fu = 30 + u; const [fl] = countsAt(0);
+  const cam = { x: 600, y: 450, z: 0.42 + 0.02 * u };
+  drawMap(g, 304, 82, w - 322, h - 150, cam, 'night', (m) => {
+    depot(m, cam.z, true);
+    fl.forEach((v, i) => { let x = v.x, y = v.y, a = v.a, st = v.st;
+      if (i < 3) { const p = posAt(FLEET[i * 3 + 1].route, FLEET[i * 3 + 1].cum, 400 + ((fu * 120 + i * 500) % 1800)); x = p.x; y = p.y; a = p.a; st = 'moving'; }
+      else if (i < 18) { const sl = FLEET[(i - 3) % 19].slot; x = FLEET[i].slot[0]; y = FLEET[i].slot[1]; a = -Math.PI / 2; st = 'static'; }
+      else if (i === 18) { x = 4 * G; y = 2 * G; st = 'idle'; a = 0; }
+      marker(m, x, y, a, v.img, st, 46 / cam.z * 0.8);
+    });
+  });
+  g.fillStyle = '#12232F'; g.fillRect(0, h - 56, w, 56);
+  const msg = 'Last alerts:   8:41 PM  Geofence enter "Depot" — TRK-07 Hino     •     8:55 PM  Ignition off — Pickup 14     •     8:58 PM  Geofence enter "Depot" — LEA-4521 Hilux     •     ';
+  K.font(g, 20, 700); const mw = g.measureText(msg).width; g.fillStyle = '#CFE8F0'; g.textAlign = 'left';
+  const ox = -((u * 140) % mw); g.fillText(msg, 20 + ox, h - 20); g.fillText(msg, 20 + ox + mw, h - 20);
+}
+function sceneH(g, t) {
+  const u = t - 45;
+  g.save(); const z = L(0.94, 1.06, E(P(u, 0, 6))); g.translate(1080, 440); g.scale(z, z); g.translate(-1080, -440);
+  const wall = g.createLinearGradient(0, 0, 0, H); wall.addColorStop(0, '#1A2733'); wall.addColorStop(1, '#22313E'); g.fillStyle = wall; g.fillRect(-200, -100, W + 400, H + 200);
+  // window with night city
+  g.fillStyle = '#0A1220'; K.rr(g, 40, 120, 360, 560, 10); g.fill();
+  g.save(); K.rr(g, 40, 120, 360, 560, 10); g.clip();
+  const ns = g.createLinearGradient(0, 120, 0, 680); ns.addColorStop(0, '#0B1430'); ns.addColorStop(1, '#2A2050'); g.fillStyle = ns; g.fillRect(40, 120, 360, 560);
+  for (let i = 0; i < 8; i++) { const h = 120 + hash(i, 9) * 260; g.fillStyle = '#060A14'; g.fillRect(40 + i * 46, 680 - h, 42, h);
+    for (let y = 690 - h; y < 670; y += 22) for (let x = 46 + i * 46; x < 76 + i * 46; x += 12) if (hash(x, y) < 0.4) { g.fillStyle = `rgba(255,214,120,${0.6 + 0.4 * Math.sin(u * 2 + x)})`; g.fillRect(x, y, 6, 9); } }
+  g.restore(); g.strokeStyle = '#3B4A57'; g.lineWidth = 12; K.rr(g, 40, 120, 360, 560, 10); g.stroke(); g.beginPath(); g.moveTo(220, 120); g.lineTo(220, 680); g.stroke();
+  // floor & cabinet
+  g.fillStyle = '#2A211B'; g.fillRect(-200, 880, W + 400, 300);
+  g.fillStyle = '#4A3B30'; K.rr(g, 640, 790, 900, 100, 8); g.fill(); g.fillStyle = '#3A2E25'; g.fillRect(660, 820, 860, 4);
+  // plant
+  g.fillStyle = '#8B5E3C'; K.rr(g, 1610, 760, 120, 130, 12); g.fill(); g.fillStyle = '#2F7D4F';
+  for (let i = 0; i < 7; i++) { const a = -Math.PI / 2 + (i - 3) * 0.32 + Math.sin(u + i) * 0.03; g.save(); g.translate(1670, 770); g.rotate(a); g.beginPath(); g.ellipse(80, 0, 85, 20, 0, 0, 6.283); g.fill(); g.restore(); }
+  // TV
+  const tx = 500, ty = 110, twd = 1160, th = 650;
+  const glow = g.createRadialGradient(tx + twd / 2, ty + th / 2, 100, tx + twd / 2, ty + th / 2, 900); glow.addColorStop(0, 'rgba(110,225,235,.16)'); glow.addColorStop(1, 'rgba(110,225,235,0)'); g.fillStyle = glow; g.fillRect(-200, -100, W + 400, H + 200);
+  g.save(); g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 40; g.fillStyle = '#05070A'; K.rr(g, tx, ty, twd, th, 14); g.fill(); g.restore();
+  g.save(); g.beginPath(); g.rect(tx + 14, ty + 14, twd - 28, th - 28); g.clip(); g.translate(tx + 14, ty + 14); tvScreen(g, twd - 28, th - 28, u); g.restore();
+  g.fillStyle = '#111'; g.fillRect(tx + twd / 2 - 8, ty + th, 16, 30);
+  g.restore();
+}
+// I: 11 PM bedtime (51–53)
+function phoneNight(g, w, h, u) {
+  g.fillStyle = '#0F1B26'; g.fillRect(0, 0, w, h); statusBar(g, w, '11:00', true);
+  if (K.img.logo) { g.save(); K.rr(g, 16, 48, 38, 38, 9); g.clip(); g.drawImage(K.img.logo, 16, 48, 38, 38); g.restore(); }
+  T(g, 'XMart Track', 64, 75, 21, 900, '#fff');
+  g.fillStyle = '#16324A'; K.rr(g, 14, 104, w - 28, 66, 16); g.fill();
+  T(g, 'Static 24', 32, 146, 24, 900, '#60A5FA'); T(g, 'All vehicles parked', w - 30, 144, 14, 700, '#B6C6D3', 'right');
+  const [fl] = countsAt(0);
+  drawMap(g, 0, 184, w, h - 184, { x: 260, y: 290, z: 0.62 }, 'night', (m) => { depot(m, 0.62, true); FLEET.forEach((v) => marker(m, v.slot[0], v.slot[1], -Math.PI / 2, v.img, 'static', 52)); });
+}
+function sceneI(g, t) {
+  const u = t - 51;
+  const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#0A1024'); bg.addColorStop(1, '#141B38'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  // window + moon
+  g.fillStyle = '#081530'; K.rr(g, 1180, 70, 460, 380, 12); g.fill();
+  g.save(); K.rr(g, 1180, 70, 460, 380, 12); g.clip(); const r = rng(5); for (let i = 0; i < 40; i++) { g.fillStyle = `rgba(255,255,255,${0.4 + 0.6 * Math.abs(Math.sin(u * 2 + i))})`; g.fillRect(1180 + r() * 460, 70 + r() * 380, 2.5, 2.5); }
+  const mg = g.createRadialGradient(1480, 190, 20, 1480, 190, 160); mg.addColorStop(0, 'rgba(255,244,200,.5)'); mg.addColorStop(1, 'rgba(255,244,200,0)'); g.fillStyle = mg; g.fillRect(1180, 70, 460, 380);
+  g.fillStyle = '#FFF4C8'; g.beginPath(); g.arc(1480, 190, 56, 0, 6.283); g.fill(); g.fillStyle = '#081530'; g.beginPath(); g.arc(1505, 172, 50, 0, 6.283); g.fill(); g.restore();
+  g.strokeStyle = '#26345A'; g.lineWidth = 14; K.rr(g, 1180, 70, 460, 380, 12); g.stroke();
+  // bed + pillow
+  g.fillStyle = '#1D2B52'; g.fillRect(0, 640, W, 440);
+  g.save(); g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 40; g.fillStyle = '#C9D6EE'; K.rr(g, 380, 470, 1000, 330, 140); g.fill(); g.restore();
+  g.fillStyle = '#B4C3E0'; K.rr(g, 420, 640, 920, 120, 60); g.fill();
+  // phone on pillow
+  const z = 1 + 0.04 * P(u, 0, 2.4);
+  g.save(); g.translate(880, 560); g.scale(z, z); g.translate(-880, -560);
+  const pg = g.createRadialGradient(880, 560, 50, 880, 560, 520); pg.addColorStop(0, 'rgba(96,165,250,.28)'); pg.addColorStop(1, 'rgba(96,165,250,0)'); g.fillStyle = pg; g.fillRect(0, 0, W, H);
+  g.save(); g.translate(880, 540); g.rotate(-Math.PI / 2 + 0.08); g.translate(-170, -354);
+  PHONE(g, 0, 0, 340, (q, w, h) => { q.save(); q.translate(w, 0); q.rotate(Math.PI / 2); phoneNight(q, h, w, u); q.restore(); }, {});
+  g.restore(); g.restore();
+  // Zzz
+  for (let i = 0; i < 3; i++) { const k = (u * 0.5 + i / 3) % 1; T(g, 'z', 1240 + k * 90 + i * 10, 560 - k * 200, 30 + i * 12, 900, `rgba(200,215,255,${Math.sin(Math.PI * k)})`, 'center'); }
+}
+
+// ---------- timeline ----------
+const SCENES = [
+  [0, 4, sceneA], [4, 7.5, (g, t) => K.logo(g, W, H, t - 4, { tagline: 'Fleet ka control, aap ke haath mein' })],
+  [7.5, 15, sceneC], [15, 22, sceneD], [22, 29, sceneE], [29, 37, sceneF], [37, 45, sceneG], [45, 51, sceneH], [51, 53, sceneI],
+  [53, 60.5, (g, t) => K.endCard(g, W, H, t - 53, { headline: 'Run your fleet from one app', sub: 'Web • Android • iPhone', cta: 'xmarttrack.site', small: 'Android & iPhone app  •  Web dashboard' })],
+];
+const CAPS = [
+  [0.4, 3.7, 'Subah 7 baje. 24 gaariyan. Aik banda.', '7 AM. 24 vehicles. One owner.'],
+  [8.1, 14.8, 'Kaun nikla, kaun nahi — sab saamne', 'Live status of the whole fleet'],
+  [15.6, 21.8, 'Over-speed? Foran alert.', 'Instant overspeed alerts'],
+  [22.6, 28.8, 'Gaari khari hai, engine chal raha hai — fuel zaya', 'See idle time, save fuel'],
+  [29.6, 36.8, 'Kal gaari kahan kahan gayi? Poora din replay karein', 'Playback with km for every day'],
+  [37.6, 44.8, 'Report aik click mein — PDF / Excel', 'Trips, stops, summary'],
+  [45.5, 50.8, 'Office ki TV par poori fleet live', 'TV Mode'],
+  [51.3, 52.9, 'Sab gaariyan ghar. Ab sukoon ki neend.', ''],
+];
+const XF = 0.45;
+window.render = (t) => {
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+  let i = SCENES.findIndex(([a, b]) => t >= a && t < b); if (i < 0) i = SCENES.length - 1;
+  const [a, , fn] = SCENES[i];
+  if (i > 0 && t < a + XF) {
+    SCENES[i - 1][2](ctx, t);
+    octx.setTransform(1, 0, 0, 1, 0, 0); octx.globalAlpha = 1; octx.clearRect(0, 0, W, H); fn(octx, t);
+    const k = E(P(t, a, a + XF)); ctx.save(); ctx.globalAlpha = k; const s = 1.04 - 0.04 * k; ctx.translate(W / 2, H / 2); ctx.scale(s, s); ctx.translate(-W / 2, -H / 2); ctx.drawImage(off, 0, 0); ctx.restore();
+  } else fn(ctx, t);
+  // white flash into the logo
+  const fl = Math.min(P(t, 3.55, 4.0), 1 - P(t, 4.0, 4.4)); if (fl > 0) { ctx.fillStyle = `rgba(255,255,255,${fl})`; ctx.fillRect(0, 0, W, H); }
+  // captions
+  for (const [ca, cb, m, s] of CAPS) { const al = F(t, ca, ca + 0.35, cb - 0.3, cb); if (al > 0) K.caption(ctx, W, H, al, m, s, { pos: 'bottom' }); }
+  // corner clock
+  cornerClock(ctx, t, Math.min(P(t, 7.6, 8.1), 1 - P(t, 52.9, 53.3)));
+};
+</script></body></html>

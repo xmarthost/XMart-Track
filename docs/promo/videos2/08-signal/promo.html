@@ -1,0 +1,1016 @@
+<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;overflow:hidden;background:#000}</style></head>
+<body><canvas id="c"></canvas>
+<script src="../shared/d3.min.js"></script><script src="../shared/topojson-client.min.js"></script>
+<script src="../shared/world50.js"></script><script src="../shared/kit.js"></script>
+<script>
+/* XMart Track promo 08 — "Journey of a Signal" (16:9, 60 s, English). Script: ../SCRIPTS.md, Video 8. */
+const c = document.getElementById('c'); c.width = innerWidth; c.height = innerHeight;
+const MAIN = c.getContext('2d'), W = c.width, H = c.height;
+const K = KIT, C = K.C, P = K.prog, E = K.ease, O = K.out, L = K.lerp;
+const mk = () => { const b = document.createElement('canvas'); b.width = W; b.height = H; return b; };
+const BUF_A = mk(), BUF_B = mk();
+let X = MAIN; // context every helper draws on
+window.READY = K.load({ carIcon: '../shared/assets/car-moving@2x.png', carOff: '../shared/assets/car-offline@2x.png',
+  carStatic: '../shared/assets/car-static@2x.png', carIdle: '../shared/assets/car-inactive@2x.png' });
+
+// ---------------------------------------------------------------- generic helpers
+const TAU = Math.PI * 2;
+function txt(s, x, y, o = {}) { return K.text(X, s, x, y, o); }
+function rr(x, y, w, h, r, fill, stroke, lw = 2) { K.rr(X, x, y, w, h, r); if (fill) { X.fillStyle = fill; X.fill(); } if (stroke) { X.strokeStyle = stroke; X.lineWidth = lw; X.stroke(); } }
+function circle(x, y, r, fill, stroke, lw = 2) { X.beginPath(); X.arc(x, y, r, 0, TAU); if (fill) { X.fillStyle = fill; X.fill(); } if (stroke) { X.strokeStyle = stroke; X.lineWidth = lw; X.stroke(); } }
+function orb(x, y, r, a = 1, col = '110,230,255') {
+  if (a <= 0.01) return;
+  X.save(); X.globalCompositeOperation = 'lighter';
+  const g = X.createRadialGradient(x, y, 0, x, y, r * 4);
+  g.addColorStop(0, `rgba(255,255,255,${a})`); g.addColorStop(0.12, `rgba(${col},${a})`);
+  g.addColorStop(0.35, `rgba(${col},${0.3 * a})`); g.addColorStop(1, `rgba(${col},0)`);
+  X.fillStyle = g; X.beginPath(); X.arc(x, y, r * 4, 0, TAU); X.fill(); X.restore();
+}
+function ring(x, y, r, a, col = '110,230,255', lw = 3) { if (a <= 0.01) return; X.save(); X.strokeStyle = `rgba(${col},${a})`; X.lineWidth = lw; X.beginPath(); X.arc(x, y, r, 0, TAU); X.stroke(); X.restore(); }
+// comet: head at p(k), tail sampled backwards along the same path
+function comet(pathFn, k, len, r, a, col) {
+  if (a <= 0.01) return;
+  const n = 16;
+  for (let i = n; i >= 0; i--) {
+    const kk = k - (len * i) / n; if (kk < 0) continue;
+    const p = pathFn(kk); orb(p[0], p[1], r * (1 - i / (n + 4)), a * Math.pow(1 - i / n, 1.6) * (i ? 0.45 : 1), col);
+  }
+}
+const bez = (p0, p1, p2, p3, k) => { const m = 1 - k; return [m * m * m * p0[0] + 3 * m * m * k * p1[0] + 3 * m * k * k * p2[0] + k * k * k * p3[0], m * m * m * p0[1] + 3 * m * m * k * p1[1] + 3 * m * k * k * p2[1] + k * k * k * p3[1]]; };
+const qbez = (p0, p1, p2, k) => { const m = 1 - k; return [m * m * p0[0] + 2 * m * k * p1[0] + k * k * p2[0], m * m * p0[1] + 2 * m * k * p1[1] + k * k * p2[1]]; };
+const lerp2 = (a, b, k) => [L(a[0], b[0], k), L(a[1], b[1], k)];
+function hash(n) { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); }
+function caption(t, a, b, main, sub = '', pos = 'top') { const al = K.fade(t, a, a + 0.45, b - 0.4, b); K.caption(X, W, H, al, main, sub, { pos }); }
+function vignette(a = 0.55) { const g = X.createRadialGradient(W / 2, H / 2, H * 0.45, W / 2, H / 2, W * 0.75); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, `rgba(0,0,0,${a})`); X.fillStyle = g; X.fillRect(0, 0, W, H); }
+function white(a) { if (a > 0.001) { X.fillStyle = `rgba(255,255,255,${Math.min(1, a)})`; X.fillRect(0, 0, W, H); } }
+function pill(x, y, label, bg, fg = '#fff', size = 22, align = 'left') {
+  K.font(X, size, 800); const w = X.measureText(label).width + size * 1.3, h = size * 1.75;
+  const x0 = align === 'center' ? x - w / 2 : align === 'right' ? x - w : x;
+  rr(x0, y, w, h, h / 2, bg); X.fillStyle = fg; X.textAlign = 'center'; X.textBaseline = 'middle'; X.fillText(label, x0 + w / 2, y + h / 2 + 1); X.textBaseline = 'alphabetic';
+  return w;
+}
+
+// ---------------------------------------------------------------- space: stars, milky way
+K.seed(808);
+const STARS = Array.from({ length: 900 }, () => [K.rnd(), K.rnd(), 0.35 + Math.pow(K.rnd(), 3) * 2.4, K.rnd() * TAU, K.rnd()]);
+const MILKY = Array.from({ length: 1400 }, () => { const s = K.rnd(), d = (K.rnd() + K.rnd() + K.rnd() - 1.5) * 0.16; return [s, d, 0.3 + K.rnd() * 0.9, K.rnd()]; });
+function starfield(u, dx = 0, dy = 0, a = 1) {
+  X.save();
+  // milky way band (diagonal)
+  X.translate(W / 2, H / 2); X.rotate(-0.42); X.translate(-W / 2, -H / 2);
+  const mg = X.createLinearGradient(0, H * 0.32, 0, H * 0.68);
+  mg.addColorStop(0, 'rgba(70,90,160,0)'); mg.addColorStop(0.5, `rgba(120,110,190,${0.16 * a})`); mg.addColorStop(1, 'rgba(70,90,160,0)');
+  X.fillStyle = mg; X.fillRect(-W * 0.4, H * 0.3, W * 1.8, H * 0.4);
+  X.fillStyle = '#fff';
+  for (const [s, d, r, p] of MILKY) {
+    const x = ((s * W * 1.8 - W * 0.4 + dx * 0.6) % (W * 1.8)), y = H * 0.5 + d * H + dy * 0.6;
+    X.globalAlpha = a * (0.25 + 0.35 * Math.abs(Math.sin(u * 0.9 + p * 9))); X.fillRect(x, y, r, r);
+  }
+  X.restore();
+  X.save();
+  for (const [x, y, r, p, hue] of STARS) {
+    const px = ((x * W + dx) % W + W) % W, py = ((y * H + dy) % H + H) % H;
+    X.globalAlpha = a * (0.35 + 0.65 * Math.abs(Math.sin(u * 1.4 + p)));
+    X.fillStyle = hue < 0.15 ? '#BFD8FF' : hue > 0.92 ? '#FFE2B8' : '#FFFFFF';
+    X.beginPath(); X.arc(px, py, r, 0, TAU); X.fill();
+    if (r > 2.2) { X.globalAlpha *= 0.35; X.fillRect(px - r * 4, py - 0.5, r * 8, 1); X.fillRect(px - 0.5, py - r * 4, 1, r * 8); }
+  }
+  X.restore();
+}
+function sunFlare(x, y, a, u) {
+  X.save(); X.globalCompositeOperation = 'lighter';
+  let g = X.createRadialGradient(x, y, 0, x, y, 420); g.addColorStop(0, `rgba(255,250,235,${a})`); g.addColorStop(0.08, `rgba(255,230,180,${0.8 * a})`); g.addColorStop(0.3, `rgba(255,170,90,${0.18 * a})`); g.addColorStop(1, 'rgba(255,150,60,0)');
+  X.fillStyle = g; X.beginPath(); X.arc(x, y, 420, 0, TAU); X.fill();
+  X.globalAlpha = 0.18 * a; X.fillStyle = 'rgba(255,240,210,1)'; X.fillRect(x - 500, y - 1, 1000, 2);
+  // ghosts along the line to centre
+  const vx = W / 2 - x, vy = H / 2 - y;
+  [[0.5, 30, '120,200,255'], [0.8, 60, '255,180,120'], [1.25, 22, '160,255,200'], [1.5, 90, '120,160,255']].forEach(([k, r, col]) => {
+    const gx = x + vx * k, gy = y + vy * k; const gg = X.createRadialGradient(gx, gy, 0, gx, gy, r);
+    gg.addColorStop(0, `rgba(${col},${0.14 * a})`); gg.addColorStop(0.8, `rgba(${col},${0.08 * a})`); gg.addColorStop(1, `rgba(${col},0)`);
+    X.globalAlpha = 1; X.fillStyle = gg; X.beginPath(); X.arc(gx, gy, r, 0, TAU); X.fill();
+  });
+  X.restore();
+}
+
+// ---------------------------------------------------------------- detailed GPS satellite (antenna face = +y, toward Earth)
+K.seed(91);
+const FOIL = Array.from({ length: 26 }, () => [K.rnd() * 76 - 38, K.rnd() * 84 - 42, K.rnd() * 26 - 13, K.rnd() * 18 - 9]);
+function gpsSat(x, y, rot, sc, u, a = 1) {
+  X.save(); X.globalAlpha *= a; X.translate(x, y); X.rotate(rot); X.scale(sc, sc);
+  // booms
+  X.strokeStyle = '#AEB8C6'; X.lineWidth = 4; X.beginPath(); X.moveTo(-250, -6); X.lineTo(250, -6); X.stroke();
+  X.strokeStyle = '#6B7685'; X.lineWidth = 2; X.beginPath(); X.moveTo(-250, -2); X.lineTo(250, -2); X.stroke();
+  // solar wings
+  for (const side of [-1, 1]) {
+    for (let pnl = 0; pnl < 2; pnl++) {
+      const x0 = side < 0 ? -62 - (pnl + 1) * 102 : 62 + pnl * 102, w = 96, y0 = -40, h = 68;
+      const g = X.createLinearGradient(x0, y0, x0 + w, y0 + h);
+      g.addColorStop(0, '#0C1E52'); g.addColorStop(0.5, '#1E3C8C'); g.addColorStop(1, '#0A1840');
+      X.fillStyle = g; X.fillRect(x0, y0, w, h);
+      X.strokeStyle = 'rgba(150,190,255,.55)'; X.lineWidth = 1; X.beginPath();
+      for (let k = 1; k < 8; k++) { X.moveTo(x0 + (k * w) / 8, y0); X.lineTo(x0 + (k * w) / 8, y0 + h); }
+      for (let k = 1; k < 5; k++) { X.moveTo(x0, y0 + (k * h) / 5); X.lineTo(x0 + w, y0 + (k * h) / 5); }
+      X.stroke();
+      X.strokeStyle = '#C9D3E0'; X.lineWidth = 3; X.strokeRect(x0, y0, w, h);
+      // moving specular sheen
+      const sk = ((u * 0.22 + pnl * 0.3 + (side > 0 ? 0.5 : 0)) % 1.6) - 0.3;
+      const sx = x0 + sk * w * 1.6; const sg = X.createLinearGradient(sx - 40, y0, sx + 40, y0 + h);
+      sg.addColorStop(0, 'rgba(180,220,255,0)'); sg.addColorStop(0.5, 'rgba(200,235,255,.35)'); sg.addColorStop(1, 'rgba(180,220,255,0)');
+      X.save(); X.beginPath(); X.rect(x0, y0, w, h); X.clip(); X.fillStyle = sg; X.fillRect(x0, y0, w, h); X.restore();
+    }
+  }
+  // body: gold foil
+  const bg = X.createLinearGradient(-40, -46, 40, 46); bg.addColorStop(0, '#F6D77A'); bg.addColorStop(0.45, '#C9962E'); bg.addColorStop(0.7, '#E9BE52'); bg.addColorStop(1, '#8D6418');
+  X.fillStyle = bg; K.rr(X, -42, -48, 84, 96, 6); X.fill();
+  X.strokeStyle = 'rgba(110,70,10,.55)'; X.lineWidth = 1.2; X.beginPath();
+  for (const [fx, fy, dx, dy] of FOIL) { X.moveTo(fx, fy); X.lineTo(fx + dx, fy + dy); }
+  X.stroke();
+  X.strokeStyle = 'rgba(255,245,200,.5)'; X.lineWidth = 1; X.beginPath(); X.moveTo(-40, -20); X.lineTo(40, -16); X.moveTo(-40, 18); X.lineTo(40, 22); X.stroke();
+  // white radiator panel + label
+  X.fillStyle = '#E8EDF3'; X.fillRect(-30, -40, 22, 50); X.strokeStyle = '#9AA6B5'; X.lineWidth = 1; X.strokeRect(-30, -40, 22, 50);
+  for (let k = 0; k < 6; k++) { X.beginPath(); X.moveTo(-30, -34 + k * 8); X.lineTo(-8, -34 + k * 8); X.stroke(); }
+  K.font(X, 11, 900); X.fillStyle = '#2A1C05'; X.textAlign = 'center'; X.fillText('GPS', 18, -26);
+  // top dish
+  X.fillStyle = '#D9DEE6'; X.beginPath(); X.ellipse(10, -56, 22, 8, 0, 0, TAU); X.fill(); X.strokeStyle = '#8C97A6'; X.lineWidth = 2; X.stroke();
+  X.strokeStyle = '#B7C0CC'; X.beginPath(); X.moveTo(10, -56); X.lineTo(10, -70); X.stroke();
+  // antenna plate (nadir) + helix array
+  X.fillStyle = '#B9C2CE'; X.fillRect(-46, 48, 92, 9); X.fillStyle = '#E7ECF2'; X.fillRect(-46, 48, 92, 3);
+  for (let i = 0; i < 6; i++) {
+    const hx = -37 + i * 14.8;
+    X.fillStyle = '#F2F4F7'; X.fillRect(hx - 4, 57, 8, 30);
+    X.strokeStyle = '#7C8896'; X.lineWidth = 1.4; X.beginPath();
+    for (let z = 0; z < 7; z++) { X.moveTo(hx - 4, 59 + z * 4); X.lineTo(hx + 4, 61 + z * 4); }
+    X.stroke();
+    X.fillStyle = '#D5DCE5'; X.beginPath(); X.arc(hx, 88, 4, 0, TAU); X.fill();
+  }
+  // side horn antennas
+  X.fillStyle = '#CDD5DF'; X.beginPath(); X.moveTo(42, 30); X.lineTo(58, 22); X.lineTo(58, 42); X.lineTo(42, 38); X.closePath(); X.fill();
+  X.beginPath(); X.moveTo(-42, 30); X.lineTo(-58, 22); X.lineTo(-58, 42); X.lineTo(-42, 38); X.closePath(); X.fill();
+  // blinking status light
+  X.fillStyle = Math.sin(u * 6) > 0.3 ? '#FF4D4D' : '#5A1A1A'; X.beginPath(); X.arc(-34, 40, 3.5, 0, TAU); X.fill();
+  X.restore();
+}
+
+// ---------------------------------------------------------------- Earth for the opening shot
+let WF = null, CLOUDS = null;
+function world() {
+  if (!WF) {
+    WF = topojson.feature(WORLD, WORLD.objects.countries);
+    K.seed(5); CLOUDS = Array.from({ length: 90 }, () => d3.geoCircle().center([20 + K.rnd() * 110, -55 + K.rnd() * 110]).radius(0.5 + K.rnd() * 2.2)());
+  }
+  return WF;
+}
+const PAK = [72.5, 30.5];
+function bigEarth(u, camY) {
+  world();
+  const R = 2300, cx = W / 2, cy = 900 + R - camY;
+  const proj = d3.geoOrthographic().rotate([-70 + u * 0.6, 34, 0]).scale(R).translate([cx, cy]).clipAngle(90).precision(1);
+  const path = d3.geoPath(proj, X);
+  // atmosphere glow
+  const ag = X.createRadialGradient(cx, cy, R * 0.985, cx, cy, R * 1.06);
+  ag.addColorStop(0, 'rgba(120,200,255,.9)'); ag.addColorStop(0.25, 'rgba(90,170,255,.45)'); ag.addColorStop(1, 'rgba(60,120,255,0)');
+  X.fillStyle = ag; X.beginPath(); X.arc(cx, cy, R * 1.06, 0, TAU); X.fill();
+  X.save(); X.beginPath(); X.arc(cx, cy, R, 0, TAU);
+  const oc = X.createRadialGradient(cx + R * 0.2, cy - R * 0.9, R * 0.05, cx, cy - R * 0.5, R * 0.9);
+  oc.addColorStop(0, '#3C9BE0'); oc.addColorStop(0.5, '#1A5C9E'); oc.addColorStop(1, '#0A2A55');
+  X.fillStyle = oc; X.fill(); X.clip();
+  X.fillStyle = '#5E9A5A'; X.strokeStyle = 'rgba(30,70,40,.6)'; X.lineWidth = 1;
+  X.beginPath(); path(WF); X.fill(); X.stroke();
+  // desert tint over the region around Pakistan / Arabia
+  
+  // Pakistan outline
+  const pak = { type: 'FeatureCollection', features: WF.features.filter((f) => +f.id === 586) };
+  X.strokeStyle = 'rgba(255,170,80,.9)'; X.lineWidth = 2.5; X.beginPath(); path(pak); X.stroke();
+  // clouds
+  X.fillStyle = 'rgba(255,255,255,.22)'; for (const cl of CLOUDS) { X.beginPath(); path(cl); X.fill(); }
+  // limb haze + night side shading
+  const hz = X.createRadialGradient(cx, cy, R * 0.86, cx, cy, R); hz.addColorStop(0, 'rgba(150,210,255,0)'); hz.addColorStop(1, 'rgba(170,220,255,.55)');
+  X.fillStyle = hz; X.fillRect(0, 0, W, H);
+  const ns = X.createLinearGradient(W, 0, 0, H); ns.addColorStop(0, 'rgba(0,0,0,0)'); ns.addColorStop(0.55, 'rgba(0,5,20,.15)'); ns.addColorStop(1, 'rgba(0,5,20,.7)');
+  X.fillStyle = ns; X.fillRect(0, 0, W, H);
+  X.restore();
+  return proj;
+}
+
+// ================================================================= SCENE 0 (0–3): inside space, at the satellite
+function s0(t) {
+  const u = t;
+  X.fillStyle = '#01020A'; X.fillRect(0, 0, W, H);
+  const tilt = E(P(u, 1.85, 3.0));
+  const camY = tilt * 440;
+  const push = 1 + 0.06 * u;
+  starfield(u, -u * 10, -camY * 0.15, 1);
+  sunFlare(1700, 110 - camY * 0.2, 0.85, u);
+  X.save(); X.translate(W / 2, H / 2); X.scale(push, push); X.translate(-W / 2, -H / 2);
+  const proj = bigEarth(u, camY);
+  const tgt = proj(PAK) || [W / 2, H];
+  // satellite (close to camera: bigger parallax)
+  const sx = W / 2 - 40 + 26 * Math.sin(u * 0.8), sy = 360 + 10 * Math.sin(u * 1.2) - camY * 1.35;
+  const rot = -0.08 + 0.03 * Math.sin(u * 0.7), sc = 2.35;
+  // antenna tip in screen space
+  const ax = sx - Math.sin(rot) * 92 * sc, ay = sy + Math.cos(rot) * 92 * sc;
+  gpsSat(sx, sy, rot, sc, u + 3);
+  // label line
+  const la = K.fade(u, 0.5, 0.9, 1.7, 2.0);
+  if (la > 0.01) {
+    X.save(); X.globalAlpha = la; X.strokeStyle = 'rgba(255,255,255,.7)'; X.lineWidth = 2;
+    X.beginPath(); X.moveTo(sx - 330, sy - 100); X.lineTo(sx - 420, sy - 200); X.lineTo(sx - 600, sy - 200); X.stroke();
+    circle(sx - 330, sy - 100, 5, '#fff');
+    txt('GPS satellite', sx - 600, sy - 214, { size: 30, weight: 800, align: 'left' });
+    txt('one of 31 in orbit', sx - 600, sy - 168, { size: 22, weight: 600, align: 'left', color: '#9FD9DF' });
+    X.restore();
+  }
+  // charging pulse
+  const ch = P(u, 0.6, 1.85);
+  if (ch > 0 && u < 1.95) {
+    for (let i = 0; i < 3; i++) { const k = (u * 1.3 + i / 3) % 1; ring(ax, ay, 10 + k * 120 * ch, (1 - k) * 0.7 * ch, '110,230,255', 3); }
+    orb(ax, ay, 6 + 16 * ch, 0.5 + 0.5 * ch);
+  }
+  // shot down to Earth (follows the camera tilt)
+  const sk = P(u, 1.85, 2.95);
+  if (sk > 0) {
+    const p0 = [ax, ay], p2 = tgt, p1 = [L(ax, tgt[0], 0.3), L(ay, tgt[1], 0.2)];
+    const fn = (k) => qbez(p0, p1, p2, Math.pow(k, 1.6));
+    // beam line
+    X.save(); X.globalCompositeOperation = 'lighter';
+    const hp = fn(sk); const lg = X.createLinearGradient(ax, ay, hp[0], hp[1]);
+    lg.addColorStop(0, 'rgba(110,230,255,.05)'); lg.addColorStop(1, 'rgba(160,240,255,.8)');
+    X.strokeStyle = lg; X.lineWidth = 5; X.beginPath(); X.moveTo(ax, ay); for (let k = 0; k <= 20; k++) { const p = fn(sk * k / 20); X.lineTo(p[0], p[1]); } X.stroke(); X.restore();
+    comet(fn, sk, 0.25, 14, 1);
+  }
+  X.restore();
+  // documentary text
+  const ta = K.fade(u, 0.35, 0.95, 2.4, 2.8);
+  if (ta > 0.01) {
+    X.save(); X.globalAlpha = ta; X.fillStyle = C.orange; X.fillRect(W / 2 - 60, H - 205, 120, 5); X.restore();
+    txt('20,000 km above Pakistan…', W / 2, H - 130 + (1 - O(P(u, 0.35, 1))) * 20, { size: 72, weight: 800, shadow: 24, alpha: ta });
+  }
+  vignette(0.6);
+  white(Math.pow(P(u, 2.7, 3.0), 2));
+}
+
+// ================================================================= SCENE 1 (3–9): KIT.earth from the satellite, follow the pulse
+const LAH = K.CITY.lahore;
+function earthGeom(u) { // mirrors KIT.earth math (dur 7, 16:9) so our pulse sits on its beam
+  const f = 7 / 8, cx = W / 2, cy0 = H * 0.54;
+  const rk = E(P(u, 0, 4.6 * f)), lon = -40 + (LAH[0] + 40) * rk, lat = 5 + (LAH[1] - 5) * rk;
+  const zk = E(P(u, 4.2 * f, 7.0 * f)), pull = L(0.35, 1, O(P(u, 0, 2.2 * f)));
+  const R = 380 * pull * Math.pow(9000 / 400, zk) * (1 + 0.05 * P(u, 0, 4.2 * f)), cy = cy0 + 60 * zk;
+  const proj = d3.geoOrthographic().rotate([-lon, -lat]).scale(R).translate([cx, cy]).clipAngle(90);
+  const fly = E(P(u, 4.2 * f, 5.4 * f));
+  const main = [cx + 30 * Math.sin(u * 0.7), cy0 - 640 * 0.62 + 14 * Math.sin(u * 1.1) - fly * 800];
+  const kk = 1 - O(P(u, 0, 2.2 * f)); main[0] += kk * 120; main[1] += kk * 260;
+  const vis = d3.geoDistance(LAH, [lon, lat]) < 1.45;
+  return { lp: proj(LAH), main, vis, zk };
+}
+function s1(t) {
+  const u = t - 3;
+  K.earth(X, W, H, u, { city: 'lahore', cityName: 'Lahore', satellites: true, hud: true, dur: 7, startFromSatellite: true });
+  const g = earthGeom(u);
+  // the hero pulse: leaves the main satellite, travels down its beam, lands on Lahore
+  const k = P(u, 1.7, 3.5);
+  if (g.vis && g.lp && k > 0 && k < 1) {
+    const fn = (q) => lerp2(g.main, g.lp, E(q));
+    X.save(); X.globalCompositeOperation = 'lighter'; X.strokeStyle = 'rgba(150,240,255,.6)'; X.lineWidth = 4;
+    const hp = fn(k); X.beginPath(); X.moveTo(g.main[0], g.main[1]); X.lineTo(hp[0], hp[1]); X.stroke(); X.restore();
+    comet(fn, k, 0.2, 12, 1);
+  }
+  if (g.vis && g.lp && u > 3.5) { // landed: burst + it stays glowing while we dive in
+    const b = P(u, 3.5, 4.6);
+    for (let i = 0; i < 3; i++) ring(g.lp[0], g.lp[1], 10 + (b + i * 0.2) * 160, (1 - b) * 0.9, '150,240,255', 4);
+    orb(g.lp[0], g.lp[1], 9 + 5 * Math.sin(u * 8), 0.9 * (1 - P(u, 5.4, 6.0)));
+  }
+  caption(t, 3.5, 8.6, '…a signal leaves a GPS satellite.', '', 'bottom');
+  white(1 - P(t, 3.0, 3.45));
+  white(Math.pow(P(t, 8.5, 9.0), 1.5));
+}
+
+// ================================================================= SCENE 2 (9–12): real logo
+function s2(t) {
+  K.logo(X, W, H, t - 9, { tagline: 'How XMart Track works', dur: 3 });
+  white(1 - P(t, 9.0, 9.35));
+}
+
+// ================================================================= ground world (12–28): car on a Lahore road
+K.seed(33);
+const FAR = []; { let x = 0; while (x < 3400) { const w = 50 + K.rnd() * 110, h = 40 + K.rnd() * 140; FAR.push([x, w, h, K.rnd()]); x += w + K.rnd() * 20; } }
+const NEAR = []; { let x = 0; while (x < 4200) { const w = 120 + K.rnd() * 160, h = 90 + K.rnd() * 200; NEAR.push([x, w, h, K.rnd()]); x += w + 60 + K.rnd() * 140; } }
+const HORIZON = 800, ROAD_Y = 940;
+function sky(top = '#04101F', mid = '#0A2C40', bot = '#12495A') {
+  const g = X.createLinearGradient(0, 0, 0, HORIZON); g.addColorStop(0, top); g.addColorStop(0.6, mid); g.addColorStop(1, bot);
+  X.fillStyle = g; X.fillRect(0, 0, W, H);
+  // blueprint grid
+  X.save(); X.strokeStyle = 'rgba(120,220,235,.05)'; X.lineWidth = 1; X.beginPath();
+  for (let x = 0; x < W; x += 60) { X.moveTo(x, 0); X.lineTo(x, HORIZON); } for (let y = 0; y < HORIZON; y += 60) { X.moveTo(0, y); X.lineTo(W, y); }
+  X.stroke(); X.restore();
+}
+function skyline(scroll) {
+  // far: Lahore silhouette with a minaret and domes
+  X.save(); X.fillStyle = '#0F3E4D';
+  const off = scroll * 0.15;
+  for (const [x0, w, h] of FAR) { const x = ((x0 - off) % 3400 + 3400) % 3400 - 200; X.fillRect(x, HORIZON - h * 0.8, w, h * 0.8); }
+  const mx = ((1500 - off) % 3400 + 3400) % 3400 - 200; // minaret
+  X.beginPath(); X.moveTo(mx - 26, HORIZON); X.lineTo(mx - 11, HORIZON - 330); X.lineTo(mx + 11, HORIZON - 330); X.lineTo(mx + 26, HORIZON); X.fill();
+  X.fillRect(mx - 18, HORIZON - 340, 36, 12); X.beginPath(); X.arc(mx, HORIZON - 346, 12, Math.PI, 0); X.fill(); X.fillRect(mx - 1.5, HORIZON - 380, 3, 26);
+  const dx = ((2500 - off) % 3400 + 3400) % 3400 - 200; // mosque domes
+  X.fillRect(dx - 160, HORIZON - 90, 320, 90);
+  for (const [o, r] of [[-90, 40], [0, 62], [90, 40]]) { X.beginPath(); X.arc(dx + o, HORIZON - 90, r, Math.PI, 0); X.fill(); X.fillRect(dx + o - 2, HORIZON - 90 - r - 20, 4, 22); }
+  for (const o of [-180, 180]) X.fillRect(dx + o - 8, HORIZON - 200, 16, 200);
+  X.restore();
+  // near: buildings with windows
+  X.save(); const off2 = scroll * 0.45;
+  for (const [x0, w, h, r] of NEAR) {
+    const x = ((x0 - off2) % 4200 + 4200) % 4200 - 300; if (x > W || x + w < 0) continue;
+    X.fillStyle = '#0A2C38'; X.fillRect(x, HORIZON + 20 - h, w, h);
+    X.fillStyle = 'rgba(255,200,110,.5)';
+    for (let wy = HORIZON + 34 - h; wy < HORIZON; wy += 26) for (let wx = x + 12; wx < x + w - 16; wx += 24) if (hash(wx * 0.37 + wy * 1.7 + x0) > 0.62) X.fillRect(wx, wy, 10, 12);
+  }
+  X.restore();
+}
+function road(scroll, x0 = 0, x1 = W) {
+  X.fillStyle = '#2A3442'; X.fillRect(x0, HORIZON + 10, x1 - x0, 16); // pavement
+  X.fillStyle = '#1A222D'; X.fillRect(x0, HORIZON + 26, x1 - x0, H - HORIZON - 26);
+  X.fillStyle = '#E5E7EB'; X.fillRect(x0, HORIZON + 30, x1 - x0, 4); X.fillRect(x0, H - 40, x1 - x0, 4);
+  X.fillStyle = '#F5C542';
+  for (let x = -((scroll) % 160); x < x1; x += 160) if (x + 90 > x0) X.fillRect(Math.max(x, x0), 1000, Math.min(90, x + 90 - x0), 7);
+  // lamps
+  for (let x = -((scroll * 1.0) % 520) + 100; x < x1 + 40; x += 520) {
+    if (x < x0 - 30) continue;
+    X.fillStyle = '#3B4A5C'; X.fillRect(x, HORIZON - 150, 6, 180); X.fillRect(x, HORIZON - 150, 46, 5);
+    orb(x + 44, HORIZON - 142, 4, 0.5, '255,210,140');
+  }
+}
+// side-view pickup (Hilux), facing right. (x,y) = rear bottom on the road. s = scale.
+function car(x, y, s, wheel, o = {}) {
+  X.save(); X.translate(x, y); X.scale(s, s);
+  X.fillStyle = 'rgba(0,0,0,.45)'; X.beginPath(); X.ellipse(285, 2, 290, 16, 0, 0, TAU); X.fill();
+  const body = () => {
+    X.beginPath(); X.moveTo(14, -46); X.lineTo(12, -132); X.lineTo(250, -132); X.lineTo(262, -142); X.lineTo(296, -212);
+    X.quadraticCurveTo(300, -218, 312, -218); X.lineTo(392, -218); X.quadraticCurveTo(402, -218, 408, -210); X.lineTo(462, -146);
+    X.lineTo(538, -134); X.quadraticCurveTo(562, -128, 562, -100); X.lineTo(560, -52); X.quadraticCurveTo(558, -40, 545, -40); X.lineTo(26, -40); X.closePath();
+  };
+  const xr = o.xray || 0;
+  // paint
+  body(); const pg = X.createLinearGradient(0, -218, 0, -40); pg.addColorStop(0, '#FFFFFF'); pg.addColorStop(0.55, '#E4E9EF'); pg.addColorStop(1, '#AEB8C4');
+  X.fillStyle = pg; X.globalAlpha = 1 - 0.72 * xr; X.fill(); X.globalAlpha = 1;
+  X.strokeStyle = xr > 0.05 ? `rgba(110,230,255,${0.4 + 0.6 * xr})` : '#8A96A4'; X.lineWidth = 3; X.stroke();
+  // windows
+  X.globalAlpha = 1 - 0.6 * xr;
+  X.fillStyle = '#20384A'; X.beginPath(); X.moveTo(304, -204); X.lineTo(392, -204); X.lineTo(446, -146); X.lineTo(300, -146); X.closePath(); X.fill();
+  X.fillStyle = 'rgba(160,210,240,.25)'; X.beginPath(); X.moveTo(320, -204); X.lineTo(350, -204); X.lineTo(318, -146); X.lineTo(302, -146); X.closePath(); X.fill();
+  X.fillStyle = '#E4E9EF'; X.fillRect(362, -206, 8, 62);
+  // doors, handles, bed rail, lights
+  X.strokeStyle = '#9AA5B2'; X.lineWidth = 2; X.beginPath(); X.moveTo(298, -144); X.lineTo(298, -48); X.moveTo(366, -144); X.lineTo(368, -48); X.moveTo(450, -140); X.lineTo(452, -60); X.stroke();
+  X.fillStyle = '#7C8796'; X.fillRect(334, -126, 20, 5); X.fillRect(412, -126, 20, 5);
+  X.fillStyle = '#C8D0DA'; X.fillRect(12, -140, 238, 8);
+  X.fillStyle = o.brake ? '#FF2E2E' : '#B91C1C'; X.fillRect(10, -124, 10, 30);
+  if (o.brake) orb(16, -110, 10, 0.8 * o.brake, '255,60,60');
+  X.fillStyle = '#FFF6D5'; K.rr(X, 538, -128, 22, 14, 4); X.fill(); orb(560, -121, 6, o.lights == null ? 0.6 : o.lights, '255,240,190');
+  X.fillStyle = '#3B4654'; X.fillRect(540, -82, 22, 20); // grille
+  X.fillStyle = '#E5E7EB'; X.fillRect(452, -170, 12, 10); // mirror
+  X.fillStyle = '#FDE68A'; K.rr(X, 30, -88, 66, 22, 3); X.fill(); K.font(X, 13, 900); X.fillStyle = '#111'; X.textAlign = 'center'; X.fillText('LEA-4521', 63, -72);
+  X.globalAlpha = 1;
+  // wheels
+  for (const wx of [118, 450]) {
+    X.fillStyle = '#0E141B'; X.beginPath(); X.arc(wx, -44, 58, Math.PI, 0); X.fill(); // arch
+    X.fillStyle = '#151A21'; X.beginPath(); X.arc(wx, -44, 46, 0, TAU); X.fill();
+    X.fillStyle = '#B8C2CE'; X.beginPath(); X.arc(wx, -44, 27, 0, TAU); X.fill();
+    X.strokeStyle = '#5B6675'; X.lineWidth = 6; X.beginPath();
+    for (let k = 0; k < 5; k++) { const a = wheel + k * TAU / 5; X.moveTo(wx, -44); X.lineTo(wx + Math.cos(a) * 24, -44 + Math.sin(a) * 24); } X.stroke();
+    X.fillStyle = '#2C333D'; X.beginPath(); X.arc(wx, -44, 7, 0, TAU); X.fill();
+  }
+  // x-ray: dashboard + tracker box
+  if (xr > 0.01) {
+    X.save(); X.globalAlpha = xr;
+    X.strokeStyle = 'rgba(110,230,255,.8)'; X.lineWidth = 2; X.setLineDash([6, 5]);
+    X.beginPath(); X.moveTo(446, -150); X.quadraticCurveTo(420, -160, 400, -146); X.lineTo(360, -146); X.lineTo(360, -100); X.lineTo(448, -100); X.stroke(); // dashboard
+    X.beginPath(); X.moveTo(330, -146); X.lineTo(330, -80); X.lineTo(360, -80); X.stroke(); // seat
+    X.setLineDash([]);
+    const tg = o.blink || 0;
+    X.fillStyle = '#0B1B2B'; K.rr(X, 370, -132, 46, 26, 5); X.fill(); X.strokeStyle = C.orange; X.lineWidth = 3; X.stroke();
+    X.fillStyle = tg > 0.5 ? '#22C55E' : '#14532D'; X.beginPath(); X.arc(408, -119, 4, 0, TAU); X.fill();
+    K.font(X, 12, 900); X.fillStyle = C.orange; X.textAlign = 'center'; X.fillText('XM', 387, -115);
+    X.restore();
+  }
+  X.restore();
+}
+const CAR_X = 300, CAR_S = 1.0;
+const TRACKER = [CAR_X + 393 * CAR_S, ROAD_Y - 119 * CAR_S];
+
+// satellites for the diagram
+const SATS = [[190, 380], [500, 310], [830, 330], [1150, 395]];
+const PINGS = [13.2, 13.95, 14.7, 15.45];
+function digitsScramble(str, t, t0, t1) {
+  if (t >= t1) return str; if (t < t0) return str.replace(/[0-9]/g, '–');
+  const k = P(t, t0, t1), n = Math.floor(str.length * k), fr = Math.floor(t * 24);
+  return str.split('').map((ch, i) => (/[0-9]/.test(ch) && i >= n ? String(Math.floor(hash(i * 13 + fr) * 10)) : ch)).join('');
+}
+function positionCard(t, x, y) {
+  const w = 520, h = 560;
+  rr(x, y, w, h, 28, '#FFFFFF'); X.save(); X.globalAlpha = 0.08; rr(x, y + h - 6, w, 6, 3, '#000'); X.restore();
+  const lock = t >= 16.2;
+  txt('Position fix', x + 32, y + 56, { size: 34, weight: 900, color: C.ink, align: 'left' });
+  pill(x + w - 30, y + 26, lock ? '● GPS LOCK' : '● Searching…', lock ? '#DCFCE7' : '#FEF3C7', lock ? '#15803D' : '#B45309', 18, 'right');
+  // mini map
+  const mx = x + 28, my = y + 84, mw = w - 56, mh = 170;
+  X.save(); K.rr(X, mx, my, mw, mh, 16); X.clip(); X.fillStyle = '#EEF1F4'; X.fillRect(mx, my, mw, mh);
+  X.fillStyle = '#DCE3EA'; for (let i = 0; i < 6; i++) for (let j = 0; j < 3; j++) K.rr(X, mx + 10 + i * 78, my + 10 + j * 56, 62, 40, 6), X.fill();
+  X.fillStyle = '#CFEBD6'; K.rr(X, mx + 166, my + 66, 62, 40, 6); X.fill();
+  X.fillStyle = '#FFFFFF'; X.fillRect(mx, my + 56, mw, 12); X.fillRect(mx + 230, my, 12, mh);
+  K.font(X, 13, 700); X.fillStyle = '#64748B'; X.textAlign = 'left'; X.fillText('Mall Road', mx + 20, my + 66);
+  const ac = L(80, 10, E(P(t, 15.2, 16.4))); const px = mx + 236, py = my + 62;
+  X.fillStyle = 'rgba(0,112,128,.16)'; X.beginPath(); X.arc(px, py, ac, 0, TAU); X.fill(); X.strokeStyle = 'rgba(0,112,128,.6)'; X.lineWidth = 2; X.stroke();
+  circle(px, py, 9, C.teal, '#fff', 3);
+  X.restore();
+  const n = t < PINGS[0] + 0.6 ? 0 : Math.min(4, PINGS.filter((p) => t > p + 0.6).length) + Math.round(5 * P(t, 16.4, 18.0));
+  const acc = Math.max(3, Math.round(L(40, 3, P(t, 15.2, 16.4))));
+  const rows = [['Latitude', digitsScramble('31.5161° N', t, 15.6, 16.4)], ['Longitude', digitsScramble('74.3429° E', t, 15.8, 16.6)],
+    ['Speed', digitsScramble('46 km/h', t, 16.0, 16.8)], ['Accuracy', `±${acc} m`], ['Satellites', String(n)], ['Time', digitsScramble('12:04:31 PKT', t, 16.2, 17.0)]];
+  rows.forEach(([k, v], i) => {
+    const ry = y + 300 + i * 42;
+    txt(k, x + 32, ry, { size: 23, weight: 600, color: '#64748B', align: 'left' });
+    txt(v, x + w - 32, ry, { size: 25, weight: 800, color: i === 3 && acc <= 3 ? '#15803D' : C.ink, align: 'right' });
+    if (i < 5) { X.fillStyle = '#EEF1F4'; X.fillRect(x + 32, ry + 14, w - 64, 1.5); }
+  });
+}
+function envelope(x, y, s, a = 1, rot = 0) {
+  if (a <= 0.01) return;
+  orb(x, y, 16 * s, 0.6 * a);
+  X.save(); X.globalAlpha *= a; X.translate(x, y); X.rotate(rot); X.scale(s, s);
+  rr(-26, -18, 52, 36, 6, '#FFFFFF'); X.strokeStyle = C.teal; X.lineWidth = 3; X.beginPath(); X.moveTo(-24, -15); X.lineTo(0, 4); X.lineTo(24, -15); X.stroke();
+  X.fillStyle = C.orange; X.beginPath(); X.arc(18, 10, 5, 0, TAU); X.fill();
+  X.restore();
+}
+function tower(x, base, top, t, active) {
+  X.save();
+  X.strokeStyle = '#7FA3B5'; X.lineWidth = 4;
+  X.beginPath(); X.moveTo(x - 60, base); X.lineTo(x - 10, top + 40); X.moveTo(x + 60, base); X.lineTo(x + 10, top + 40); X.stroke();
+  X.lineWidth = 2; X.beginPath();
+  const n = 9;
+  for (let i = 0; i < n; i++) {
+    const y0 = L(base, top + 40, i / n), y1 = L(base, top + 40, (i + 1) / n), w0 = L(60, 10, i / n), w1 = L(60, 10, (i + 1) / n);
+    X.moveTo(x - w0, y0); X.lineTo(x + w1, y1); X.moveTo(x + w0, y0); X.lineTo(x - w1, y1); X.moveTo(x - w1, y1); X.lineTo(x + w1, y1);
+  }
+  X.stroke();
+  X.fillStyle = '#D6E2EA'; for (const o of [-26, 0, 26]) { K.rr(X, x + o - 8, top + 10, 16, 54, 3); X.fill(); }
+  X.fillStyle = '#9FB3C2'; X.fillRect(x - 36, top + 36, 72, 6);
+  X.fillStyle = Math.sin(t * 5) > 0 ? '#FF3B3B' : '#5A1A1A'; X.beginPath(); X.arc(x, top, 6, 0, TAU); X.fill(); if (Math.sin(t * 5) > 0) orb(x, top, 5, 0.6, '255,80,80');
+  // radio waves
+  if (active > 0) for (let i = 0; i < 4; i++) {
+    const k = (t * 1.3 + i / 4) % 1; X.strokeStyle = `rgba(110,230,255,${(1 - k) * 0.8 * active})`; X.lineWidth = 4;
+    for (const d of [-1, 1]) { X.beginPath(); X.arc(x, top + 36, 30 + k * 170, d > 0 ? -0.6 : Math.PI - 0.6 + 1.2 - 1.2, d > 0 ? 0.6 : Math.PI + 0.6); X.stroke(); }
+  }
+  X.restore();
+  txt('4G tower', x, top - 28, { size: 24, weight: 800, color: '#CFE8F0' });
+}
+const CYCLES = [20.9, 23.3, 25.7];
+const PACKETS = [
+  { lat: '31.5164° N', lon: '74.3433° E', spd: '48 km/h', time: '12:04:41' },
+  { lat: '31.5168° N', lon: '74.3438° E', spd: '44 km/h', time: '12:04:51' },
+  { lat: '31.5171° N', lon: '74.3443° E', spd: '47 km/h', time: '12:05:01' },
+];
+const TOWER = [1190, 790, 330];
+function packetCard(t, x, y, a) {
+  if (a <= 0.01) return;
+  let ci = -1; CYCLES.forEach((s, i) => { if (t >= s + 0.65) ci = i; });
+  const d = PACKETS[Math.max(0, ci)];
+  X.save(); X.globalAlpha *= a;
+  const w = 460, h = 330; rr(x, y, w, h, 26, '#FFFFFF');
+  X.save(); X.beginPath(); X.rect(x, y, w, 64); X.clip(); rr(x, y, w, 90, 26, C.teal); X.restore();
+  envelope(x + 44, y + 32, 0.62);
+  txt(`Data packet #${1284 + Math.max(0, ci)}`, x + 84, y + 42, { size: 25, weight: 900, align: 'left' });
+  txt('via 4G', x + w - 24, y + 42, { size: 20, weight: 700, align: 'right', color: '#BFF3F7' });
+  const flash = ci >= 0 ? 1 - P(t, CYCLES[ci] + 0.65, CYCLES[ci] + 1.1) : 0;
+  [['Vehicle', 'LEA-4521 Hilux'], ['Location', `${d.lat}, ${d.lon}`], ['Speed', d.spd], ['Ignition · Battery', 'ON · 12.6 V'], ['Time', d.time + ' PKT']].forEach(([k, v], i) => {
+    const ry = y + 106 + i * 47;
+    if (i !== 0 && i !== 3 && flash > 0) { X.fillStyle = `rgba(255,138,31,${0.18 * flash})`; X.fillRect(x + 14, ry - 30, w - 28, 42); }
+    txt(k, x + 26, ry, { size: 19, weight: 600, color: '#64748B', align: 'left' });
+    txt(v, x + w - 26, ry, { size: i === 1 ? 19 : 22, weight: 800, color: C.ink, align: 'right' });
+  });
+  X.restore();
+}
+function intervalBadge(t, a) {
+  if (a <= 0.01) return;
+  X.save(); X.globalAlpha *= a;
+  const x = 60, y = 210; rr(x, y, 330, 92, 22, 'rgba(2,14,28,.78)', 'rgba(110,225,235,.4)');
+  let ci = 0, k = P(t, 20.3, CYCLES[0]); CYCLES.forEach((s, i) => { if (t >= s) { ci = i + 1; k = P(t, s, s + 2.4); } });
+  X.strokeStyle = 'rgba(255,255,255,.15)'; X.lineWidth = 7; X.beginPath(); X.arc(x + 48, y + 46, 26, 0, TAU); X.stroke();
+  X.strokeStyle = C.orange; X.beginPath(); X.arc(x + 48, y + 46, 26, -Math.PI / 2, -Math.PI / 2 + TAU * k); X.stroke();
+  const clk = ['12:04:31', '12:04:41', '12:04:51', '12:05:01'][ci];
+  txt('Every 10 s', x + 92, y + 40, { size: 26, weight: 900, align: 'left' });
+  txt(`Clock ${clk}`, x + 92, y + 72, { size: 20, weight: 600, align: 'left', color: '#9FE3EA' });
+  X.restore();
+}
+
+function s34(t) {
+  // camera: slow push during step 1, slight pull back for step 2
+  const speedK = 1; const scroll = t * 420 * speedK;
+  const zoom = t < 20 ? L(1.0, 1.04, E(P(t, 12, 20))) : L(1.04, 1.0, E(P(t, 20, 21.5)));
+  X.save(); X.translate(W / 2, H * 0.6); X.scale(zoom, zoom); X.translate(-W / 2, -H * 0.6);
+  sky();
+  starfield(t, -t * 3, 0, 0.25);
+  skyline(scroll);
+  // tower (step 2) rises in
+  const tw = E(P(t, 19.9, 20.8));
+  if (tw > 0) { X.save(); X.beginPath(); X.rect(0, 0, W, HORIZON + 12); X.clip(); X.translate(0, (1 - tw) * 520); tower(TOWER[0], TOWER[1], TOWER[2], t, P(t, CYCLES[0] + 0.5, CYCLES[0] + 0.8)); X.restore(); }
+  road(scroll);
+  // satellites + trilateration (step 1)
+  const sa = 1 - P(t, 19.6, 20.2);
+  const xr = E(P(t, 12.5, 13.1)) * (1 - 0.6 * P(t, 27, 27.5));
+  const satPos = SATS.map(([x, y], i) => [x + 12 * Math.sin(t * 0.6 + i), y - (1 - sa) * 380 + 8 * Math.sin(t * 0.9 + i * 2)]);
+  if (sa > 0.01) {
+    satPos.forEach(([x, y], i) => {
+      const ap = E(P(t, 12.3 + i * 0.15, 12.9 + i * 0.15));
+      gpsSat(x, y - (1 - ap) * 200, -0.1 + 0.05 * i, 0.44, t + i, ap * sa);
+      if (ap > 0.5) txt(`SAT ${['07', '12', '19', '24'][i]}`, x, y - 56, { size: 18, weight: 800, color: '#9FE3EA', alpha: ap * sa });
+    });
+    // trilateration rings and pings
+    satPos.forEach(([x, y], i) => {
+      const p0 = [x, y + 46], d = Math.hypot(TRACKER[0] - p0[0], TRACKER[1] - p0[1]);
+      const arr = PINGS[i] + 0.65;
+      const rk = E(P(t, arr - 0.1, arr + 0.8));
+      if (rk > 0) {
+        X.save(); X.globalAlpha = sa * (0.55 - 0.25 * P(t, arr + 0.8, arr + 2.5)); X.strokeStyle = 'rgba(110,230,255,1)'; X.lineWidth = 2; X.setLineDash([10, 8]);
+        const a0 = Math.atan2(TRACKER[1] - p0[1], TRACKER[0] - p0[0]);
+        X.beginPath(); X.arc(p0[0], p0[1], d, a0 - 0.55 * rk, a0 + 0.55 * rk); X.stroke(); X.restore();
+      }
+      // first ping, then a repeating softer stream
+      const fn = (k) => lerp2(p0, TRACKER, k);
+      const k1 = P(t, PINGS[i], arr); if (k1 > 0 && k1 < 1) comet(fn, k1, 0.18, 7, sa);
+      if (t > 16.4) { const kk = ((t - 16.4 + i * 0.37) % 1.3) / 0.75; if (kk < 1) comet(fn, kk, 0.15, 4.5, 0.55 * sa); }
+      if (t > arr && t < arr + 0.6) ring(TRACKER[0], TRACKER[1], 8 + 70 * P(t, arr, arr + 0.6), (1 - P(t, arr, arr + 0.6)) * sa, '150,240,255', 3);
+    });
+    // fix crosshair
+    const fx = P(t, 16.2, 16.9);
+    if (fx > 0) {
+      const r = L(120, 34, O(fx));
+      X.save(); X.globalAlpha = sa * (1 - 0.5 * P(t, 18.5, 19.5)); X.strokeStyle = '#22C55E'; X.lineWidth = 3;
+      X.beginPath(); X.arc(TRACKER[0], TRACKER[1], r, 0, TAU); X.moveTo(TRACKER[0] - r - 16, TRACKER[1]); X.lineTo(TRACKER[0] - r + 12, TRACKER[1]);
+      X.moveTo(TRACKER[0] + r - 12, TRACKER[1]); X.lineTo(TRACKER[0] + r + 16, TRACKER[1]); X.moveTo(TRACKER[0], TRACKER[1] - r - 16); X.lineTo(TRACKER[0], TRACKER[1] - r + 12); X.stroke(); X.restore();
+    }
+  }
+  // the car
+  let blink = 0; PINGS.forEach((p) => { if (t > p + 0.65 && t < p + 0.95) blink = 1; }); CYCLES.forEach((s) => { if (t > s - 0.1 && t < s + 0.25) blink = 1; });
+  if (t > 16.4 && t < 20 && (t * 3) % 1 < 0.4) blink = 1;
+  car(CAR_X, ROAD_Y, CAR_S, t * 9, { xray: xr, blink });
+  if (xr > 0.01) orb(TRACKER[0], TRACKER[1], 6, xr * (0.4 + 0.5 * blink), '255,170,80');
+  // tracker callout
+  const ca = K.fade(t, 13.0, 13.5, 26.6, 27.2);
+  if (ca > 0.01) {
+    X.save(); X.globalAlpha = ca; X.strokeStyle = 'rgba(255,170,80,.9)'; X.lineWidth = 2;
+    X.beginPath(); X.moveTo(TRACKER[0] + 20, TRACKER[1] + 10); X.lineTo(TRACKER[0] + 150, TRACKER[1] + 196); X.lineTo(TRACKER[0] + 200, TRACKER[1] + 196); X.stroke();
+    rr(TRACKER[0] + 200, TRACKER[1] + 169, 390, 54, 27, 'rgba(10,20,30,.9)', 'rgba(255,170,80,.8)');
+    txt('XMart tracker · under the dashboard', TRACKER[0] + 395, TRACKER[1] + 204, { size: 20, weight: 800, color: '#FFD3A6' });
+    X.restore();
+  }
+  // step 2: packets every cycle
+  CYCLES.forEach((s, i) => {
+    const pop = O(P(t, s, s + 0.2));
+    const hopA = [TRACKER[0], TRACKER[1] - 10], top = [TOWER[0], TOWER[2] + 36];
+    const k1 = E(P(t, s + 0.05, s + 0.7));
+    const p1 = qbez(hopA, [L(hopA[0], top[0], 0.5), top[1] - 160], top, k1);
+    if (t > s && t < s + 0.72) { const fn = (k) => qbez(hopA, [L(hopA[0], top[0], 0.5), top[1] - 160], top, k); comet(fn, k1, 0.25, 6, 0.6); envelope(p1[0], p1[1], 0.9 * pop, 1, -0.2 + 0.4 * k1); }
+    const k2 = E(P(t, s + 0.75, s + 1.6)), last = i === CYCLES.length - 1;
+    const dst = last ? [1500, -120] : [1960, 150];
+    if (t > s + 0.72 && t < s + 1.62) { const fn = (k) => qbez(top, [L(top[0], dst[0], 0.4), top[1] - 140], dst, k); comet(fn, k2, 0.25, 7, 0.8); const p = fn(k2); envelope(p[0], p[1], 0.9, 1, 0.3); }
+  });
+  const sl = K.fade(t, CYCLES[0] + 0.8, CYCLES[0] + 1.2, 27.0, 27.4);
+  if (sl > 0.01) { pill(1870, 200, 'to XMart server ↗', 'rgba(0,112,128,.9)', '#fff', 22, 'right'); X.globalAlpha = 1; }
+  // 4G bars next to the car
+  const ga = K.fade(t, 20.3, 20.7, 27.0, 27.4);
+  if (ga > 0.01) {
+    X.save(); X.globalAlpha = ga; rr(TRACKER[0] - 40, TRACKER[1] - 190, 104, 44, 22, 'rgba(10,20,30,.85)');
+    for (let b = 0; b < 4; b++) { X.fillStyle = b < 3 + (Math.sin(t * 3) > 0 ? 1 : 0) ? '#22C55E' : '#334155'; X.fillRect(TRACKER[0] - 22 + b * 10, TRACKER[1] - 158 - b * 6, 7, 8 + b * 6); }
+    txt('4G', TRACKER[0] + 40, TRACKER[1] - 159, { size: 20, weight: 900 });
+    X.restore();
+  }
+  X.restore();
+  // UI (not zoomed)
+  const pc = E(P(t, 15.0, 15.6)) * (1 - E(P(t, 19.5, 20.1)));
+  if (pc > 0.01) { X.save(); X.translate((1 - pc) * 640, 0); positionCard(t, 1340, 250); X.restore(); }
+  packetCard(t, 1420 + (1 - E(P(t, 20.4, 21.0))) * 560 + E(P(t, 27.0, 27.4)) * 560, 440, 1);
+  intervalBadge(t, K.fade(t, 20.3, 20.8, 27.1, 27.5));
+  vignette(0.45);
+  caption(t, 12.3, 20.0, '1 · The tracker hears 4+ satellites and finds its place');
+  caption(t, 20.2, 27.6, '2 · Every few seconds it sends the location over 4G');
+}
+
+// ================================================================= server room (28–36)
+K.seed(52);
+const LEDS = Array.from({ length: 160 }, () => [K.rnd(), K.rnd() * 6]);
+const STREAM = [['Civic 19', C.moving], ['Corolla 22', C.stopped], ['TRK-07 Hino', C.moving], ['Bus 12 · Ahmed Traders', C.idle], ['Cultus 18', C.moving], ['TRK-11 Hino', C.moving], ['Alto 21', C.stopped]];
+function darkBg(t) {
+  const g = X.createRadialGradient(W / 2, H * 0.45, 50, W / 2, H * 0.45, W * 0.8); g.addColorStop(0, '#0B2B3E'); g.addColorStop(0.6, '#061A2A'); g.addColorStop(1, '#020812');
+  X.fillStyle = g; X.fillRect(0, 0, W, H);
+  // perspective floor grid
+  X.save(); X.strokeStyle = 'rgba(110,225,235,.10)'; X.lineWidth = 1.5; X.beginPath();
+  const vy = 560, fy = 820;
+  for (let i = -16; i <= 16; i++) { X.moveTo(W / 2 + i * 26, vy + 260); X.lineTo(W / 2 + i * 260, H + 40); }
+  for (let j = 0; j < 9; j++) { const k = ((j + (t * 0.8) % 1) / 9); const y = fy + Math.pow(k, 2) * (H - fy + 60); X.moveTo(0, y); X.lineTo(W, y); }
+  X.stroke(); X.restore();
+  // floating dust
+  X.save(); for (let i = 0; i < 60; i++) { const x = (hash(i) * W + t * 12 * (0.5 + hash(i + 9))) % W, y = (hash(i + 3) * H - t * 8 * hash(i + 5) + H) % H; X.globalAlpha = 0.15 + 0.2 * hash(i + 7); X.fillStyle = '#9FE3EA'; X.fillRect(x, y, 2, 2); } X.restore();
+}
+function rack(x, y, w, h, t, scan = 0, title = true) {
+  X.save();
+  X.shadowColor = 'rgba(0,200,220,.25)'; X.shadowBlur = 40; rr(x, y, w, h, 18, '#0C1724'); X.shadowBlur = 0;
+  rr(x, y, w, h, 18, null, 'rgba(110,225,235,.5)', 2);
+  const hh = title ? Math.min(90, w * 0.24) : 0;
+  if (title) {
+    if (K.img.icon) { X.save(); K.rr(X, x + 18, y + 16, hh - 26, hh - 26, 12); X.clip(); X.drawImage(K.img.icon, x + 18, y + 16, hh - 26, hh - 26); X.restore(); }
+    txt('XMart server', x + hh + 4, y + hh * 0.62, { size: Math.min(30, w * 0.08), weight: 900, align: 'left' });
+  }
+  const n = Math.max(3, Math.floor((h - hh - 20) / (w * 0.17))), uh = (h - hh - 20) / n;
+  for (let i = 0; i < n; i++) {
+    const uy = y + hh + 10 + i * uh;
+    rr(x + 14, uy + 4, w - 28, uh - 8, 6, '#14243A', 'rgba(255,255,255,.08)', 1);
+    for (let v = 0; v < 6; v++) { X.fillStyle = 'rgba(255,255,255,.08)'; X.fillRect(x + w * 0.4 + v * w * 0.05, uy + 12, w * 0.03, uh - 24); }
+    for (let l = 0; l < 5; l++) {
+      const [r, ph] = LEDS[(i * 5 + l) % LEDS.length]; const on = Math.sin(t * (4 + r * 8) + ph) > 0.1;
+      X.fillStyle = on ? (l === 4 ? '#FF8A1F' : '#22C55E') : '#1F3B2A'; X.beginPath(); X.arc(x + 34 + l * w * 0.055, uy + uh / 2, Math.max(3, w * 0.012), 0, TAU); X.fill();
+    }
+  }
+  if (scan > 0) { const sy = y + hh + ((t * 300) % (h - hh)); const sg = X.createLinearGradient(0, sy - 40, 0, sy + 40); sg.addColorStop(0, 'rgba(110,230,255,0)'); sg.addColorStop(0.5, `rgba(110,230,255,${0.25 * scan})`); sg.addColorStop(1, 'rgba(110,230,255,0)'); X.fillStyle = sg; X.fillRect(x + 6, sy - 40, w - 12, 80); }
+  X.restore();
+}
+function icon(kind, x, y, r, col) {
+  circle(x, y, r, col);
+  X.save(); X.translate(x, y); X.strokeStyle = '#fff'; X.fillStyle = '#fff'; X.lineWidth = r * 0.14; X.lineCap = 'round'; X.lineJoin = 'round';
+  const s = r / 30; X.scale(s, s);
+  if (kind === 'geo') { X.beginPath(); X.arc(0, -4, 11, Math.PI, 0); X.lineTo(0, 15); X.closePath(); X.stroke(); X.beginPath(); X.arc(0, -4, 4, 0, TAU); X.fill(); }
+  if (kind === 'speed') { X.beginPath(); X.arc(0, 6, 15, Math.PI * 1.1, Math.PI * 1.9); X.stroke(); X.beginPath(); X.moveTo(0, 6); X.lineTo(9, -6); X.stroke(); }
+  if (kind === 'key') { X.beginPath(); X.arc(-7, 0, 7, 0, TAU); X.stroke(); X.beginPath(); X.moveTo(0, 0); X.lineTo(15, 0); X.moveTo(10, 0); X.lineTo(10, 6); X.moveTo(15, 0); X.lineTo(15, 6); X.stroke(); }
+  if (kind === 'power') { X.beginPath(); X.arc(0, 2, 12, -1.1, Math.PI + 1.1, false); X.stroke(); X.beginPath(); X.moveTo(0, -14); X.lineTo(0, 0); X.stroke(); }
+  if (kind === 'tow') { X.beginPath(); X.moveTo(-16, 0); for (let i = 0; i < 8; i++) X.lineTo(-16 + i * 4.5 + 2.25, i % 2 ? -8 : 8); X.lineTo(16, 0); X.stroke(); }
+  if (kind === 'bell') { X.beginPath(); X.moveTo(-11, 8); X.quadraticCurveTo(-11, -12, 0, -12); X.quadraticCurveTo(11, -12, 11, 8); X.closePath(); X.stroke(); X.beginPath(); X.arc(0, 12, 3, 0, TAU); X.fill(); }
+  X.restore();
+}
+const CHECKS = [
+  ['geo', 'Geofence', "Inside 'Home – Model Town'", 'OK', C.stopped],
+  ['speed', 'Overspeed', '46 km/h · limit 80 km/h', 'OK', '#7C3AED'],
+  ['key', 'Ignition', 'ACC turned ON at 12:04 PM', 'ALERT', C.orange],
+  ['power', 'Power cut', 'Battery 12.6 V · connected', 'OK', C.teal],
+  ['tow', 'Tow / vibration', 'No shaking while parked', 'OK', '#0EA5E9'],
+];
+function s5(t) {
+  const u = t - 28;
+  darkBg(t);
+  const z = L(1.0, 1.05, E(P(t, 28, 36)));
+  X.save(); X.translate(W / 2, H / 2); X.scale(z, z); X.translate(-W / 2, -H / 2);
+  // XMart cloud halo behind the rack
+  const cg = X.createRadialGradient(450, 560, 40, 450, 560, 520); cg.addColorStop(0, 'rgba(0,160,180,.28)'); cg.addColorStop(1, 'rgba(0,160,180,0)');
+  X.fillStyle = cg; X.fillRect(0, 0, W, H);
+  // stream of other vehicles' packets
+  for (let i = 0; i < 7; i++) {
+    const per = 3.6, k = ((u + i * 0.513) % per) / per; if (t + 0 < 28.2) continue;
+    const [nm, col] = STREAM[i % STREAM.length]; const yy = 290 + ((i * 3) % 7) * 88 + (i >= 7 ? 40 : 0);
+    const x = L(-200, 300, E(k)), y = L(yy, 560 + (yy - 560) * 0.3, E(k));
+    X.save(); X.globalAlpha = Math.sin(Math.PI * k) * 0.85; K.font(X, 17, 800); const w = X.measureText(nm).width + 44;
+    rr(x - w, y - 16, w, 32, 16, 'rgba(10,30,45,.9)', 'rgba(110,225,235,.35)', 1.5); circle(x - w + 16, y, 6, col);
+    X.fillStyle = '#E2F4F7'; X.textAlign = 'left'; X.fillText(nm, x - w + 28, y + 6); X.restore();
+  }
+  rack(270, 230, 360, 690, t, 1);
+  // our packet arrives from the top
+  const ka = P(t, 28.0, 28.9);
+  if (ka < 1) { const fn = (k) => qbez([700, -80], [640, 120], [450, 330], k); comet(fn, E(ka), 0.25, 9, 1); const p = fn(E(ka)); envelope(p[0], p[1], 1.2, 1, 0.3); }
+  else { const fl = 1 - P(t, 28.9, 29.5); for (let i = 0; i < 2; i++) ring(450, 330, 20 + (1 - fl + i * 0.25) * 140, fl * 0.8); }
+  // beam to the checks panel
+  const ba = P(t, 29.0, 29.4);
+  if (ba > 0) {
+    X.save(); X.globalCompositeOperation = 'lighter'; X.strokeStyle = `rgba(110,230,255,${0.5 * ba})`; X.lineWidth = 4; X.setLineDash([16, 12]); X.lineDashOffset = -t * 120;
+    X.beginPath(); X.moveTo(630, 560); X.lineTo(760, 560); X.stroke(); X.restore();
+  }
+  X.restore();
+  // checks panel (UI layer)
+  const pa = E(P(t, 28.6, 29.2));
+  if (pa > 0.01) {
+    const px = 760 + (1 - pa) * 120, py = 215, pw = 1080, ph = 700;
+    X.save(); X.globalAlpha = pa;
+    rr(px, py, pw, ph, 30, '#FFFFFF');
+    txt('Checking LEA-4521 Hilux', px + 40, py + 62, { size: 36, weight: 900, color: C.ink, align: 'left' });
+    const ms = (0.021 * P(t, 29.3, 33.1)).toFixed(3);
+    pill(px + pw - 36, py + 30, `⏱ ${ms} s`, '#E6F4F5', C.tealDark, 22, 'right');
+    CHECKS.forEach(([ic, name, det, res, col], i) => {
+      const ry = py + 104 + i * 104, at = 29.3 + i * 0.76, done = t >= at + 0.45, act = t >= at && !done;
+      const ap = E(P(t, 28.9 + i * 0.08, 29.3 + i * 0.08));
+      X.save(); X.globalAlpha *= ap; X.translate((1 - ap) * 40, 0);
+      if (act) rr(px + 20, ry, pw - 40, 92, 18, '#F0FAFB', '#9DD9DF', 2);
+      else if (done && res === 'ALERT') rr(px + 20, ry, pw - 40, 92, 18, '#FFF4E8', '#FFC48A', 2);
+      else { X.fillStyle = '#EEF1F4'; X.fillRect(px + 40, ry + 96, pw - 80, 1.5); }
+      icon(ic, px + 76, ry + 46, 30, col);
+      txt(name, px + 128, ry + 40, { size: 28, weight: 900, color: C.ink, align: 'left' });
+      txt(det, px + 128, ry + 74, { size: 21, weight: 600, color: '#64748B', align: 'left' });
+      if (act) { X.save(); X.strokeStyle = C.teal; X.lineWidth = 5; X.lineCap = 'round'; X.beginPath(); X.arc(px + pw - 90, ry + 46, 18, t * 9, t * 9 + 4.2); X.stroke(); X.restore(); }
+      if (done) {
+        const pk = K.back(P(t, at + 0.45, at + 0.75)); X.save(); X.translate(px + pw - 60, ry + 30); X.scale(pk, pk);
+        if (res === 'OK') pill(0, 0, '✓ OK', '#DCFCE7', '#15803D', 22, 'right'); else pill(0, 0, '🔔 ALERT', C.orange, '#fff', 22, 'right');
+        X.restore();
+      }
+      X.restore();
+    });
+    // footer
+    const fa = E(P(t, 33.3, 33.8));
+    if (fa > 0) {
+      X.save(); X.globalAlpha *= fa;
+      rr(px + 20, py + ph - 72, pw - 40, 56, 16, C.teal);
+      txt('1 alert → send to the owner now:  app · web · SMS · WhatsApp', px + pw / 2, py + ph - 34, { size: 24, weight: 800 });
+      X.restore();
+    }
+    X.restore();
+  }
+  vignette(0.5);
+  caption(t, 28.3, 36.0, '3 · XMart server checks alerts in a split second');
+}
+
+// ================================================================= app screen (360 x 778 design units)
+const ROUTE = [[-20, 330], [150, 330], [150, 210], [300, 210], [300, 120], [380, 120]];
+const ROUTE_LEN = (() => { let s = 0; for (let i = 1; i < ROUTE.length; i++) s += Math.hypot(ROUTE[i][0] - ROUTE[i - 1][0], ROUTE[i][1] - ROUTE[i - 1][1]); return s; })();
+function along(d) { d = Math.max(0, Math.min(ROUTE_LEN, d)); for (let i = 1; i < ROUTE.length; i++) { const a = ROUTE[i - 1], b = ROUTE[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (d <= l) return [a[0] + (b[0] - a[0]) * d / l, a[1] + (b[1] - a[1]) * d / l, Math.atan2(b[1] - a[1], b[0] - a[0]), i]; d -= l; } const b = ROUTE[ROUTE.length - 1]; return [b[0], b[1], 0, ROUTE.length - 1]; }
+function appScreen(w, h, t, st) {
+  X.save(); X.shadowColor = 'rgba(0,0,0,0)'; X.shadowOffsetY = 0; X.shadowBlur = 0; const s = w / 360; X.scale(s, s); let HH = h / s;
+  X.fillStyle = '#FFFFFF'; X.fillRect(0, 0, 360, HH);
+  K.font(X, 13, 800); X.fillStyle = C.ink; X.textAlign = 'left'; X.fillText('9:41', 22, 22); X.textAlign = 'right'; X.fillText('4G ▮▮▮ 92%', 340, 22); X.translate(0, 18); HH -= 18;
+  if (K.img.icon) { X.save(); K.rr(X, 16, 34, 30, 30, 8); X.clip(); X.drawImage(K.img.icon, 16, 34, 30, 30); X.restore(); }
+  txt('XMart Track', 54, 56, { size: 19, weight: 900, color: C.ink, align: 'left' });
+  icon('bell', 300, 49, 13, '#FFFFFF'); X.save(); X.strokeStyle = C.ink; X.lineWidth = 2.4; X.beginPath(); X.moveTo(329, 49); X.lineTo(345, 49); X.moveTo(337, 41); X.lineTo(337, 57); X.stroke(); X.restore();
+  X.save(); X.translate(300, 49); X.strokeStyle = C.ink; X.lineWidth = 2; X.beginPath(); X.moveTo(-7, 5); X.quadraticCurveTo(-7, -8, 0, -8); X.quadraticCurveTo(7, -8, 7, 5); X.closePath(); X.stroke(); X.restore();
+  txt('List', 90, 96, { size: 15, weight: 700, color: '#64748B' }); txt('Map', 270, 96, { size: 15, weight: 800, color: C.teal });
+  X.fillStyle = C.teal; X.fillRect(200, 106, 140, 3); X.fillStyle = '#E5E7EB'; X.fillRect(0, 109, 360, 1);
+  // map
+  const my = 110; X.save(); X.beginPath(); X.rect(0, my, 360, HH - my); X.clip(); X.translate(0, my);
+  X.fillStyle = '#EEF1F4'; X.fillRect(0, 0, 360, 520);
+  X.fillStyle = '#DDE3EA'; for (let i = 0; i < 5; i++) for (let j = 0; j < 6; j++) { if ((i + j) % 3 === 0) continue; K.rr(X, 8 + i * 74, 8 + j * 74, 60, 58, 6); X.fill(); }
+  X.fillStyle = '#CBEBD3'; K.rr(X, 165, 230, 120, 80, 8); X.fill(); txt('Model Park', 225, 275, { size: 11, weight: 600, color: '#3F7A52' });
+  X.fillStyle = '#FFFFFF'; X.fillRect(0, 322, 360, 16); X.fillRect(142, 0, 16, 520); X.fillRect(0, 202, 360, 14); X.fillRect(292, 0, 16, 520); X.fillRect(0, 114, 360, 12);
+  txt('Mall Road', 250, 334, { size: 11, weight: 700, color: '#64748B' });
+  X.save(); X.translate(150, 470); X.rotate(-Math.PI / 2); txt('Ferozepur Road', 0, 4, { size: 11, weight: 700, color: '#64748B' }); X.restore();
+  circle(60, 260, 6, C.orange); txt('Café Lahore', 72, 264, { size: 11, weight: 700, color: C.orange, align: 'left' });
+  // other vehicles
+  [[230, 420, C.stopped, 'Civic 19', 'carStatic'], [40, 130, C.idle, 'Corolla 22', 'carIdle']].forEach(([x, y, col, nm, im]) => {
+    if (K.img[im]) { X.save(); X.translate(x, y); X.drawImage(K.img[im], -14, -14, 28, 28); X.restore(); }
+    txt(nm, x, y - 18, { size: 10, weight: 800, color: col });
+  });
+  // our car
+  const d = st.dist != null ? st.dist : ((t * 26) % (ROUTE_LEN + 40));
+  const [cx, cy, ang, seg] = along(d);
+  X.strokeStyle = st.off ? C.offline : C.moving; X.lineWidth = 5; X.lineCap = 'round'; X.lineJoin = 'round';
+  X.beginPath(); X.moveTo(ROUTE[0][0], ROUTE[0][1]); for (let i = 1; i < seg; i++) X.lineTo(ROUTE[i][0], ROUTE[i][1]); X.lineTo(cx, cy); X.stroke();
+  const ci = st.off ? K.img.carOff : K.img.carIcon;
+  if (ci) { X.save(); X.translate(cx, cy); X.rotate(ang + Math.PI / 2); X.drawImage(ci, -17, -17, 34, 34); X.restore(); }
+  pill(cx, cy - 46, 'LEA-4521', st.off ? C.offline : C.moving, '#fff', 11, 'center');
+  X.restore();
+  // bottom sheet
+  const sy = HH - 270;
+  X.save(); X.shadowColor = 'rgba(0,0,0,.15)'; X.shadowBlur = 20; rr(0, sy, 360, 300, 22, '#FFFFFF'); X.restore();
+  rr(160, sy + 8, 40, 5, 3, '#D1D5DB');
+  circle(38, sy + 46, 20, st.off ? '#FEE2E2' : '#DCFCE7'); if (K.img[st.off ? 'carOff' : 'carIcon']) X.drawImage(K.img[st.off ? 'carOff' : 'carIcon'], 24, sy + 32, 28, 28);
+  txt('LEA-4521 Hilux', 68, sy + 42, { size: 18, weight: 900, color: C.ink, align: 'left' });
+  txt(st.off ? '🔒 Immobilized · Mall Road' : 'ACC ON · Mall Road, Lahore', 68, sy + 64, { size: 12, weight: 600, color: '#64748B', align: 'left' });
+  pill(346, sy + 28, st.off ? 'Engine OFF' : 'Moving', st.off ? '#FEE2E2' : '#DCFCE7', st.off ? '#B91C1C' : '#15803D', 12, 'right');
+  const spd = st.speed != null ? st.speed : 46 + Math.round(2 * Math.sin(t * 1.7));
+  [[String(spd), 'km/h'], ['18.9', 'km today'], [st.off ? 'OFF' : 'ON', 'Engine']].forEach(([v, l], i) => {
+    const bx = 14 + i * 113; rr(bx, sy + 84, 106, 62, 12, '#F1F5F9');
+    txt(v, bx + 53, sy + 113, { size: 20, weight: 900, color: i === 2 ? (st.off ? C.offline : C.moving) : C.ink }); txt(l, bx + 53, sy + 134, { size: 11, weight: 600, color: '#64748B' });
+  });
+  [['Geofence', '#F97316'], ['Playback', '#2563EB'], ['Commands', '#0F7C8A'], ['Engine Cut-off', '#DC2626']].forEach(([l, col], i) => {
+    const bx = 14 + i * 84, by = sy + 160; rr(bx, by, 78, 64, 12, col);
+    if (st.press && i === 3) { X.save(); X.globalAlpha = 0.25 * st.press; rr(bx, by, 78, 64, 12, '#000'); X.restore(); }
+    const ic = ['geo', 'speed', 'key', 'power'][i]; icon(ic, bx + 39, by + 24, 13, 'rgba(255,255,255,.18)');
+    txt(l, bx + 39, by + 54, { size: i === 3 ? 10 : 11, weight: 800 });
+  });
+  // notification banner
+  if (st.notif > 0.01) {
+    const ny = -90 + 98 * O(st.notif);
+    X.save(); X.shadowColor = 'rgba(0,0,0,.25)'; X.shadowBlur = 18; rr(10, ny, 340, 80, 18, 'rgba(255,255,255,.98)'); X.restore();
+    if (K.img.icon) { X.save(); K.rr(X, 22, ny + 14, 30, 30, 8); X.clip(); X.drawImage(K.img.icon, 22, ny + 14, 30, 30); X.restore(); }
+    txt('XMart Track · now', 62, ny + 26, { size: 11, weight: 700, color: '#64748B', align: 'left' });
+    txt('🔑 Ignition ON — LEA-4521 Hilux', 62, ny + 48, { size: 14, weight: 900, color: C.ink, align: 'left' });
+    txt('12:04 PM · Mall Road, Lahore', 62, ny + 67, { size: 12, weight: 600, color: '#475569', align: 'left' });
+  }
+  // dialogs
+  if (st.dlg && st.dlgA > 0.01) {
+    X.save(); X.globalAlpha = st.dlgA; X.fillStyle = 'rgba(15,23,42,.5)'; X.fillRect(0, -18, 360, HH + 18);
+    const dy = HH * 0.3, k = K.back(Math.min(1, st.dlgA * 1.2)); X.translate(180, dy + 110); X.scale(0.9 + 0.1 * k, 0.9 + 0.1 * k); X.translate(-180, -(dy + 110));
+    rr(24, dy, 312, 230, 22, '#FFFFFF');
+    if (st.dlg === 'confirm') {
+      icon('power', 180, dy + 46, 24, C.offline);
+      txt('Engine cut-off?', 180, dy + 104, { size: 21, weight: 900, color: C.ink });
+      txt('LEA-4521 Hilux will stop.', 180, dy + 130, { size: 14, weight: 600, color: '#475569' });
+      rr(44, dy + 160, 128, 48, 14, '#F1F5F9'); txt('Cancel', 108, dy + 190, { size: 16, weight: 800, color: '#334155' });
+      rr(188, dy + 160, 128, 48, 14, C.offline); txt('Confirm', 252, dy + 190, { size: 16, weight: 800 });
+    } else if (st.dlg === 'wait') {
+      X.save(); X.strokeStyle = C.teal; X.lineWidth = 6; X.lineCap = 'round'; X.beginPath(); X.arc(180, dy + 62, 26, t * 7, t * 7 + 4.4); X.stroke(); X.restore();
+      txt('Sending command…', 180, dy + 132, { size: 20, weight: 900, color: C.ink });
+      txt('Waiting for the tracker to reply', 180, dy + 160, { size: 14, weight: 600, color: '#475569' });
+      const dots = Math.floor(t * 3) % 4; txt('●'.repeat(dots + 1), 180, dy + 196, { size: 14, weight: 800, color: C.teal });
+    } else {
+      circle(180, dy + 60, 30, '#DCFCE7'); X.save(); X.strokeStyle = '#16A34A'; X.lineWidth = 6; X.lineCap = 'round'; X.beginPath(); X.moveTo(166, dy + 60); X.lineTo(176, dy + 71); X.lineTo(196, dy + 49); X.stroke(); X.restore();
+      txt('Engine stopped', 180, dy + 130, { size: 22, weight: 900, color: C.ink });
+      txt('Reply from tracker: "Engine stopped"', 180, dy + 158, { size: 13, weight: 600, color: '#475569' });
+      rr(110, dy + 176, 140, 40, 12, C.teal); txt('OK', 180, dy + 202, { size: 16, weight: 800 });
+    }
+    X.restore();
+  }
+  X.restore();
+}
+function laptop(x, y, w, t, toast) {
+  const h = w * 0.62;
+  rr(x - 12, y - 12, w + 24, h + 24, 18, '#1E293B'); rr(x - 12, y - 12, w + 24, h + 24, 18, null, '#475569', 2);
+  X.save(); X.beginPath(); X.rect(x, y, w, h); X.clip(); X.translate(x, y); const s = w / 520; X.scale(s, s);
+  X.fillStyle = '#F8FAFC'; X.fillRect(0, 0, 520, 323);
+  X.fillStyle = C.teal; X.fillRect(0, 0, 520, 34); if (K.img.icon) X.drawImage(K.img.icon, 8, 5, 24, 24);
+  txt('XMart Track · Dashboard', 40, 23, { size: 14, weight: 800, align: 'left' });
+  txt('Lahore fleet', 510, 23, { size: 12, weight: 600, align: 'right', color: '#BFF3F7' });
+  // list
+  X.fillStyle = '#FFFFFF'; X.fillRect(0, 34, 168, 289); X.fillStyle = '#E2E8F0'; X.fillRect(168, 34, 1, 289);
+  [['LEA-4521 Hilux', 'Moving', C.moving], ['Civic 19', 'Static', C.stopped], ['Corolla 22', 'Idle', C.idle], ['TRK-07 Hino', 'Moving', C.moving], ['Bus 12', 'Offline', C.offline]].forEach(([n, s2, col], i) => {
+    const ry = 44 + i * 54; if (i === 0) { X.fillStyle = '#ECFEFF'; X.fillRect(0, ry - 6, 168, 52); }
+    circle(16, ry + 14, 5, col); txt(n, 28, ry + 18, { size: 12, weight: 800, color: C.ink, align: 'left' });
+    rr(28, ry + 25, 50, 16, 8, col + '22'); txt(s2, 53, ry + 37, { size: 9, weight: 800, color: col });
+    txt(i === 0 ? '46 km/h' : i === 3 ? '62 km/h' : '0 km/h', 160, ry + 37, { size: 10, weight: 600, color: '#64748B', align: 'right' });
+  });
+  // map
+  X.fillStyle = '#EEF1F4'; X.fillRect(169, 34, 351, 289);
+  X.fillStyle = '#DDE3EA'; for (let i = 0; i < 5; i++) for (let j = 0; j < 4; j++) { K.rr(X, 178 + i * 70, 44 + j * 70, 56, 54, 5); X.fill(); }
+  X.fillStyle = '#FFF'; X.fillRect(169, 160, 351, 12); X.fillRect(300, 34, 12, 289); X.fillRect(169, 240, 351, 10); X.fillRect(440, 34, 10, 289);
+  const mv = [[(t * 40) % 351, 166, 0, 'carIcon'], [306, 34 + (t * 28) % 289, Math.PI / 2, 'carIcon'], [380, 245, 0, 'carStatic'], [445, 100, 0, 'carIdle']];
+  mv.forEach(([px, py, a, im]) => { if (K.img[im]) { X.save(); X.translate(px < 169 ? px + 169 : px, py); X.rotate(a + Math.PI / 2); X.drawImage(K.img[im], -11, -11, 22, 22); X.restore(); } });
+  if (toast > 0.01) {
+    X.save(); X.globalAlpha = Math.min(1, toast * 2); const tx = 520 - 210 * O(toast);
+    rr(tx, 44, 200, 54, 10, '#FFFFFF', C.orange, 2); txt('🔔 Ignition ON', tx + 12, 66, { size: 13, weight: 900, color: C.ink, align: 'left' });
+    txt('LEA-4521 Hilux · 12:04 PM', tx + 12, 86, { size: 10, weight: 600, color: '#64748B', align: 'left' }); X.restore();
+  }
+  X.restore();
+  X.fillStyle = '#CBD5E1'; X.beginPath(); X.moveTo(x - 60, y + h + 12); X.lineTo(x + w + 60, y + h + 12); X.lineTo(x + w + 90, y + h + 40); X.lineTo(x - 90, y + h + 40); X.closePath(); X.fill();
+  X.fillStyle = '#94A3B8'; X.fillRect(x + w / 2 - 60, y + h + 14, 120, 6);
+}
+function chatBubbles(x, y, t, aSms, aWa) {
+  if (aSms > 0.01) {
+    X.save(); X.globalAlpha = Math.min(1, aSms * 1.5); X.translate((1 - O(aSms)) * -40, 0);
+    rr(x, y, 520, 104, 22, '#FFFFFF'); txt('SMS', x + 24, y + 32, { size: 18, weight: 900, color: '#2563EB', align: 'left' });
+    txt('from XMart · 12:04 PM', x + 80, y + 32, { size: 15, weight: 600, color: '#94A3B8', align: 'left' });
+    txt('LEA-4521 Hilux: Ignition ON, Mall Road, Lahore', x + 24, y + 70, { size: 19, weight: 700, color: C.ink, align: 'left' });
+    X.restore();
+  }
+  if (aWa > 0.01) {
+    X.save(); X.globalAlpha = Math.min(1, aWa * 1.5); X.translate((1 - O(aWa)) * 40, 0);
+    const yy = y + 124; rr(x + 40, yy, 520, 104, 22, '#DCF8C6');
+    circle(x + 72, yy + 30, 14, '#25D366'); X.save(); X.fillStyle = '#fff'; X.beginPath(); X.arc(x + 72, yy + 30, 7, 0, TAU); X.fill(); X.restore();
+    txt('WhatsApp', x + 96, yy + 37, { size: 18, weight: 900, color: '#128C4A', align: 'left' });
+    txt('12:04 PM', x + 540, yy + 37, { size: 15, weight: 600, color: '#6B8F71', align: 'right' });
+    txt('🔔 Ignition ON — LEA-4521 Hilux, Lahore', x + 64, yy + 76, { size: 19, weight: 700, color: C.ink, align: 'left' });
+    X.restore();
+  }
+}
+
+// ================================================================= SCENE 6 (36–46): fan out to app, web, SMS, WhatsApp
+const SRV6 = [120, 390, 240, 360];
+const PH6 = { x: 1440, y: 230, w: 300 };
+const LAP6 = { x: 700, y: 280, w: 520 };
+const CHAT6 = { x: 640, y: 720 };
+function s6(t) {
+  darkBg(t);
+  const push = E(P(t, 42.0, 46.0));
+  const z = 1 + 0.32 * push; const fx = PH6.x + PH6.w / 2, fy = PH6.y + PH6.w * 1.04;
+  X.save(); X.translate(L(W / 2, fx, push * 0.9), L(H / 2, fy, push * 0.9)); X.scale(z, z); X.translate(-L(W / 2, fx, push * 0.9), -L(H / 2, fy, push * 0.9));
+  rack(SRV6[0], SRV6[1], SRV6[2], SRV6[3], t, 1);
+  const src = [SRV6[0] + SRV6[2], SRV6[1] + SRV6[3] / 2];
+  const lines = [
+    { to: [PH6.x - 10, 520], c1: [620, 170], c2: [1300, 160], at: 37.2 },
+    { to: [LAP6.x - 14, LAP6.y + 160], c1: [500, 560], c2: [560, 440], at: 37.0 },
+    { to: [CHAT6.x - 10, CHAT6.y + 110], c1: [480, 640], c2: [520, 830], at: 37.4 },
+  ];
+  lines.forEach((ln, i) => {
+    const dr = E(P(t, ln.at - 0.6, ln.at));
+    if (dr <= 0) return;
+    const fn = (k) => bez(src, ln.c1, ln.c2, ln.to, k);
+    X.save(); X.strokeStyle = 'rgba(110,230,255,.35)'; X.lineWidth = 3; X.setLineDash([12, 10]); X.lineDashOffset = -t * 60;
+    X.beginPath(); X.moveTo(src[0], src[1]); for (let k = 0; k <= 40; k++) { if (k / 40 > dr) break; const p = fn(k / 40); X.lineTo(p[0], p[1]); } X.stroke(); X.restore();
+    const per = 1.6, kk = ((t - ln.at) % per) / 0.9;
+    if (t > ln.at && kk < 1) comet(fn, kk, 0.2, 8, 0.9);
+  });
+  // devices
+  const la = E(P(t, 36.2, 36.8)), pa = E(P(t, 36.4, 37.0)), ca = E(P(t, 36.6, 37.2));
+  if (la > 0.01) { X.save(); X.globalAlpha = la; X.translate(0, (1 - la) * 60); laptop(LAP6.x, LAP6.y, LAP6.w, t, P(t, 38.6, 39.2)); X.restore(); pillLbl('Web dashboard', LAP6.x + LAP6.w / 2, LAP6.y + LAP6.w * 0.62 + 60, la); }
+  if (pa > 0.01) {
+    X.save(); X.translate(0, (1 - pa) * 80);
+    K.phone(X, PH6.x, PH6.y, PH6.w, (cx, w, h) => appScreen(w, h, t, { notif: P(t, 38.1, 38.5) * (1 - P(t, 43.5, 44.0)) }), { alpha: pa, tilt: -0.03 * (1 - push) });
+    X.restore(); pillLbl('Android & iPhone app', PH6.x + PH6.w / 2, PH6.y + PH6.w * 2.08 + 44, pa * (1 - push));
+  }
+  if (ca > 0.01) { X.save(); X.globalAlpha = ca; chatBubbles(CHAT6.x, CHAT6.y, t, P(t, 38.9, 39.3), P(t, 39.5, 39.9)); X.restore(); }
+  // arrival bursts
+  [[38.1, PH6.x - 10, 520], [38.6, LAP6.x - 14, LAP6.y + 160], [38.9, CHAT6.x - 10, CHAT6.y + 110]].forEach(([a, x, y]) => { const k = P(t, a, a + 0.7); if (k > 0 && k < 1) ring(x, y, 10 + 90 * k, 1 - k, '255,170,80', 4); });
+  X.restore();
+  vignette(0.45);
+  caption(t, 36.3, 45.6, '4 · You see it live — app, web, SMS, WhatsApp');
+}
+function pillLbl(s, x, y, a) { if (a <= 0.01) return; X.save(); X.globalAlpha = a; pill(x, y - 24, s, 'rgba(0,112,128,.9)', '#fff', 20, 'center'); X.restore(); }
+
+// ================================================================= SCENE 7 (46–52): command travels back
+const PH7 = { x: 230, y: 180, w: 345 };
+function phoneToScreen(px, py) { // design-unit point inside the app → screen
+  const b = PH7.w * 0.035, s = (PH7.w - 2 * b) / 360; return [PH7.x + b + px * s, PH7.y + b + py * s];
+}
+function s7(t) {
+  const HH = (PH7.w * 2.08 - 2 * PH7.w * 0.035) / ((PH7.w - 2 * PH7.w * 0.035) / 360);
+  const stop = P(t, 50.0, 51.0), speedNow = Math.round(46 * (1 - O(stop)));
+  // right side: road world
+  X.save();
+  const fadeEdge = X.createLinearGradient(720, 0, 900, 0);
+  const sc = 7000 * 0 + (t < 50 ? (t - 46) * 420 : 4 * 420 + 420 * (1 - O(stop)) * 0.5 * (t - 50) * (1 / Math.max(0.001, 1)));
+  const scroll = t < 50 ? (t - 46) * 420 : 4 * 420 + (t - 50 < 1 ? 420 * ((t - 50) - 0.5 * (t - 50) * (t - 50)) : 210);
+  sky('#04101F', '#0A2C40', '#12495A'); starfield(t, -t * 3, 0, 0.25); skyline(scroll + 6000); road(scroll + 6000, 0, W);
+  tower(1250, 790, 360, t, P(t, 48.8, 49.0) * (1 - P(t, 49.6, 49.9)) + P(t, 50.5, 50.6) * (1 - P(t, 50.9, 51.1)));
+  const brake = stop > 0 ? 1 : 0;
+  const wheelAng = 9 * (t < 50 ? t : 50 + ((t - 50 < 1) ? (t - 50) - 0.5 * (t - 50) * (t - 50) : 0.5));
+  car(1330, ROAD_Y, 0.82, wheelAng, { xray: 0.55, blink: (t * 3) % 1 < 0.4 ? 1 : 0, brake: brake * (0.6 + 0.4 * Math.sin(t * 10)), lights: stop > 0.5 ? 0.15 : 0.6 });
+  if (stop > 0.3) { const k = K.back(P(t, 50.3, 50.7)); X.save(); X.translate(1330 + 0.82 * 290, ROAD_Y - 0.82 * 260); X.scale(k, k); pill(0, 0, '⏻ ENGINE OFF', C.offline, '#fff', 26, 'center'); X.restore(); }
+  X.restore();
+  // fade edge between phone side and world side
+  const eg = X.createLinearGradient(0, 0, 1000, 0); eg.addColorStop(0, 'rgba(4,14,26,.92)'); eg.addColorStop(0.6, 'rgba(4,14,26,.6)'); eg.addColorStop(1, 'rgba(4,14,26,0)'); X.fillStyle = eg; X.fillRect(0, 0, 1000, H);
+  // server node
+  rack(800, 300, 170, 240, t, 1, false);
+  if (K.img.icon) { X.save(); K.rr(X, 853, 248, 64, 64, 14); X.clip(); X.drawImage(K.img.icon, 853, 248, 64, 64); X.restore(); }
+  txt('XMart server', 885, 580, { size: 22, weight: 800, color: '#CFE8F0' });
+  // phone
+  let dlg = null, dlgA = 0;
+  if (t >= 46.75 && t < 47.75) { dlg = 'confirm'; dlgA = P(t, 46.75, 47.0) * (1 - P(t, 47.6, 47.75)); }
+  else if (t >= 47.75 && t < 51.0) { dlg = 'wait'; dlgA = P(t, 47.75, 47.95); }
+  else if (t >= 51.0) { dlg = 'done'; dlgA = P(t, 51.0, 51.25); }
+  const press = K.fade(t, 46.5, 46.6, 46.7, 46.85);
+  const pz = 1 + 0.03 * E(P(t, 46, 52));
+  X.save(); X.translate(PH7.x + PH7.w / 2, PH7.y + PH7.w * 1.04); X.scale(pz, pz); X.translate(-(PH7.x + PH7.w / 2), -(PH7.y + PH7.w * 1.04));
+  K.phone(X, PH7.x, PH7.y, PH7.w, (cx, w, h) => appScreen(w, h, t, { dist: Math.min(150 + (t - 46) * 26, 150 + 4 * 26 + 13 * stop), speed: speedNow, off: t >= 51.0, press, dlg, dlgA }));
+  // pointer taps: Engine Cut-off button, then Confirm
+  const btn = phoneToScreen(14 + 3 * 84 + 39, HH - 270 + 160 + 32), conf = phoneToScreen(252, 18 + (HH - 18) * 0.3 + 184);
+  if (t > 46.1 && t < 47.9) {
+    const k = E(P(t, 46.95, 47.35)); const px = L(btn[0], conf[0], k), py = L(btn[1], conf[1], k);
+    X.save(); X.globalAlpha = K.fade(t, 46.1, 46.3, 47.7, 47.9); K.pointer(X, px, py, t, t < 47 ? 46.55 : 47.5, { kind: 'tap', S: 1 }); X.restore();
+  }
+  X.restore();
+  // command pulse: phone → server → tower → tracker
+  const nodes = [[PH7.x + PH7.w + 6, 560], [885, 420], [1250, 396], [1330 + 0.82 * 393, ROAD_Y - 0.82 * 119]];
+  const seg = [[47.9, 48.5], [48.55, 49.15], [49.2, 49.95]];
+  const ctrl = [[700, 400], [1060, 300], [1440, 560]];
+  seg.forEach(([a, b], i) => {
+    const k = P(t, a, b); const p0 = nodes[i], p2 = nodes[i + 1];
+    if (k > 0) { // trail line stays
+      X.save(); X.strokeStyle = `rgba(255,150,60,${0.55 * (1 - P(t, 51.2, 51.7))})`; X.lineWidth = 4; X.setLineDash([12, 9]); X.lineDashOffset = -t * 80;
+      X.beginPath(); X.moveTo(p0[0], p0[1]); for (let q = 0; q <= 30; q++) { if (q / 30 > k) break; const p = qbez(p0, ctrl[i], p2, q / 30); X.lineTo(p[0], p[1]); } X.stroke(); X.restore();
+    }
+    if (k > 0 && k < 1) { comet((q) => qbez(p0, ctrl[i], p2, q), E(k), 0.25, 10, 1, '255,150,60'); const p = qbez(p0, ctrl[i], p2, E(k)); envelope(p[0], p[1], 0.8, 1); }
+    if (t > b && t < b + 0.6) ring(p2[0], p2[1], 10 + 80 * P(t, b, b + 0.6), 1 - P(t, b, b + 0.6), '255,150,60', 4);
+  });
+  // node labels
+  const nl = [['Your phone', nodes[0][0] + 40, 640, 47.9], ['', 0, 0, 0], ['', 0, 0, 0]];
+  if (t > 48.0) { X.save(); X.globalAlpha = K.fade(t, 48.0, 48.3, 51.2, 51.6); pill(nodes[0][0] + 14, 500, 'Engine cut-off', C.offline, '#fff', 18, 'left'); X.restore(); }
+  // reply back: tracker → phone (green, fast)
+  const rk = P(t, 50.35, 51.0);
+  if (rk > 0 && rk < 1) {
+    const path = (q) => { const pts = [nodes[3], nodes[2], nodes[1], nodes[0]]; const s = q * 3, i = Math.min(2, Math.floor(s)); return lerp2(pts[i], pts[i + 1], s - i); };
+    comet(path, rk, 0.2, 9, 1, '80,230,130');
+  }
+  if (t > 50.9) { X.save(); X.globalAlpha = K.fade(t, 50.9, 51.2, 52.5, 53); pill(nodes[0][0] + 14, 610, '✓ Engine stopped', '#16A34A', '#fff', 18, 'left'); X.restore(); }
+  vignette(0.45);
+  caption(t, 46.2, 52.0, 'And your commands travel back — engine off in seconds');
+}
+
+// ================================================================= SCENE 8 (52–60): end card
+function s8(t) {
+  K.endCard(X, W, H, t - 52, { headline: 'Space technology. In your pocket.', sub: 'GPS satellites · 4G · XMart server · your phone', cta: 'xmarttrack.site' });
+  // a small satellite drifting across the top of the end card, still sending pulses
+  const u = t - 52;
+  const sx = L(-200, W + 200, u / 9), sy = 120 + 20 * Math.sin(u);
+  gpsSat(sx, sy, -0.1, 0.42, t, 0.75 * P(u, 0.5, 1.2));
+  const k = (u * 0.7) % 1; if (u > 1.2) ring(sx, sy + 40, 10 + 60 * k, 0.5 * (1 - k));
+}
+
+// ================================================================= timeline
+// [start, end, fn, transition-in length, kind]
+const SC = [
+  [0, 3, s0, 0], [3, 9, s1, 0], [9, 12, s2, 0], [12, 28, s34, 0.45, 'fade'], [28, 36, s5, 0.55, 'whip'],
+  [36, 46, s6, 0.45, 'fade'], [46, 52, s7, 0.5, 'fade'], [52, 60, s8, 0.5, 'fade'],
+];
+function drawScene(buf, fn, t) { const g = buf.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; X = g; fn(t); X = MAIN; }
+window.render = (t) => {
+  t = Math.min(59.99, Math.max(0, t));
+  let i = SC.findIndex((s) => t < s[1]); if (i < 0) i = SC.length - 1;
+  const cur = SC[i], nx = SC[i + 1];
+  MAIN.setTransform(1, 0, 0, 1, 0, 0); MAIN.globalAlpha = 1;
+  drawScene(BUF_A, cur[2], t);
+  if (nx && nx[3] && t > cur[1] - nx[3]) {
+    const k = E(P(t, cur[1] - nx[3], cur[1]));
+    drawScene(BUF_B, nx[2], t);
+    if (nx[4] === 'whip') {
+      MAIN.fillStyle = '#000'; MAIN.fillRect(0, 0, W, H);
+      MAIN.drawImage(BUF_A, 0, k * H); MAIN.drawImage(BUF_B, 0, -(1 - k) * H);
+      // motion streaks
+      MAIN.save(); MAIN.globalAlpha = Math.sin(Math.PI * k) * 0.5; MAIN.fillStyle = '#9FE3EA';
+      for (let s = 0; s < 40; s++) MAIN.fillRect(hash(s) * W, ((hash(s + 1) * H + k * H * 2) % H), 2, 120 + hash(s + 2) * 200);
+      MAIN.restore();
+    } else {
+      MAIN.drawImage(BUF_A, 0, 0); MAIN.globalAlpha = k; MAIN.drawImage(BUF_B, 0, 0); MAIN.globalAlpha = 1;
+    }
+  } else MAIN.drawImage(BUF_A, 0, 0);
+};
+</script></body></html>

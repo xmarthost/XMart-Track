@@ -1,0 +1,599 @@
+<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;overflow:hidden;background:#000}</style></head>
+<body><canvas id="c"></canvas>
+<script src="../shared/d3.min.js"></script><script src="../shared/topojson-client.min.js"></script>
+<script src="../shared/world50.js"></script><script src="../shared/kit.js"></script>
+<script>
+/* XMart Track promo 6 — "Rewind Your Day" (Playback). 1080x1920, 52 s, English. Script: ../SCRIPTS.md, Video 6. */
+const c = document.getElementById('c'); c.width = innerWidth; c.height = innerHeight;
+const ctx = c.getContext('2d'), W = c.width, H = c.height;
+const K = KIT, C = K.C, S = Math.min(W, H) / 1080;
+const { prog, ease, out, back, fade, lerp, clamp, rr } = K;
+window.READY = K.load({ car: '../shared/assets/car-moving@2x.png', carStatic: '../shared/assets/car-static@2x.png' });
+const MONO = '"DejaVu Sans Mono",monospace';
+const GREEN = '#16A34A', ORANGE = '#F59E0B', RED = '#DC2626', BLUE = '#2563EB';
+const spdCol = (s) => (s < 60 ? GREEN : s <= 90 ? ORANGE : RED);
+const font = (sz, w = 700, fam = K.FONT) => { ctx.font = `${w} ${sz}px ${fam}`; };
+function txt(s, x, y, sz, col, { w = 700, align = 'left', fam = K.FONT, base = 'alphabetic', alpha = 1 } = {}) {
+  ctx.save(); ctx.globalAlpha *= alpha; font(sz, w, fam); ctx.fillStyle = col; ctx.textAlign = align; ctx.textBaseline = base; ctx.fillText(s, x, y); ctx.restore();
+}
+const fmtT = (m) => { m = Math.round(m); return String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
+
+/* ------------------------------------------------------------------ data */
+// December 2026 (1st is a Tuesday). Today = 24, yesterday = 23.
+const KM = [34, 0, 87, 52, 79, 0, 48, 73, 39, 72, 66, 105, 0, 44, 57, 84, 41, 92, 37, 0, 46, 80, 72, 28]; // sum 1,236
+// Trips on Wed 23 Dec (world coords of the drawn map, 0..1000)
+const PL = { home: [60, 850], office: [820, 90], market: [1000, 660], traders: [450, 1040], shop: [250, 280] };
+const TRIPS = [
+  { n: 1, from: '07:42', to: '08:31', t0: 7 * 60 + 42, t1: 8 * 60 + 31, km: 18.4, max: 104, pts: [[60, 850, 45], [250, 850, 55], [250, 470, 98], [640, 470, 104], [640, 90, 72], [820, 90, 40]] },
+  { n: 2, from: '10:20', to: '11:05', t0: 10 * 60 + 20, t1: 11 * 60 + 5, km: 12.6, max: 78, pts: [[820, 90, 50], [820, 470, 78], [1000, 470, 66], [1000, 660, 40]] },
+  { n: 3, from: '11:47', to: '12:26', t0: 11 * 60 + 47, t1: 12 * 60 + 26, km: 9.8, max: 64, pts: [[1000, 660, 52], [640, 660, 64], [640, 1040, 48], [450, 1040, 35]] },
+  { n: 4, from: '13:51', to: '14:20', t0: 13 * 60 + 51, t1: 14 * 60 + 20, km: 11.2, max: 95, pts: [[450, 1040, 95], [450, 660, 58], [60, 660, 70], [60, 280, 45], [250, 280, 30]] },
+  { n: 5, from: '15:35', to: '16:22', t0: 15 * 60 + 35, t1: 16 * 60 + 22, km: 20.1, max: 101, pts: [[250, 280, 55], [470, 280, 101], [470, 850, 82], [60, 850, 42]] },
+];
+const STOPS = [
+  { p: PL.office, at: '08:31', dur: '1 h 49 m' }, { p: PL.market, at: '11:05', dur: '42 min' },
+  { p: PL.traders, at: '12:26', dur: '1 h 25 m' }, { p: PL.shop, at: '14:20', dur: '1 h 15 m' },
+];
+// dense samples: {x,y,s(speed),trip,clock}
+const SAMP = [];
+TRIPS.forEach((tr, ti) => {
+  const segs = []; let L = 0;
+  for (let i = 0; i < tr.pts.length - 1; i++) { const a = tr.pts[i], b = tr.pts[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]); segs.push({ a, b, l, L0: L }); L += l; }
+  tr.L = L; tr.i0 = SAMP.length;
+  const step = 5;
+  for (let d = 0; d <= L; d += step) {
+    const sg = segs.find((q) => d <= q.L0 + q.l) || segs[segs.length - 1]; const k = (d - sg.L0) / sg.l;
+    const x = lerp(sg.a[0], sg.b[0], k), y = lerp(sg.a[1], sg.b[1], k);
+    // speed: segment cruise, smoothed near corners, ramps at trip start/end
+    const corner = Math.min(d - sg.L0, sg.L0 + sg.l - d);
+    let s = sg.a[2] * (0.62 + 0.38 * clamp(corner / 45)) + 4 * Math.sin(d * 0.05 + ti);
+    s *= clamp(Math.min(d, L - d) / 70); s = Math.max(0, s);
+    SAMP.push({ x, y, s, trip: ti, clock: lerp(tr.t0, tr.t1, d / L), d });
+  }
+  tr.i1 = SAMP.length - 1;
+});
+TRIPS.forEach((tr) => { let mx = 0; for (let i = tr.i0; i <= tr.i1; i++) mx = Math.max(mx, SAMP[i].s); const f = tr.max / mx; for (let i = tr.i0; i <= tr.i1; i++) SAMP[i].s *= f; });
+SAMP.forEach((p, i) => { const q = SAMP[Math.min(i + 1, SAMP.length - 1)], r = SAMP[Math.max(i - 1, 0)]; p.h = Math.atan2(q.y - r.y, q.x - r.x); });
+const NS = SAMP.length;
+
+/* ------------------------------------------------------------------ background */
+function tealBg(t) {
+  const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#0B4F56'); g.addColorStop(0.55, '#06343A'); g.addColorStop(1, '#03191D');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 3; i++) {
+    const x = W * (0.2 + 0.6 * ((i * 0.37 + t * 0.013) % 1)), y = H * (0.25 + 0.25 * i) + 60 * Math.sin(t * 0.4 + i);
+    const rg = ctx.createRadialGradient(x, y, 0, x, y, 520 * S); rg.addColorStop(0, i === 1 ? 'rgba(255,138,31,.10)' : 'rgba(40,200,210,.10)'); rg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = rg; ctx.fillRect(0, 0, W, H);
+  }
+  ctx.restore();
+  // faint dotted route lines drifting in the background
+  ctx.save(); ctx.strokeStyle = 'rgba(160,230,235,.07)'; ctx.lineWidth = 3 * S; ctx.setLineDash([10 * S, 16 * S]); ctx.lineDashOffset = -t * 30;
+  for (let i = 0; i < 5; i++) { ctx.beginPath(); const y0 = 200 + i * 400; ctx.moveTo(-50, y0); ctx.bezierCurveTo(300, y0 - 160, 700, y0 + 200, W + 50, y0 - 40); ctx.stroke(); }
+  ctx.restore();
+}
+
+/* ------------------------------------------------------------------ scene 1: rewind */
+function sceneRewind(t) {
+  // VHS dark room
+  const g = ctx.createRadialGradient(W / 2, H * 0.45, 50, W / 2, H * 0.45, H * 0.8);
+  g.addColorStop(0, '#16233A'); g.addColorStop(1, '#03050C'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  const spin = t * t * 2.6 + t * 6; // backwards, accelerating
+  const cx = W / 2, cy = H * 0.47, R = 330 * S;
+  const jit = Math.sin(t * 53) * 3 * S;
+  // calendar pages flying back (behind clock)
+  const days = ['THU 24', 'WED 23', 'TUE 22', 'MON 21', 'SUN 20', 'SAT 19'];
+  for (let i = 0; i < 9; i++) {
+    const k = ((t * 1.5 + i / 9) % 1); const ang = i * 2.1 + t * 0.4;
+    const x = cx + Math.cos(ang) * (R + 120 * S) * (0.6 + k), y = cy + Math.sin(ang) * (R + 160 * S) * (0.5 + k);
+    ctx.save(); ctx.globalAlpha = 0.85 * Math.sin(Math.PI * k); ctx.translate(x, y); ctx.rotate(ang + k * 2); const s = (0.6 + 0.7 * k) * S;
+    ctx.fillStyle = '#F8FAFC'; rr(ctx, -70 * s, -80 * s, 140 * s, 160 * s, 14 * s); ctx.fill();
+    ctx.fillStyle = RED; rr(ctx, -70 * s, -80 * s, 140 * s, 44 * s, [14 * s, 14 * s, 0, 0]); ctx.fill();
+    txt('DEC', 0, -50 * s, 26 * s, '#fff', { w: 800, align: 'center' });
+    txt(String(24 - (i % 6)), 0, 50 * s, 70 * s, C.ink, { w: 900, align: 'center' });
+    ctx.restore();
+  }
+  // clock face
+  ctx.save(); ctx.translate(cx + jit, cy);
+  ctx.shadowColor = 'rgba(110,225,235,.45)'; ctx.shadowBlur = 60 * S;
+  ctx.fillStyle = '#F8FAFC'; ctx.beginPath(); ctx.arc(0, 0, R, 0, 6.283); ctx.fill(); ctx.shadowBlur = 0;
+  ctx.lineWidth = 22 * S; ctx.strokeStyle = C.teal; ctx.beginPath(); ctx.arc(0, 0, R - 11 * S, 0, 6.283); ctx.stroke();
+  // backwards sweep arc
+  ctx.lineWidth = 16 * S; ctx.strokeStyle = 'rgba(255,138,31,.85)'; ctx.lineCap = 'round';
+  const a0 = -spin * 0.2; ctx.beginPath(); ctx.arc(0, 0, R + 34 * S, a0, a0 + 1.6); ctx.stroke();
+  for (let i = 0; i < 60; i++) {
+    const a = i / 60 * 6.283, big = i % 5 === 0; ctx.strokeStyle = big ? C.ink : '#94A3B8'; ctx.lineWidth = (big ? 7 : 3) * S;
+    ctx.beginPath(); ctx.moveTo(Math.cos(a) * (R - 40 * S), Math.sin(a) * (R - 40 * S)); ctx.lineTo(Math.cos(a) * (R - (big ? 76 : 58) * S), Math.sin(a) * (R - (big ? 76 : 58) * S)); ctx.stroke();
+  }
+  for (let h = 1; h <= 12; h++) { const a = h / 12 * 6.283 - Math.PI / 2; txt(String(h), Math.cos(a) * (R - 118 * S), Math.sin(a) * (R - 118 * S), 46 * S, C.ink, { w: 800, align: 'center', base: 'middle' }); }
+  txt('XMart Track', 0, 110 * S, 26 * S, C.teal, { w: 800, align: 'center' });
+  // motion blur hands (several ghost copies)
+  const hand = (ang, len, wid, col, a) => { ctx.save(); ctx.globalAlpha = a; ctx.rotate(ang); ctx.strokeStyle = col; ctx.lineWidth = wid; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(0, 26 * S); ctx.lineTo(0, -len); ctx.stroke(); ctx.restore(); };
+  for (let gh = 5; gh >= 0; gh--) {
+    const lag = gh * 0.012 * (1 + t);
+    const sp = (t - lag) * (t - lag) * 2.6 + (t - lag) * 6;
+    hand(-sp, R - 70 * S, 12 * S, C.orange, gh ? 0.12 : 1);
+    hand(-sp / 12 + 1.1, R - 140 * S, 18 * S, C.ink, gh ? 0.1 : 1);
+  }
+  ctx.fillStyle = C.orange; ctx.beginPath(); ctx.arc(0, 0, 20 * S, 0, 6.283); ctx.fill();
+  ctx.restore();
+  // little car driving backwards on a road under the clock, trail shrinking
+  const ry = H * 0.77; ctx.save();
+  ctx.strokeStyle = '#334155'; ctx.lineWidth = 70 * S; ctx.beginPath(); ctx.moveTo(-40, ry); ctx.bezierCurveTo(W * 0.3, ry - 90 * S, W * 0.7, ry + 90 * S, W + 40, ry); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = 5 * S; ctx.setLineDash([30 * S, 26 * S]); ctx.lineDashOffset = t * 260; ctx.stroke(); ctx.setLineDash([]);
+  const bez = (k) => { const p0 = [-40, ry], p1 = [W * 0.3, ry - 90 * S], p2 = [W * 0.7, ry + 90 * S], p3 = [W + 40, ry]; const m = 1 - k;
+    return [m * m * m * p0[0] + 3 * m * m * k * p1[0] + 3 * m * k * k * p2[0] + k * k * k * p3[0], m * m * m * p0[1] + 3 * m * m * k * p1[1] + 3 * m * k * k * p2[1] + k * k * k * p3[1]]; };
+  const ck = 0.85 - 0.62 * ease(prog(t, 0, 3.8));
+  ctx.strokeStyle = GREEN; ctx.lineWidth = 12 * S; ctx.lineCap = 'round'; ctx.beginPath();
+  for (let k = 0; k <= ck; k += 0.01) { const p = bez(k); k ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]); } ctx.stroke();
+  const cp = bez(ck), cq = bez(ck + 0.01);
+  if (K.img.car) { ctx.translate(cp[0], cp[1]); ctx.rotate(Math.atan2(cq[1] - cp[1], cq[0] - cp[0]) + Math.PI / 2); ctx.drawImage(K.img.car, -48 * S, -48 * S, 96 * S, 96 * S); }
+  ctx.restore();
+  // VHS tag + timecode
+  const blink = Math.sin(t * 9) > -0.3 ? 1 : 0.25;
+  ctx.save(); ctx.globalAlpha = blink * prog(t, 0, 0.2);
+  const tx = 70 * S, ty = H * 0.115;
+  ctx.fillStyle = '#fff';
+  for (let i = 0; i < 2; i++) { ctx.beginPath(); ctx.moveTo(tx + i * 44 * S, ty + 4 * S); ctx.lineTo(tx + 44 * S + i * 44 * S, ty - 30 * S); ctx.lineTo(tx + 44 * S + i * 44 * S, ty + 38 * S); ctx.closePath(); ctx.fill(); }
+  txt('REWIND', tx + 112 * S, ty + 24 * S, 64 * S, '#fff', { w: 700, fam: MONO });
+  ctx.restore();
+  const mins = 24 * 60 + 9 * 60 + 30 - prog(t, 0, 3.8) * (24 * 60 + 1 * 60 + 18); // 25 Dec 09:30 -> 23 Dec 08:12
+  const day = mins >= 24 * 60 ? 24 : 23; const clock = fmtT(mins % (24 * 60));
+  txt(`${day}.12.2026  ${clock}`, W - 70 * S, ty + 120 * S, 40 * S, '#E2E8F0', { w: 700, fam: MONO, align: 'right' });
+  txt('PLAY', W - 70 * S, ty + 18 * S, 40 * S, 'rgba(226,232,240,.35)', { w: 700, fam: MONO, align: 'right' });
+  // hook text
+  const ha = prog(t, 0.25, 0.75);
+  ctx.save(); ctx.globalAlpha = ha; ctx.translate(0, (1 - out(ha)) * 40 * S);
+  ctx.fillStyle = 'rgba(3,8,18,.72)'; rr(ctx, 70 * S, H * 0.585 - 10 * S, W - 140 * S, 200 * S, 30 * S); ctx.fill();
+  txt('What did your car', W / 2, H * 0.585 + 75 * S, 74 * S, '#fff', { w: 900, align: 'center' });
+  txt('do yesterday?', W / 2, H * 0.585 + 160 * S, 74 * S, C.orange, { w: 900, align: 'center' });
+  ctx.restore();
+  // VHS scan lines + tracking band + noise
+  ctx.save(); ctx.globalAlpha = 0.12; ctx.fillStyle = '#000'; for (let y = 0; y < H; y += 6) ctx.fillRect(0, y, W, 2); ctx.restore();
+  const band = ((t * 0.55) % 1.2 - 0.1) * H;
+  ctx.save(); ctx.globalAlpha = 0.16; ctx.fillStyle = '#fff'; ctx.fillRect(0, band, W, 26 * S); ctx.globalAlpha = 0.08; ctx.fillRect(0, band + 40 * S, W, 8 * S); ctx.restore();
+  K.seed(Math.floor(t * 30) + 3); ctx.save(); ctx.fillStyle = 'rgba(255,255,255,.25)';
+  for (let i = 0; i < 60; i++) ctx.fillRect(K.rnd() * W, K.rnd() * H, 2 + K.rnd() * 30, 2); ctx.restore();
+  // glitch flash into the logo
+  const fl = prog(t, 3.7, 4.0); if (fl > 0) { ctx.fillStyle = `rgba(255,255,255,${fl})`; ctx.fillRect(0, 0, W, H); }
+}
+
+/* ------------------------------------------------------------------ phone screens (virtual 390 x 843) */
+const VW = 390, VH = 843;
+function statusBar(dark = false) {
+  const col = dark ? '#fff' : C.ink; txt('9:41', 26, 28, 15, col, { w: 700 });
+  txt('4G', 300, 28, 13, col, { w: 700 }); for (let i = 0; i < 4; i++) { ctx.fillStyle = col; ctx.fillRect(322 + i * 5, 24 - i * 3, 3, 4 + i * 3); }
+  ctx.strokeStyle = col; ctx.lineWidth = 1.4; rr(ctx, 346, 16, 24, 12, 3); ctx.stroke(); ctx.fillStyle = col; ctx.fillRect(348, 18, 18, 8);
+}
+function header(title, sub) {
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, VW, 96);
+  statusBar();
+  ctx.strokeStyle = C.ink; ctx.lineWidth = 2.6; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(36, 64); ctx.lineTo(22, 64); ctx.moveTo(29, 57); ctx.lineTo(22, 64); ctx.lineTo(29, 71); ctx.stroke();
+  txt(title, VW / 2, sub ? 62 : 70, 19, C.ink, { w: 700, align: 'center' });
+  if (sub) txt(sub, VW / 2, 82, 12, C.grey, { w: 600, align: 'center' });
+  ctx.fillStyle = '#E2E8F0'; ctx.fillRect(0, 95, VW, 1);
+}
+
+// --- calendar screen
+const CAL = { x0: 18, y0: 236, cw: 50.6, ch: 64 };
+function calCell(d) { const idx = d + 0; const col = idx % 7, row = Math.floor(idx / 7); return [CAL.x0 + col * CAL.cw, CAL.y0 + row * CAL.ch]; } // Mon-first; Dec 1 2026 = Tue => offset 1
+function calendarScreen(t) {
+  ctx.fillStyle = '#F4F6F9'; ctx.fillRect(0, 0, VW, VH);
+  header('Playback', 'LEA-4521 Hilux');
+  // vehicle card
+  ctx.fillStyle = '#fff'; rr(ctx, 16, 110, VW - 32, 62, 16); ctx.fill();
+  ctx.fillStyle = '#DCFCE7'; ctx.beginPath(); ctx.arc(48, 141, 20, 0, 6.283); ctx.fill();
+  if (K.img.car) ctx.drawImage(K.img.car, 32, 125, 32, 32);
+  txt('LEA-4521 Hilux', 78, 137, 16, C.ink, { w: 800 }); txt('Pick a day to replay', 78, 157, 12.5, C.grey, { w: 600 });
+  ctx.fillStyle = '#E6F2F3'; rr(ctx, 282, 128, 86, 26, 13); ctx.fill(); txt('Calendar', 325, 146, 12, C.teal, { w: 800, align: 'center' });
+  // month nav
+  txt('December 2026', VW / 2, 206, 18, C.ink, { w: 800, align: 'center' });
+  ctx.strokeStyle = C.teal; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.moveTo(44, 194); ctx.lineTo(36, 200); ctx.lineTo(44, 206); ctx.moveTo(VW - 44, 194); ctx.lineTo(VW - 36, 200); ctx.lineTo(VW - 44, 206); ctx.stroke();
+  ['M', 'T', 'W', 'T', 'F', 'S', 'S'].forEach((d, i) => txt(d, CAL.x0 + i * CAL.cw + CAL.cw / 2, 228, 12, '#94A3B8', { w: 700, align: 'center' }));
+  const heat = prog(t, 3.2, 4.4), sel = prog(t, 7.1, 7.4);
+  for (let d = 1; d <= 31; d++) {
+    const [x, y] = calCell(d); const km = KM[d - 1]; const fut = d > 24;
+    const ka = prog(t, 0.6 + d * 0.085, 0.95 + d * 0.085); // km fade in, one after another
+    // cell
+    ctx.save();
+    let bg = '#fff';
+    if (km === 0 || fut) bg = '#EEF1F4';
+    ctx.fillStyle = bg; rr(ctx, x + 3, y + 3, CAL.cw - 6, CAL.ch - 6, 10); ctx.fill();
+    if (km > 0 && !fut && heat > 0) { ctx.globalAlpha = heat * (0.12 + 0.6 * Math.pow(km / 105, 1.6)) * ka; ctx.fillStyle = '#FF8A1F'; rr(ctx, x + 3, y + 3, CAL.cw - 6, CAL.ch - 6, 10); ctx.fill(); ctx.globalAlpha = 1; }
+    if (d === 24) { ctx.strokeStyle = C.teal; ctx.lineWidth = 1.6; rr(ctx, x + 3, y + 3, CAL.cw - 6, CAL.ch - 6, 10); ctx.stroke(); }
+    if (d === 23 && sel > 0) { ctx.globalAlpha = sel; ctx.fillStyle = C.teal; rr(ctx, x + 3, y + 3, CAL.cw - 6, CAL.ch - 6, 10); ctx.fill(); ctx.globalAlpha = 1; }
+    const onSel = d === 23 && sel > 0.5;
+    txt(String(d), x + CAL.cw / 2, y + 28, 16, onSel ? '#fff' : fut ? '#B6C0CC' : C.ink, { w: 800, align: 'center' });
+    if (!fut) {
+      const kmTxt = km + ' km'; const hot = km >= 85;
+      txt(kmTxt, x + CAL.cw / 2, y + 49 + (1 - out(ka)) * 6, 12, onSel ? '#fff' : km === 0 ? '#A0AABB' : hot && heat > 0.5 ? '#9A3412' : C.teal, { w: 800, align: 'center', alpha: ka });
+    }
+    if (d === 12 && t > 5.2) { const p = prog(t, 5.2, 5.6); ctx.globalAlpha = p; ctx.strokeStyle = RED; ctx.lineWidth = 2.4; rr(ctx, x + 1, y + 1, CAL.cw - 2, CAL.ch - 2, 11); ctx.stroke(); }
+    ctx.restore();
+  }
+  // legend
+  const la = prog(t, 3.4, 4.0);
+  ctx.save(); ctx.globalAlpha = la;
+  txt('No movement', 46, 578, 11.5, C.grey, { w: 600 }); ctx.fillStyle = '#E2E6EB'; rr(ctx, 22, 568, 16, 12, 3); ctx.fill();
+  txt('Busy day', 196, 578, 11.5, C.grey, { w: 600 });
+  const lg = ctx.createLinearGradient(150, 0, 190, 0); lg.addColorStop(0, '#FFF0E0'); lg.addColorStop(1, '#FFA24A'); ctx.fillStyle = lg; rr(ctx, 150, 568, 40, 12, 3); ctx.fill();
+  ctx.strokeStyle = C.teal; ctx.lineWidth = 1.5; rr(ctx, 276, 567, 14, 14, 3); ctx.stroke(); txt('Today', 296, 578, 11.5, C.grey, { w: 600 });
+  ctx.restore();
+  // summary card
+  const sa = prog(t, 4.2, 4.9);
+  ctx.save(); ctx.globalAlpha = sa; ctx.translate(0, (1 - out(sa)) * 30);
+  const sy = 600; ctx.fillStyle = '#fff'; ctx.shadowColor = 'rgba(15,23,42,.10)'; ctx.shadowBlur = 16; rr(ctx, 16, sy, VW - 32, 150, 18); ctx.fill(); ctx.shadowBlur = 0;
+  txt('This month', 34, sy + 32, 13, C.grey, { w: 700 });
+  const kmNow = Math.round(1236 * ease(prog(t, 4.4, 6.0)));
+  txt(kmNow.toLocaleString('en-US') + ' km', 34, sy + 70, 32, C.teal, { w: 900 });
+  txt('19 days driving • 5 days parked', 34, sy + 94, 12, C.grey, { w: 600 });
+  ctx.fillStyle = '#E2E8F0'; ctx.fillRect(34, sy + 108, VW - 68, 1);
+  ctx.fillStyle = '#FEE2E2'; ctx.beginPath(); ctx.arc(46, sy + 129, 11, 0, 6.283); ctx.fill();
+  ctx.fillStyle = RED; ctx.beginPath(); ctx.moveTo(46, sy + 120); ctx.quadraticCurveTo(54, sy + 130, 46, sy + 137); ctx.quadraticCurveTo(38, sy + 130, 46, sy + 120); ctx.fill();
+  txt('Busiest day', 64, sy + 134, 13, C.grey, { w: 600 }); txt('Sat 12 – 105 km', VW - 34, sy + 134, 14, C.ink, { w: 800, align: 'right' });
+  // mini bar chart in the card
+  for (let d = 1; d <= 24; d++) { const h = KM[d - 1] / 105 * 46 * ease(prog(t, 4.6 + d * 0.03, 5.4 + d * 0.03)); ctx.fillStyle = d === 12 ? RED : d === 23 ? C.teal : '#99C9CE'; rr(ctx, 210 + (d - 1) * 6.4, sy + 90 - h, 4.4, Math.max(h, 0.1), 1.5); ctx.fill(); }
+  ctx.restore();
+  // hint
+  const ha = prog(t, 5.8, 6.3);
+  txt('Tap a day to replay it  ▸', VW / 2, 790, 14, C.teal, { w: 700, align: 'center', alpha: ha });
+}
+
+// --- map
+const MAPX = [-300, 60, 250, 470, 640, 820, 1000, 1200, 1400], MAPY = [-300, 90, 280, 470, 660, 850, 1040, 1250, 1450];
+function drawMap(cam, x0, y0, w, h, { dimExcept = -1, drawUpTo = NS - 1, pins = 0, car = -1, hl = -1 } = {}) {
+  ctx.save(); ctx.beginPath(); ctx.rect(x0, y0, w, h); ctx.clip();
+  ctx.fillStyle = '#EEF0F3'; ctx.fillRect(x0, y0, w, h);
+  ctx.translate(x0 + w / 2, y0 + h / 2); ctx.scale(cam.z, cam.z); ctx.translate(-cam.x, -cam.y);
+  const px = 1 / cam.z;
+  // parks + water
+  ctx.fillStyle = '#D5ECD4'; [[300, 520, 120, 110], [860, 700, 110, 120], [90, 120, 130, 130], [690, 890, 100, 120]].forEach(([a, b, c2, d2]) => { rr(ctx, a, b, c2, d2, 14); ctx.fill(); });
+  ctx.strokeStyle = '#B5D9F2'; ctx.lineWidth = 34; ctx.beginPath(); ctx.moveTo(-300, 380); ctx.bezierCurveTo(200, 330, 500, 600, 1400, 560); ctx.stroke();
+  // buildings
+  K.seed(5); ctx.fillStyle = '#DFE3E8';
+  for (let i = 0; i < MAPX.length - 1; i++) for (let j = 0; j < MAPY.length - 1; j++) {
+    const ax = MAPX[i] + 22, bx = MAPX[i + 1] - 22, ay = MAPY[j] + 22, by = MAPY[j + 1] - 22;
+    for (let q = 0; q < 4; q++) { const bw = (bx - ax) * (0.25 + K.rnd() * 0.2), bh = (by - ay) * (0.25 + K.rnd() * 0.2); const qx = ax + (q % 2) * ((bx - ax) - bw), qy = ay + (q > 1 ? (by - ay) - bh : 0); rr(ctx, qx, qy, bw, bh, 6); ctx.fill(); }
+  }
+  // roads
+  const road = (x1, y1, x2, y2, wd, col, edge) => { ctx.strokeStyle = edge; ctx.lineWidth = wd + 4 * px; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); ctx.strokeStyle = col; ctx.lineWidth = wd; ctx.stroke(); };
+  ctx.lineCap = 'butt';
+  MAPX.forEach((x) => road(x, -400, x, 1500, 18, '#fff', '#D6DBE1')); MAPY.forEach((y) => road(-400, y, 1500, y, 18, '#fff', '#D6DBE1'));
+  road(470, -400, 470, 1500, 26, '#FCE9A9', '#E9CD72'); road(-400, 470, 1500, 470, 26, '#FCE9A9', '#E9CD72');
+  road(-400, 1300, 1400, -200, 30, '#FFD9A8', '#F0B36A');
+  // road names
+  ctx.save(); font(15, 600); ctx.fillStyle = '#8A94A3'; ctx.textAlign = 'center';
+  ctx.fillText('Main Boulevard', 140, 462); ctx.save(); ctx.translate(462, 760); ctx.rotate(-Math.PI / 2); ctx.fillText('Canal Road', 0, 0); ctx.restore(); ctx.fillText('Ferozepur Road', 900, 462); ctx.restore();
+  // places
+  [['Home', PL.home], ['Office', PL.office], ['Liberty Market', PL.market], ['Ahmed Traders', PL.traders], ['Model Town', PL.shop]].forEach(([n, p]) => {
+    ctx.fillStyle = '#A855F7'; ctx.beginPath(); ctx.arc(p[0] + 26, p[1] + 26, 8, 0, 6.283); ctx.fill(); txt(n, p[0] + 40, p[1] + 32, 17, '#7E22CE', { w: 700 });
+  });
+  ctx.restore();
+  // route (screen space for crisp width)
+  const toS = (p) => [x0 + w / 2 + (p.x - cam.x) * cam.z, y0 + h / 2 + (p.y - cam.y) * cam.z];
+  ctx.save(); ctx.beginPath(); ctx.rect(x0, y0, w, h); ctx.clip(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  // outline
+  ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.lineWidth = 9;
+  let last = -1; ctx.beginPath();
+  for (let i = 0; i <= drawUpTo; i++) { const p = SAMP[i]; const s = toS(p); if (p.trip !== last) { ctx.moveTo(s[0], s[1]); last = p.trip; } else ctx.lineTo(s[0], s[1]); }
+  ctx.stroke();
+  for (let i = 1; i <= drawUpTo; i++) {
+    const a = SAMP[i - 1], b = SAMP[i]; if (a.trip !== b.trip) continue;
+    const dim = dimExcept >= 0 && b.trip !== dimExcept;
+    ctx.globalAlpha = dim ? 0.18 : 1; ctx.strokeStyle = spdCol(b.s); ctx.lineWidth = hl === b.trip ? 7 : 5.5;
+    const s1 = toS(a), s2 = toS(b); ctx.beginPath(); ctx.moveTo(s1[0], s1[1]); ctx.lineTo(s2[0], s2[1]); ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  // start / end markers
+  if (drawUpTo > 5) {
+    const st = toS(SAMP[0]); ctx.fillStyle = GREEN; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(st[0], st[1], 7, 0, 6.283); ctx.fill(); ctx.stroke();
+  }
+  if (hl >= 0) {
+    const tr = TRIPS[hl]; [[tr.i0, 'A', GREEN], [tr.i1, 'B', RED]].forEach(([i, l, col]) => { const s = toS(SAMP[i]); ctx.fillStyle = col; ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(s[0], s[1] - 16, 13, 0, 6.283); ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.moveTo(s[0] - 6, s[1] - 6); ctx.lineTo(s[0], s[1]); ctx.lineTo(s[0] + 6, s[1] - 6); ctx.fill(); txt(l, s[0], s[1] - 11, 14, '#fff', { w: 900, align: 'center' }); });
+  }
+  // parking pins
+  STOPS.forEach((st, i) => {
+    const pa = typeof pins === 'number' ? 0 : pins[i]; if (!pa || pa <= 0) return;
+    const s = [x0 + w / 2 + (st.p[0] - cam.x) * cam.z, y0 + h / 2 + (st.p[1] - cam.y) * cam.z];
+    const sc = back(clamp(pa)); ctx.save(); ctx.translate(s[0], s[1]); ctx.scale(sc, sc);
+    ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.beginPath(); ctx.ellipse(0, 2, 8, 3, 0, 0, 6.283); ctx.fill();
+    ctx.fillStyle = BLUE; ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, -22, 15, 0, 6.283); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-7, -10); ctx.lineTo(0, 0); ctx.lineTo(7, -10); ctx.fill();
+    txt('P', 0, -16, 17, '#fff', { w: 900, align: 'center' });
+    // label pill
+    const la = clamp((pa - 0.4) / 0.6);
+    if (la > 0) {
+      ctx.globalAlpha = la; const l1 = 'Parked ' + st.dur, l2 = st.at; font(12.5, 800); const tw = Math.max(ctx.measureText(l1).width, 40) + 22;
+      const lx = (s[0] + tw + 30 > x0 + w) ? -tw - 22 : 22; // flip to the left near the right edge
+      ctx.fillStyle = '#fff'; ctx.shadowColor = 'rgba(0,0,0,.2)'; ctx.shadowBlur = 8; rr(ctx, lx, -48, tw, 42, 10); ctx.fill(); ctx.shadowBlur = 0;
+      txt(l1, lx + 11, -30, 12.5, C.ink, { w: 800 }); txt(l2, lx + 11, -14, 11.5, BLUE, { w: 700 });
+    }
+    ctx.restore();
+  });
+  // car
+  if (car >= 0) {
+    const i = Math.min(NS - 1, Math.floor(car)); const p = SAMP[i]; const s = toS(p);
+    ctx.save(); ctx.translate(s[0], s[1]);
+    ctx.fillStyle = 'rgba(22,163,74,.2)'; ctx.beginPath(); ctx.arc(0, 0, 26 + 4 * Math.sin(car * 0.2), 0, 6.283); ctx.fill();
+    ctx.rotate(p.h + Math.PI / 2); if (K.img.car) ctx.drawImage(K.img.car, -20, -20, 40, 40); ctx.restore();
+  }
+  ctx.restore();
+}
+
+// map camera for each moment of the playback scene (lt = t - 15)
+const FIT = { x: 530, y: 565, z: 0.34 };
+function camAt(t, car) {
+  let cam = { ...FIT };
+  const z1 = lerp(FIT.z, 0.37, prog(t, 15, 22));
+  cam.z = z1;
+  const k5 = ease(prog(t, 22.0, 22.6)) * (1 - ease(prog(t, 28.8, 29.4)));
+  cam.z = lerp(cam.z, 0.43, k5); cam.y = lerp(cam.y, 560, k5);
+  if (t > 29) { // follow the car at 16x
+    const k = ease(prog(t, 29.6, 30.6)) * (1 - ease(prog(t, 36.4, 37.4)));
+    const p = SAMP[Math.min(NS - 1, Math.floor(car))];
+    cam = { x: lerp(FIT.x, p.x, k), y: lerp(FIT.y, p.y + 80, k), z: lerp(0.37, 0.62, k) };
+  }
+  if (t > 41) { // zoom to trip 2
+    const k = ease(prog(t, 41.0, 42.2)); const T2 = { x: 910, y: 360, z: 0.78 };
+    cam = { x: lerp(cam.x, T2.x, k), y: lerp(cam.y, T2.y, k), z: lerp(cam.z, T2.z, k) };
+  }
+  return cam;
+}
+// playback car position (sample index) for time t (16x replay from 30.2 to 36.6)
+function carIdx(t) {
+  const k = prog(t, 30.2, 36.6); return k * (NS - 1);
+}
+
+function playbackScreen(t) {
+  ctx.fillStyle = '#EEF0F3'; ctx.fillRect(0, 0, VW, VH);
+  const draw = clamp(prog(t, 15.6, 21.0)); const drawUpTo = Math.floor(ease(draw) * (NS - 1));
+  const car = t < 30.2 ? (t > 21 ? 0 : -1) : t < 37.4 ? carIdx(t) : t > 41.2 ? TRIPS[1].i0 + (TRIPS[1].i1 - TRIPS[1].i0) * prog(t, 42.2, 44.5) : -1;
+  const cam = camAt(t, Math.max(0, car));
+  // sheet geometry
+  const up = ease(prog(t, 37.3, 38.1)), dn = ease(prog(t, 40.9, 41.6));
+  const mid = ease(prog(t, 22.0, 22.6)) * (1 - ease(prog(t, 28.8, 29.4)));
+  const sheetY = lerp(lerp(470 + 150 * mid, 214, up), 596, dn);
+  const pins = STOPS.map((_, i) => prog(t, 22.4 + i * 1.15, 23.0 + i * 1.15));
+  drawMap(cam, 0, 96, VW, Math.max(10, sheetY - 96 + 24), { drawUpTo, pins: t > 22 ? pins : 0, car, dimExcept: t > 41 ? 1 : -1, hl: t > 41 ? 1 : -1 });
+  header('Playback', 'LEA-4521 Hilux • Wed 23 Dec');
+  // speed legend on the map
+  const lga = prog(t, 16.2, 16.8) * (1 - prog(t, 21.8, 22.3)) + prog(t, 29.2, 29.8) * (1 - prog(t, 37.2, 37.6));
+  if (lga > 0) {
+    ctx.save(); ctx.globalAlpha = lga; ctx.fillStyle = 'rgba(255,255,255,.95)'; ctx.shadowColor = 'rgba(0,0,0,.15)'; ctx.shadowBlur = 8; rr(ctx, 12, 108, 128, 82, 12); ctx.fill(); ctx.shadowBlur = 0;
+    [[GREEN, '< 60 km/h'], [ORANGE, '60–90 km/h'], [RED, '> 90 km/h']].forEach(([c2, l], i) => { ctx.fillStyle = c2; rr(ctx, 22, 118 + i * 23, 22, 8, 4); ctx.fill(); txt(l, 52, 127 + i * 23, 12, C.ink, { w: 700 }); });
+    ctx.restore();
+  }
+  // map buttons
+  ctx.fillStyle = '#fff'; [[346, 112], [346, 160]].forEach(([x, y]) => { ctx.shadowColor = 'rgba(0,0,0,.15)'; ctx.shadowBlur = 6; rr(ctx, x, y, 34, 34, 10); ctx.fill(); ctx.shadowBlur = 0; });
+  ctx.strokeStyle = C.ink; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.moveTo(363, 120); ctx.lineTo(372, 125); ctx.lineTo(363, 130); ctx.lineTo(354, 125); ctx.closePath(); ctx.stroke();
+  ctx.beginPath(); ctx.arc(363, 177, 6, 0, 6.283); ctx.stroke(); ctx.beginPath(); ctx.moveTo(363, 166); ctx.lineTo(363, 170); ctx.moveTo(363, 184); ctx.lineTo(363, 188); ctx.moveTo(352, 177); ctx.lineTo(356, 177); ctx.moveTo(370, 177); ctx.lineTo(374, 177); ctx.stroke();
+
+  // ------- bottom sheet
+  ctx.save(); ctx.fillStyle = '#fff'; ctx.shadowColor = 'rgba(15,23,42,.18)'; ctx.shadowBlur = 20; rr(ctx, 0, sheetY, VW, VH - sheetY + 30, [22, 22, 0, 0]); ctx.fill(); ctx.restore();
+  ctx.fillStyle = '#CBD5E1'; rr(ctx, VW / 2 - 20, sheetY + 8, 40, 5, 3); ctx.fill();
+  if (up < 1) sheetPlayer(t, sheetY + 18, car, 1 - up);
+  if (up > 0 && dn < 1) tripList(t, sheetY + 18, up * (1 - dn));
+  if (dn > 0) tripCard(t, sheetY + 18, dn);
+}
+
+function sheetPlayer(t, y, car, a) {
+  car = t > 37 ? NS - 1 : car;
+  ctx.save(); ctx.globalAlpha = clamp(a);
+  const playing = t > 30.0 && t < 36.8;
+  const p = car >= 0 ? SAMP[Math.min(NS - 1, Math.floor(car))] : SAMP[0];
+  const clock = t < 30 ? 7 * 60 + 42 : p.clock + (t > 36.6 ? 0 : (Math.floor(car) % 7) / 60);
+  const sec = t < 30 ? 0 : Math.floor((car * 37) % 60);
+  txt('2026-12-23  ' + fmtT(clock) + ':' + String(sec).padStart(2, '0'), 20, y + 22, 15, '#475569', { w: 600, fam: K.FONT });
+  const spd = t < 30.2 ? 0 : Math.round(p.s);
+  ctx.fillStyle = t > 30 ? spdCol(spd) : C.grey; txt(spd + ' km/h', VW - 20, y + 22, 16, ctx.fillStyle, { w: 800, align: 'right' });
+  // play row
+  const py = y + 40;
+  ctx.fillStyle = C.ink; ctx.beginPath(); ctx.arc(46, py + 26, 26, 0, 6.283); ctx.fill(); ctx.fillStyle = '#fff';
+  if (playing) { ctx.fillRect(37, py + 15, 6, 22); ctx.fillRect(49, py + 15, 6, 22); } else { ctx.beginPath(); ctx.moveTo(39, py + 13); ctx.lineTo(60, py + 26); ctx.lineTo(39, py + 39); ctx.closePath(); ctx.fill(); }
+  ctx.fillStyle = '#E2E8F0'; rr(ctx, 86, py + 22, 190, 8, 4); ctx.fill();
+  const pr = t < 30.2 ? 0 : clamp(car / (NS - 1)); ctx.fillStyle = C.teal; rr(ctx, 86, py + 22, 190 * pr, 8, 4); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.strokeStyle = C.teal; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(86 + 190 * pr, py + 26, 8, 0, 6.283); ctx.fill(); ctx.stroke();
+  // speed chip 1x -> 16x
+  const sx = 290, cw = 84; const tapped = t > 29.9;
+  ctx.fillStyle = tapped ? C.orange : '#fff'; ctx.strokeStyle = tapped ? C.orange : '#CBD5E1'; ctx.lineWidth = 1.5;
+  const pop = 1 + 0.18 * Math.sin(Math.PI * prog(t, 29.9, 30.3)); ctx.save(); ctx.translate(sx + cw / 2, py + 26); ctx.scale(pop, pop);
+  rr(ctx, -cw / 2, -21, cw, 42, 21); ctx.fill(); ctx.stroke();
+  txt(tapped ? '16x' : '1x', 0, 7, 19, tapped ? '#fff' : C.ink, { w: 900, align: 'center' }); ctx.restore();
+  // stats
+  const sy = py + 60; ctx.strokeStyle = C.teal; ctx.lineWidth = 1.4; rr(ctx, 16, sy, VW - 32, 64, 14); ctx.stroke();
+  const st = [['3 h 29 m', 'Driving', GREEN], ['72.1 km', 'Distance', C.teal], ['104 km/h', 'Max', RED], ['5 h 11 m', 'Parked', BLUE]];
+  st.forEach(([v, l, col], i) => { const x = 16 + (VW - 32) / 4 * (i + 0.5); txt(v, x, sy + 28, 14.5, C.ink, { w: 800, align: 'center' }); ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x - 24, sy + 45, 3.5, 0, 6.283); ctx.fill(); txt(l, x + 3, sy + 49, 11, C.grey, { w: 600, align: 'center' }); });
+  // speed graph
+  const gy = sy + 80, gh = 76, gx = 30, gw = VW - 50;
+  txt('Speed (km/h)', 18, gy + 4, 12, C.grey, { w: 700 });
+  const draw = ease(clamp(prog(t, 15.6, 21.0)));
+  ctx.save(); ctx.translate(0, gy + 14);
+  [0, 60, 90, 120].forEach((v) => { const yy = gh - v / 120 * gh; ctx.strokeStyle = v === 60 || v === 90 ? 'rgba(245,158,11,.45)' : '#EEF1F4'; ctx.setLineDash(v === 60 || v === 90 ? [4, 4] : []); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(gx, yy); ctx.lineTo(gx + gw, yy); ctx.stroke(); txt(String(v), gx - 4, yy + 4, 9.5, '#94A3B8', { w: 600, align: 'right' }); });
+  ctx.setLineDash([]);
+  const n = Math.floor(draw * (NS - 1));
+  // fill
+  ctx.beginPath(); ctx.moveTo(gx, gh);
+  for (let i = 0; i <= n; i += 2) ctx.lineTo(gx + i / (NS - 1) * gw, gh - SAMP[i].s / 120 * gh);
+  ctx.lineTo(gx + n / (NS - 1) * gw, gh); ctx.closePath(); const fg = ctx.createLinearGradient(0, 0, 0, gh); fg.addColorStop(0, 'rgba(0,112,128,.28)'); fg.addColorStop(1, 'rgba(0,112,128,.02)'); ctx.fillStyle = fg; ctx.fill();
+  ctx.lineWidth = 2;
+  for (let i = 2; i <= n; i += 2) { const a = SAMP[i - 2], b = SAMP[i]; ctx.strokeStyle = spdCol(b.s); ctx.beginPath(); ctx.moveTo(gx + (i - 2) / (NS - 1) * gw, gh - a.s / 120 * gh); ctx.lineTo(gx + i / (NS - 1) * gw, gh - b.s / 120 * gh); ctx.stroke(); }
+  if (t > 30.0) { const mx = gx + pr * gw, my = gh - (SAMP[Math.min(NS - 1, Math.floor(car))].s) / 120 * gh;
+    ctx.strokeStyle = C.ink; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(mx, -4); ctx.lineTo(mx, gh); ctx.stroke();
+    ctx.fillStyle = C.orange; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(mx, my, 6, 0, 6.283); ctx.fill(); ctx.stroke(); }
+  ctx.restore();
+  // time axis
+  ['07:42', '11:00', '13:51', '16:22'].forEach((l, i) => txt(l, gx + gw * [0, 0.37, 0.6, 1][i], gy + gh + 28, 10, '#94A3B8', { w: 600, align: i === 0 ? 'left' : i === 3 ? 'right' : 'center' }));
+  // trips button
+  const by = gy + gh + 36; ctx.fillStyle = '#E6F2F3'; rr(ctx, 16, by, VW - 32, 40, 12); ctx.fill();
+  txt('5 trips  •  4 stops', 32, by + 26, 14, C.teal, { w: 800 }); txt('Trip list  ›', VW - 32, by + 26, 14, C.teal, { w: 800, align: 'right' });
+  ctx.restore();
+}
+
+function tripRowY(y, i) { return y + 52 + i * 86; }
+function tripList(t, y, a) {
+  ctx.save(); ctx.globalAlpha = clamp(a);
+  txt('Trips', 20, y + 24, 20, C.ink, { w: 900 }); txt('Wed 23 Dec • 72.1 km', VW - 20, y + 24, 13, C.grey, { w: 700, align: 'right' });
+  TRIPS.forEach((tr, i) => {
+    const ry = tripRowY(y, i); const ia = out(prog(t, 37.6 + i * 0.16, 38.1 + i * 0.16));
+    ctx.save(); ctx.globalAlpha *= ia; ctx.translate((1 - ia) * 60, 0);
+    const pressed = i === 1 && t > 40.3; ctx.fillStyle = pressed ? '#E6F2F3' : '#F8FAFC'; rr(ctx, 14, ry, VW - 28, 76, 14); ctx.fill();
+    if (pressed) { ctx.strokeStyle = C.teal; ctx.lineWidth = 2; rr(ctx, 14, ry, VW - 28, 76, 14); ctx.stroke(); }
+    ctx.fillStyle = GREEN; ctx.beginPath(); ctx.arc(46, ry + 38, 20, 0, 6.283); ctx.fill();
+    ctx.fillStyle = '#fff'; rr(ctx, 36, ry + 32, 20, 10, 3); ctx.fill(); rr(ctx, 39, ry + 27, 14, 7, 3); ctx.fill();
+    txt('Trip ' + tr.n, 78, ry + 30, 15, C.ink, { w: 800 });
+    txt(tr.from + ' – ' + tr.to, 78, ry + 54, 14, '#334155', { w: 600 });
+    txt(tr.km.toFixed(1) + ' km', VW - 30, ry + 30, 15, C.teal, { w: 800, align: 'right' });
+    const mins = tr.t1 - tr.t0; txt(mins + ' min • max ' + tr.max, VW - 30, ry + 54, 12, C.grey, { w: 600, align: 'right' });
+    ctx.restore();
+  });
+  ctx.restore();
+}
+function tripCard(t, y, a) {
+  ctx.save(); ctx.globalAlpha = clamp(a);
+  const tr = TRIPS[1];
+  txt('Trip 2', 20, y + 26, 20, C.ink, { w: 900 }); ctx.fillStyle = '#DCFCE7'; rr(ctx, 92, y + 8, 84, 24, 12); ctx.fill(); txt('Selected', 134, y + 25, 12, GREEN, { w: 800, align: 'center' });
+  txt('12.6 km', VW - 20, y + 26, 20, C.teal, { w: 900, align: 'right' });
+  // A -> B timeline
+  const ly = y + 62; ctx.fillStyle = GREEN; ctx.beginPath(); ctx.arc(30, ly, 8, 0, 6.283); ctx.fill(); ctx.fillStyle = RED; ctx.beginPath(); ctx.arc(30, ly + 52, 8, 0, 6.283); ctx.fill();
+  ctx.strokeStyle = '#CBD5E1'; ctx.lineWidth = 2; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(30, ly + 10); ctx.lineTo(30, ly + 42); ctx.stroke(); ctx.setLineDash([]);
+  txt('10:20  Office', 48, ly + 5, 15, C.ink, { w: 700 }); txt('11:05  Liberty Market', 48, ly + 57, 15, C.ink, { w: 700 });
+  const sy = y + 140; [['45 min', 'Time'], ['78 km/h', 'Max'], ['17 km/h', 'Avg'], ['3 min', 'Idle']].forEach(([v, l], i) => { const x = 16 + (VW - 32) / 4 * (i + 0.5); ctx.fillStyle = '#F1F5F9'; rr(ctx, x - 40, sy, 80, 54, 12); ctx.fill(); txt(v, x, sy + 24, 14, C.ink, { w: 800, align: 'center' }); txt(l, x, sy + 42, 11, C.grey, { w: 600, align: 'center' }); });
+  ctx.restore();
+}
+
+/* ------------------------------------------------------------------ phone + camera (scenes 3–7) */
+const PW = 600, PX = (W - PW * S) / 2, PY = 440 * S, PHH = PW * 2.08;
+const BZ = PW * 0.035, KS = (PW - 2 * BZ) / VW; // virtual unit -> px
+function toG(lx, ly) { return [PX + (BZ + lx * KS) * S, PY + (BZ + ly * KS) * S]; }
+function phoneCam(t) {
+  // returns {s, fx, fy, rot, dy}: zoom around focus point (global coords)
+  const enter = out(prog(t, 7.4, 8.4));
+  let s = lerp(0.82, 1, enter), rot = lerp(-0.14, 0, enter) + 0.012 * Math.sin(t * 0.6), dy = (1 - enter) * 500;
+  let fx = W / 2, fy = PY + PHH * S / 2;
+  const z = (a, b, c2, d, k, f) => { const e = ease(prog(t, a, b)) * (1 - ease(prog(t, c2, d))); s = lerp(s, k, e); fx = lerp(fx, f[0], e); fy = lerp(fy, f[1], e); };
+  z(8.6, 10.2, 12.6, 13.6, 1.18, toG(VW / 2, 330)); // calendar close-up
+  z(13.6, 14.4, 15.0, 15.8, 1.12, toG(VW / 2, 420)); // tapping the date
+  z(16.2, 18.5, 21.6, 22.4, 1.12, toG(VW / 2, 300)); // route drawing
+  z(22.4, 23.6, 28.4, 29.2, 1.14, toG(VW / 2, 380)); // parking pins
+  z(41.6, 42.6, 43.6, 44.3, 1.16, toG(VW / 2, 330)); // trip zoom
+  // whip-like punch on the 16x tap
+  s *= 1 + 0.04 * Math.sin(Math.PI * prog(t, 29.9, 30.4));
+  return { s, fx, fy, rot, dy };
+}
+function withCam(cam, fn) {
+  ctx.save(); const cx = W / 2, cy = PY + PHH * S / 2 + 40 * S;
+  ctx.translate(cx, cy + cam.dy * S); ctx.rotate(cam.rot); ctx.scale(cam.s, cam.s); ctx.translate(-cam.fx, -(cam.fy + 40 * S * 0));
+  ctx.translate(0, 0); fn(); ctx.restore();
+}
+function camMap(cam, gx, gy) { // global point -> screen after camera
+  const cx = W / 2, cy = PY + PHH * S / 2 + 40 * S; let x = (gx - cam.fx) * cam.s, y = (gy - cam.fy) * cam.s;
+  const c2 = Math.cos(cam.rot), s2 = Math.sin(cam.rot); return [cx + x * c2 - y * s2, cy + cam.dy * S + x * s2 + y * c2];
+}
+
+function scenePhone(t) {
+  tealBg(t);
+  const cam = phoneCam(t);
+  withCam(cam, () => {
+    K.phone(ctx, PX, PY, PW * S, (cx, w, h) => {
+      ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0)'; ctx.shadowOffsetY = 0; ctx.shadowBlur = 0; ctx.scale(w / VW, w / VW);
+      const sw = ease(prog(t, 14.9, 15.6)); // calendar -> playback push
+      if (sw < 1) { ctx.save(); ctx.translate(-sw * VW * 0.3, 0); calendarScreen(t - 7.5); ctx.restore(); }
+      if (sw > 0) { ctx.save(); ctx.translate((1 - sw) * VW, 0); ctx.shadowColor = 'rgba(0,0,0,.3)'; ctx.shadowBlur = 30; playbackScreen(t); ctx.restore(); }
+      ctx.restore();
+    });
+    // pointer taps (inside camera so it sticks to the screen)
+    const tap = (t0, t1, from, to, clickAt) => {
+      const a = fade(t, t0, t0 + 0.3, t1 - 0.3, t1); if (a <= 0) return;
+      const k = ease(prog(t, t0, clickAt - 0.15)); const p = [lerp(from[0], to[0], k), lerp(from[1], to[1], k)];
+      ctx.save(); ctx.globalAlpha = a; K.pointer(ctx, p[0], p[1], t, clickAt, { kind: 'tap', S: 1.3 * S }); ctx.restore();
+    };
+    const d23 = calCell(23); tap(13.4, 15.2, toG(330, 700), toG(d23[0] + CAL.cw / 2, d23[1] + 34), 14.55);
+    tap(29.0, 30.8, toG(200, 720), toG(332, 554), 29.9);
+    tap(39.2, 41.0, toG(300, 780), toG(220, tripRowY(232, 1) + 38), 40.3);
+  });
+  // floating callouts outside the phone (global space)
+  floating(t, cam);
+  // captions
+  const caps = [[8.0, 14.9, 'Km for every day — at a glance', 'Busy days glow, quiet days stay grey'],
+    [15.2, 21.9, 'Colours show the speed', 'Green < 60 • Orange 60–90 • Red > 90 km/h'],
+    [22.2, 28.9, 'Every stop, with how long', 'Parking pins show the time and how long'],
+    [29.2, 36.9, 'Replay at up to 16x', 'Watch the whole day in seconds'],
+    [37.2, 43.9, 'Every trip, start to end', 'Tap a trip — the map jumps to it']];
+  caps.forEach(([a, b, m, s2]) => { const al = fade(t, a, a + 0.4, b - 0.35, b); if (al > 0) { ctx.save(); ctx.translate(0, (1 - out(prog(t, a, a + 0.4))) * -30 * S); K.caption(ctx, W, H, al, m, s2, { pos: 'top' }); ctx.restore(); } });
+}
+
+function card(x, y, w, h, a, fn, { dx = 0, sc = 1 } = {}) {
+  if (a <= 0.01) return; ctx.save(); ctx.globalAlpha = a; ctx.translate(x + w / 2 + dx, y + h / 2); ctx.scale(sc, sc); ctx.translate(-w / 2, -h / 2);
+  ctx.fillStyle = '#fff'; ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = 30 * S; ctx.shadowOffsetY = 10 * S; rr(ctx, 0, 0, w, h, 26 * S); ctx.fill(); ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+  fn(); ctx.restore();
+}
+function floating(t, cam) {
+  // scene 3: zero-km day note + busiest day badge
+  let a = fade(t, 11.0, 11.5, 14.4, 14.8);
+  card(40 * S, 1380 * S, 330 * S, 130 * S, a, () => {
+    ctx.fillStyle = '#FEE2E2'; ctx.beginPath(); ctx.arc(62 * S, 65 * S, 36 * S, 0, 6.283); ctx.fill();
+    txt('105', 62 * S, 76 * S, 30 * S, RED, { w: 900, align: 'center' });
+    txt('Busiest day', 116 * S, 56 * S, 26 * S, C.grey, { w: 700 }); txt('Sat 12 Dec', 116 * S, 94 * S, 36 * S, C.ink, { w: 900 });
+  }, { dx: (1 - back(prog(t, 11.0, 11.6))) * -200 * S });
+  a = fade(t, 11.6, 12.1, 14.4, 14.8);
+  card(W - 420 * S, 1250 * S, 390 * S, 130 * S, a, () => {
+    ctx.fillStyle = '#EEF1F4'; ctx.beginPath(); ctx.arc(62 * S, 65 * S, 36 * S, 0, 6.283); ctx.fill();
+    txt('0', 62 * S, 78 * S, 34 * S, '#94A3B8', { w: 900, align: 'center' });
+    txt('Grey day', 116 * S, 56 * S, 26 * S, C.grey, { w: 700 }); txt('Car stayed home', 116 * S, 94 * S, 30 * S, C.ink, { w: 900 });
+  }, { dx: (1 - back(prog(t, 11.6, 12.2))) * 200 * S });
+  // scene 4: max speed card
+  a = fade(t, 18.6, 19.1, 21.6, 22.0);
+  card(W - 400 * S, 1440 * S, 360 * S, 140 * S, a, () => {
+    ctx.fillStyle = '#FEE2E2'; ctx.beginPath(); ctx.arc(70 * S, 70 * S, 42 * S, 0, 6.283); ctx.fill();
+    ctx.strokeStyle = RED; ctx.lineWidth = 7 * S; ctx.beginPath(); ctx.arc(70 * S, 78 * S, 24 * S, Math.PI, 0); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(70 * S, 78 * S); ctx.lineTo(88 * S, 62 * S); ctx.stroke();
+    txt('Top speed', 130 * S, 58 * S, 26 * S, C.grey, { w: 700 }); txt('104 km/h', 130 * S, 102 * S, 40 * S, RED, { w: 900 });
+  }, { sc: back(prog(t, 18.6, 19.2)) });
+  a = fade(t, 19.4, 19.9, 21.6, 22.0);
+  card(40 * S, 1320 * S, 330 * S, 120 * S, a, () => {
+    txt('Canal Road', 30 * S, 50 * S, 26 * S, C.grey, { w: 700 }); txt('08:04 • red zone', 30 * S, 92 * S, 32 * S, C.ink, { w: 900 });
+    ctx.fillStyle = RED; ctx.beginPath(); ctx.arc(300 * S, 58 * S, 16 * S, 0, 6.283); ctx.fill();
+  }, { dx: (1 - back(prog(t, 19.4, 20.0))) * -200 * S });
+  // scene 6: big 16x badge with speed lines
+  a = fade(t, 30.0, 30.3, 36.4, 36.9);
+  if (a > 0) {
+    ctx.save(); ctx.globalAlpha = a; const bx = 190 * S, by = 1500 * S, sc = back(prog(t, 30.0, 30.5));
+    ctx.translate(bx, by); ctx.scale(sc, sc); ctx.rotate(-0.08);
+    ctx.strokeStyle = 'rgba(255,170,60,.7)'; ctx.lineWidth = 6 * S; ctx.lineCap = 'round';
+    for (let i = 0; i < 5; i++) { const k = (t * 3 + i / 5) % 1; ctx.globalAlpha = a * (1 - k); ctx.beginPath(); ctx.moveTo(-130 * S - k * 120 * S, (-40 + i * 20) * S); ctx.lineTo(-100 * S - k * 60 * S, (-40 + i * 20) * S); ctx.stroke(); }
+    ctx.globalAlpha = a; ctx.fillStyle = C.orange; ctx.shadowColor = 'rgba(255,138,31,.6)'; ctx.shadowBlur = 40 * S; rr(ctx, -95 * S, -70 * S, 190 * S, 140 * S, 30 * S); ctx.fill(); ctx.shadowBlur = 0;
+    txt('16x', 0, 26 * S, 78 * S, '#fff', { w: 900, align: 'center' });
+    ctx.restore();
+    // clock racing
+    const p = SAMP[Math.min(NS - 1, Math.floor(carIdx(t)))];
+    card(W - 390 * S, 1420 * S, 350 * S, 150 * S, a, () => {
+      txt('Replay time', 30 * S, 50 * S, 26 * S, C.grey, { w: 700 });
+      txt(fmtT(p.clock), 30 * S, 112 * S, 60 * S, C.ink, { w: 900, fam: K.FONT });
+      ctx.fillStyle = spdCol(p.s); rr(ctx, 220 * S, 70 * S, 110 * S, 48 * S, 24 * S); ctx.fill();
+      txt(Math.round(p.s) + '', 275 * S, 105 * S, 30 * S, '#fff', { w: 900, align: 'center' });
+    });
+  }
+  // scene 7: selected trip summary
+  a = 0;
+  card(W / 2 - 330 * S, 1470 * S, 660 * S, 120 * S, a, () => {
+    ctx.fillStyle = GREEN; ctx.beginPath(); ctx.arc(64 * S, 60 * S, 34 * S, 0, 6.283); ctx.fill(); txt('2', 64 * S, 74 * S, 38 * S, '#fff', { w: 900, align: 'center' });
+    txt('Office → Liberty Market', 120 * S, 52 * S, 32 * S, C.ink, { w: 900 }); txt('10:20 – 11:05  •  12.6 km', 120 * S, 94 * S, 28 * S, C.teal, { w: 700 });
+  }, { sc: back(prog(t, 42.0, 42.6)) });
+}
+
+/* ------------------------------------------------------------------ main */
+window.render = (t) => {
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.clearRect(0, 0, W, H);
+  if (t < 4.0) sceneRewind(t);
+  else if (t < 7.8) K.logo(ctx, W, H, t - 4.0, { tagline: 'Playback — rewind any day', sub: 'XMart Track app', dur: 3.5 });
+  if (t >= 7.3 && t < 44.3) {
+    ctx.save(); ctx.globalAlpha = t < 7.8 ? prog(t, 7.3, 7.8) : 1; scenePhone(t); ctx.restore();
+  }
+  if (t >= 4.0 && t < 4.35) { ctx.fillStyle = `rgba(255,255,255,${1 - prog(t, 4.0, 4.35)})`; ctx.fillRect(0, 0, W, H); } // flash out of the rewind
+  if (t >= 43.9) {
+    ctx.save(); ctx.globalAlpha = prog(t, 43.9, 44.4);
+    K.endCard(ctx, W, H, Math.max(0, t - 44.2), { headline: "Your car's diary, every day", sub: 'Playback in the XMart Track app', cta: 'xmarttrack.site' });
+    ctx.restore();
+  }
+};
+</script></body></html>

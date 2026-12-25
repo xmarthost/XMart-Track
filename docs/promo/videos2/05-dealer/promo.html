@@ -1,0 +1,658 @@
+<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;overflow:hidden;background:#000}</style></head>
+<body><canvas id="c"></canvas>
+<script src="../shared/d3.min.js"></script><script src="../shared/topojson-client.min.js"></script>
+<script src="../shared/world50.js"></script><script src="../shared/kit.js"></script>
+<script>
+/* XMart Track promo 05 — "Apna Tracking Business" (dealers, Roman Urdu captions), 1920x1080, 58 s */
+const c = document.getElementById('c'); c.width = innerWidth; c.height = innerHeight;
+const ctx = c.getContext('2d'), W = c.width, H = c.height;
+const K = KIT, C = K.C, S = Math.min(W, H) / 1080;
+window.READY = K.load({
+  carM: '../shared/assets/car-moving@2x.png', carS: '../shared/assets/car-static@2x.png',
+  carI: '../shared/assets/car-inactive@2x.png', carO: '../shared/assets/car-offline@2x.png',
+});
+const F = K.FONT, MONO = '"DejaVu Sans Mono","Roboto Mono",monospace';
+const P = K.prog, E = K.ease, O = K.out, L = K.lerp;
+
+// ---------- small drawing helpers ----------
+function txt(s, x, y, size, color = C.ink, weight = 600, align = 'left', fam = F) {
+  ctx.font = `${weight} ${size}px ${fam}`; ctx.fillStyle = color; ctx.textAlign = align; ctx.textBaseline = 'alphabetic'; ctx.fillText(s, x, y);
+}
+function box(x, y, w, h, r, fill, stroke, lw = 1.5) {
+  K.rr(ctx, x, y, w, h, r); if (fill) { ctx.fillStyle = fill; ctx.fill(); } if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke(); }
+}
+function shadowBox(x, y, w, h, r, fill, blur = 30, oy = 10, col = 'rgba(0,0,0,.25)') {
+  ctx.save(); ctx.shadowColor = col; ctx.shadowBlur = blur; ctx.shadowOffsetY = oy; box(x, y, w, h, r, fill); ctx.restore();
+}
+const typed = (s, u, a, b) => s.slice(0, Math.floor(s.length * P(u, a, b) + 1e-6));
+const caret = (u, a, b) => u >= a && u < b + 0.4 && Math.floor(u * 3) % 2 === 0;
+function circle(x, y, r, fill) { ctx.beginPath(); ctx.arc(x, y, r, 0, 6.283); ctx.fillStyle = fill; ctx.fill(); }
+function toggle(x, y, on, k = on ? 1 : 0, sc = 1) {
+  const w = 64 * sc, h = 36 * sc; box(x, y, w, h, h / 2, k > 0.5 ? '#16A34A' : '#CBD5E1');
+  ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.25)'; ctx.shadowBlur = 4; circle(x + h / 2 + (w - h) * k, y + h / 2, h / 2 - 4 * sc, '#fff'); ctx.restore();
+}
+function check(x, y, s, col = '#fff', lw = 4) {
+  ctx.save(); ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.beginPath(); ctx.moveTo(x - s * 0.5, y); ctx.lineTo(x - s * 0.12, y + s * 0.38); ctx.lineTo(x + s * 0.55, y - s * 0.4); ctx.stroke(); ctx.restore();
+}
+// keyframed pointer path: [[t,x,y],...]
+function path(keys, u) {
+  if (u <= keys[0][0]) return [keys[0][1], keys[0][2]];
+  for (let i = 1; i < keys.length; i++) if (u <= keys[i][0]) {
+    const k = E(P(u, keys[i - 1][0], keys[i][0])); return [L(keys[i - 1][1], keys[i][1], k), L(keys[i - 1][2], keys[i][2], k)];
+  }
+  const l = keys[keys.length - 1]; return [l[1], l[2]];
+}
+function lastClick(clicks, u) { let r = -1; for (const t of clicks) if (u >= t) r = t; return r; }
+
+// background used by the UI scenes (teal with a soft grid and drifting light)
+function uiBg(u, tint = 0) {
+  const g = ctx.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#0A4F57'); g.addColorStop(0.55, '#063A41'); g.addColorStop(1, '#021E23');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,.045)'; ctx.lineWidth = 1;
+  const off = (u * 12) % 60;
+  for (let x = -60 + off; x < W; x += 60) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+  for (let y = -60 + off; y < H; y += 60) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+  const gl = ctx.createRadialGradient(W * (0.3 + 0.1 * Math.sin(u * 0.4)), H * 0.3, 10, W * 0.3, H * 0.3, W * 0.6);
+  gl.addColorStop(0, `rgba(255,138,31,${0.10 + tint})`); gl.addColorStop(1, 'rgba(255,138,31,0)');
+  ctx.fillStyle = gl; ctx.fillRect(0, 0, W, H); ctx.restore();
+}
+function cap(u, dur, main, sub = '', pos = 'top') { K.caption(ctx, W, H, K.fade(u, 0.25, 0.65, dur - 0.45, dur - 0.05), main, sub, { pos }); }
+
+// ======================= SCENE 1: Earth + city pins (0–7) =======================
+const D1 = 7, f1 = D1 / 8;
+const PINS = [['Karachi', 'karachi', 3.0, 1], ['Lahore', 'lahore', 3.35, 1], ['Islamabad', 'islamabad', 3.7, -1], ['Faisalabad', 'faisalabad', 4.05, 1], ['Multan', 'multan', 4.4, -1], ['Peshawar', 'peshawar', 4.75, -1]];
+function earthProj(u) { // same camera as KIT.earth (city lahore, spinFrom -40, 16:9)
+  const city = K.CITY.lahore, spinFrom = -40;
+  const rk = E(P(u, 0, 4.6 * f1)); const lon = spinFrom + (city[0] - spinFrom) * rk, lat = 5 + (city[1] - 5) * rk;
+  const zk = E(P(u, 4.2 * f1, 7.0 * f1)); const R0 = 400 * S * 0.95;
+  const R = R0 * Math.pow(9000 / 400, zk) * (1 + 0.05 * P(u, 0, 4.2 * f1));
+  const cy = H * 0.54 + 60 * S * zk;
+  return { proj: d3.geoOrthographic().rotate([-lon, -lat]).scale(R).translate([W / 2, cy]).clipAngle(90), center: [lon, lat] };
+}
+function scene1(u) {
+  K.earth(ctx, W, H, u, { city: 'lahore', cityName: 'Lahore', satellites: true, hud: true, dur: D1 });
+  const { proj, center } = earthProj(u);
+  const end = 1 - P(u, 5.6, 6.6);
+  const pts = PINS.map(([n, k, t0, side]) => ({ n, t0, side, p: proj(K.CITY[k]), vis: d3.geoDistance(K.CITY[k], center) < 1.45 }));
+  // network lines from Lahore to the other cities
+  const lh = pts[1];
+  ctx.save();
+  pts.forEach((q, i) => {
+    if (i === 1 || !q.vis || !lh.vis || !q.p) return;
+    const k = O(P(u, q.t0 + 0.1, q.t0 + 0.6)); if (k <= 0) return;
+    ctx.globalAlpha = 0.8 * end; ctx.strokeStyle = 'rgba(255,200,120,.9)'; ctx.lineWidth = 2.5 * S; ctx.setLineDash([10 * S, 8 * S]); ctx.lineDashOffset = -u * 40;
+    const mx = (lh.p[0] + q.p[0]) / 2, my = (lh.p[1] + q.p[1]) / 2 - 40 * S;
+    ctx.beginPath(); ctx.moveTo(lh.p[0], lh.p[1]);
+    const ex = L(lh.p[0], q.p[0], k), ey = L(lh.p[1], q.p[1], k);
+    ctx.quadraticCurveTo(L(lh.p[0], mx, k), L(lh.p[1], my, k), ex, ey); ctx.stroke();
+  });
+  ctx.setLineDash([]);
+  pts.forEach((q, i) => {
+    if (!q.vis || !q.p || i === 1) return; // Lahore pin is drawn by KIT.earth
+    const a = P(u, q.t0, q.t0 + 0.35) * end; if (a <= 0.01) return;
+    const [x, y] = q.p;
+    for (let r = 0; r < 2; r++) {
+      const k = ((u - q.t0) * 0.9 + r / 2) % 1; ctx.globalAlpha = a * (1 - k); ctx.strokeStyle = C.orange; ctx.lineWidth = 3 * S;
+      ctx.beginPath(); ctx.arc(x, y, (8 + k * 46) * S, 0, 6.283); ctx.stroke();
+    }
+    const pop = K.back(P(u, q.t0, q.t0 + 0.4));
+    ctx.globalAlpha = a; ctx.fillStyle = '#FF6A1A'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 3 * S;
+    ctx.beginPath(); ctx.arc(x, y, 8 * S * pop, 0, 6.283); ctx.fill(); ctx.stroke();
+    ctx.font = `800 ${20 * S}px ${F}`; ctx.textAlign = q.side > 0 ? 'left' : 'right'; ctx.lineWidth = 5 * S; ctx.strokeStyle = 'rgba(0,0,0,.55)';
+    ctx.strokeText(q.n, x + 14 * S * q.side, y + 7 * S); ctx.fillStyle = '#fff'; ctx.fillText(q.n, x + 14 * S * q.side, y + 7 * S);
+  });
+  ctx.restore();
+  // dealer counter (bottom-right)
+  const ca = K.fade(u, 3.0, 3.5, 5.6, 6.2);
+  if (ca > 0.01) {
+    ctx.save(); ctx.globalAlpha = ca; box(W - 480 * S, 60 * S, 420 * S, 110 * S, 22 * S, 'rgba(2,12,28,.72)', 'rgba(255,170,60,.5)', 2);
+    const n = Math.round(6 * P(u, 3.0, 4.9));
+    txt('DEALER NETWORK', W - 450 * S, 100 * S, 22 * S, '#FFB020', 800);
+    txt(`${n} / 6 cities online`, W - 450 * S, 145 * S, 32 * S, '#fff', 800); ctx.restore();
+  }
+  cap(u, 6.4, 'Pakistan bhar mein tracker lagane wale dealers…', '', 'bottom');
+}
+
+// ======================= SCENE 3: problem (10–17) =======================
+function trackerDevice(x, y, s, led) {
+  box(x, y, 64 * s, 40 * s, 7 * s, '#1F2937', '#0B0F17', 2);
+  box(x + 8 * s, y + 8 * s, 30 * s, 6 * s, 3 * s, '#374151');
+  circle(x + 52 * s, y + 12 * s, 4 * s, led ? '#22C55E' : '#F87171');
+  ctx.strokeStyle = '#111'; ctx.lineWidth = 3 * s; ctx.beginPath(); ctx.moveTo(x + 10 * s, y + 40 * s); ctx.quadraticCurveTo(x, y + 60 * s, x + 18 * s, y + 70 * s); ctx.stroke();
+}
+function installer(cx, by, u) { // flat illustration: installer holding a box of trackers
+  ctx.save();
+  // legs
+  box(cx - 60, by - 250, 50, 250, 16, '#1E3A5F'); box(cx + 10, by - 250, 50, 250, 16, '#1E3A5F');
+  box(cx - 70, by - 18, 70, 22, 10, '#111827'); box(cx + 4, by - 18, 70, 22, 10, '#111827');
+  // body (orange work shirt)
+  box(cx - 95, by - 540, 190, 310, 50, '#E8761A');
+  box(cx - 95, by - 300, 190, 60, 18, '#1E3A5F');
+  ctx.fillStyle = '#C55F0E'; ctx.fillRect(cx - 4, by - 530, 8, 230);
+  // head
+  circle(cx, by - 610, 62, '#C68A5E');
+  ctx.fillStyle = '#1F2937'; ctx.beginPath(); ctx.arc(cx, by - 625, 64, Math.PI * 1.05, Math.PI * 1.95); ctx.fill();
+  box(cx - 80, by - 650, 160, 26, 12, '#FF8A1F'); // cap
+  box(cx - 70, by - 690, 140, 50, 30, '#FF8A1F');
+  circle(cx - 22, by - 605, 6, '#1F2937'); circle(cx + 22, by - 605, 6, '#1F2937');
+  // worried brows
+  ctx.strokeStyle = '#1F2937'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(cx - 34, by - 628); ctx.lineTo(cx - 12, by - 622); ctx.moveTo(cx + 34, by - 628); ctx.lineTo(cx + 12, by - 622); ctx.stroke();
+  ctx.beginPath(); ctx.arc(cx, by - 568, 14, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke();
+  // sweat drop
+  const sd = (u * 0.8) % 1; ctx.globalAlpha = 1 - sd; ctx.fillStyle = '#7DD3FC';
+  ctx.beginPath(); ctx.arc(cx + 70, by - 620 + sd * 40, 9, 0, 6.283); ctx.fill(); ctx.globalAlpha = 1;
+  // box of trackers
+  const bx = cx - 150, byy = by - 420 + 4 * Math.sin(u * 2);
+  box(bx, byy, 300, 170, 10, '#C99A5B', '#8A6A3B', 3);
+  ctx.fillStyle = '#B38446'; ctx.beginPath(); ctx.moveTo(bx, byy); ctx.lineTo(bx - 40, byy - 50); ctx.lineTo(bx + 120, byy - 50); ctx.lineTo(bx + 150, byy); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(bx + 300, byy); ctx.lineTo(bx + 340, byy - 50); ctx.lineTo(bx + 180, byy - 50); ctx.lineTo(bx + 150, byy); ctx.fill();
+  for (let i = 0; i < 4; i++) trackerDevice(bx + 18 + i * 68, byy - 30 - (i % 2) * 14, 0.9, Math.floor(u * 2 + i) % 2 === 0);
+  box(bx + 70, byy + 80, 160, 46, 6, '#F5E6C8'); txt('4G TRACKERS × 25', bx + 150, byy + 111, 19, '#5B4220', 800, 'center');
+  // arms
+  box(bx - 30, byy + 40, 60, 40, 20, '#C68A5E'); box(bx + 270, byy + 40, 60, 40, 20, '#C68A5E');
+  ctx.restore();
+}
+const BUBBLES = [
+  ['Customer 1', 'App ka naam kya hai?', '10:42 PM', 1.0],
+  ['Customer 2', 'Login bhool gaya', '10:44 PM', 2.0],
+  ['Customer 3', 'Gaari nazar nahi aa rahi', '10:47 PM', 3.0],
+];
+function scene3(u) {
+  uiBg(u, -0.04);
+  // spotlight floor
+  const fl = ctx.createRadialGradient(560, 980, 20, 560, 980, 520); fl.addColorStop(0, 'rgba(255,255,255,.14)'); fl.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = fl; ctx.fillRect(0, 600, W, H);
+  const z = 1 + 0.06 * P(u, 0, 7);
+  ctx.save(); ctx.translate(W / 2, H / 2); ctx.scale(z, z); ctx.translate(-W / 2, -H / 2);
+  const ia = O(P(u, 0, 0.7));
+  ctx.save(); ctx.globalAlpha = ia; ctx.translate(-120 * (1 - ia), 0); installer(560, 1000, u); ctx.restore();
+  // chat bubbles
+  BUBBLES.forEach(([who, msg, tm, t0], i) => {
+    const a = O(P(u, t0, t0 + 0.5)); if (a <= 0) return;
+    const x = 920 + i * 60, y = 230 + i * 205 + 8 * Math.sin(u * 1.6 + i);
+    ctx.save(); ctx.globalAlpha = a; ctx.translate(x, y + (1 - a) * 40); ctx.scale(0.8 + 0.2 * K.back(P(u, t0, t0 + 0.5)), 0.8 + 0.2 * K.back(P(u, t0, t0 + 0.5)));
+    shadowBox(0, 0, 720, 150, 30, '#fff', 30, 12);
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(30, 150); ctx.lineTo(10, 185); ctx.lineTo(80, 150); ctx.fill();
+    circle(62, 62, 38, ['#2563EB', '#9333EA', '#DC2626'][i]); txt(String(i + 1), 62, 75, 34, '#fff', 800, 'center');
+    txt(who + '  •  03XX-XXXXXXX', 120, 52, 22, C.grey, 700);
+    txt(msg, 120, 106, 44, C.ink, 800);
+    txt(tm, 700, 136, 20, '#94A3B8', 600, 'right');
+    ctx.restore();
+  });
+  // missed calls badge
+  const ma = O(P(u, 3.8, 4.3));
+  if (ma > 0) {
+    const n = Math.round(L(3, 17, P(u, 3.8, 6.2)));
+    ctx.save(); ctx.globalAlpha = ma; ctx.translate(1180, 880); ctx.rotate(0.03 * Math.sin(u * 18) * (u < 6.2 ? 1 : 0));
+    shadowBox(-210, -55, 420, 110, 55, '#DC2626', 30, 10);
+    txt(`📞  ${n} missed calls`, 0, 14, 40, '#fff', 900, 'center'); ctx.restore();
+  }
+  ctx.restore();
+  cap(u, 7, 'Customer ko app, login aur support — sab aap ne dena hai');
+}
+
+// ======================= web portal (scenes 4 & 5) =======================
+const VW = 1440, VH = 900; // virtual screen
+const TABLE = [
+  ['LEA-4521 Hilux', '352312090062001', 'Ahmed Traders', 'Online', '12 Mar 2027'],
+  ['Civic 19', '352312090062002', 'Bilal Goods', 'Online', '02 Jan 2027'],
+  ['Corolla 22', '352312090062003', 'City Cabs', 'Online', '28 Dec 2026'],
+  ['TRK-07 Hino', '352312090062045', 'Rana Logistics', 'Offline', '30 Dec 2026'],
+  ['Shehzore 11', '352312090062077', 'Malik Builders', 'Online', '19 Feb 2027'],
+  ['Mehran 08', '866610043650999', 'Hassan Rent a Car', 'Online', '07 Apr 2027'],
+  ['Bus-03 Coaster', '352312090062112', 'Zia Transport', 'Online', '15 May 2027'],
+];
+function portal(u, opts = {}) {
+  ctx.fillStyle = '#F1F5F9'; ctx.fillRect(0, 0, VW, VH);
+  // top bar
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, VW, 62); ctx.fillStyle = '#E2E8F0'; ctx.fillRect(0, 62, VW, 1);
+  if (K.img.icon) ctx.drawImage(K.img.icon, 16, 13, 36, 36);
+  txt('XMart Track', 62, 41, 24, C.tealDark, 800);
+  txt('Current Customer', 220, 38, 15, C.grey, 600);
+  box(355, 14, 200, 36, 6, '#fff', '#CBD5E1'); txt(opts.current || 'My vehicles', 368, 38, 15, '#334155', 600);
+  box(585, 12, 330, 40, 6, '#F8FAFC', '#CBD5E1'); txt('🔍  IMEI / Device Name / SIM No.', 600, 38, 15, '#94A3B8', 500);
+  box(935, 14, 84, 36, 6, '#fff', C.teal); txt('Devices', 977, 38, 15, C.teal, 700, 'center');
+  box(1030, 14, 94, 36, 6, '#fff', C.teal); txt('Customer', 1077, 38, 15, C.teal, 700, 'center');
+  box(1140, 14, 110, 36, 6, '#fff', '#CBD5E1'); txt('English', 1156, 38, 15, '#334155', 600);
+  circle(1290, 31, 18, C.tealDark); txt('K', 1290, 38, 18, '#fff', 800, 'center');
+  txt('Khan', 1318, 28, 14, C.ink, 700); txt('Trackers', 1318, 46, 14, C.ink, 700);
+  // sidebar
+  ctx.fillStyle = '#0F4F57'; ctx.fillRect(0, 63, 84, VH);
+  ['Dashboard', 'Monitor', 'Statistics', 'Geofences', 'Manage', 'Dealer', 'Customer', 'Alerts', 'SMS'].forEach((n, i) => {
+    const y = 80 + i * 76; if (n === 'Dealer') { ctx.fillStyle = '#167B85'; ctx.fillRect(0, y - 8, 84, 72); }
+    box(30, y + 4, 24, 22, 5, n === 'Dealer' ? '#fff' : 'rgba(255,255,255,.65)');
+    txt(n, 42, y + 48, 12, n === 'Dealer' ? '#fff' : 'rgba(255,255,255,.75)', 600, 'center');
+  });
+  // banner
+  const bg = ctx.createLinearGradient(110, 0, 1420, 0); bg.addColorStop(0, '#0E5D66'); bg.addColorStop(1, '#0A8C96');
+  box(110, 84, 1310, 110, 16, bg);
+  txt('Dealer portal', 140, 132, 32, '#fff', 800); txt('Customers, vehicles and expiries in one place', 140, 166, 17, 'rgba(255,255,255,.85)', 500);
+  const hl = opts.hl || '';
+  box(1010, 116, 180, 46, 8, hl === 'new' ? '#fff' : '#E2E8F0'); txt('👤+  New customer', 1100, 145, 16, C.ink, 700, 'center');
+  box(1206, 116, 160, 46, 8, hl === 'add' ? '#fff' : '#E2E8F0'); txt('⊕  Add vehicle', 1286, 145, 16, C.ink, 700, 'center');
+  // SMS alert toggle row
+  box(110, 210, 1310, 54, 10, '#fff');
+  txt('💬', 130, 244, 20, C.teal, 600); toggle(168, 219, true, 1, 1); txt('Alert SMS for my customers (one customer at a time or all at once)', 246, 244, 16, '#334155', 600);
+  // stat cards
+  const cust = opts.customers ?? 47, veh = opts.vehicles ?? 611;
+  [[cust, 'Customers', '#0F766E'], [veh, 'Vehicles', '#2563EB'], [571, 'Online', '#16A34A'], [9, 'Expiring soon', '#F59E0B'], [2, 'Expired', '#DC2626'], [14, 'Not given to a customer', '#475569']].forEach(([n, l, col], i) => {
+    const x = 110 + i * 222; box(x, 282, 206, 96, 12, '#fff');
+    circle(x + 40, 330, 24, col); txt(String(n), x + 76, 330, 30, C.ink, 800); txt(l, x + 76, 356, 14, C.grey, 600);
+  });
+  // table
+  box(110, 396, 1310, 490, 12, '#fff');
+  txt('VEHICLES (' + veh + ')', 140, 438, 16, C.teal, 800); ctx.fillStyle = C.teal; ctx.fillRect(130, 452, 150, 3);
+  txt('CUSTOMERS (' + cust + ')', 320, 438, 16, C.grey, 700);
+  box(1100, 412, 300, 40, 6, '#fff', '#CBD5E1'); txt('Search name, IMEI, phone…', 1114, 438, 14, '#94A3B8', 500);
+  ctx.fillStyle = '#E2E8F0'; ctx.fillRect(130, 470, 1270, 1);
+  ['Vehicle', 'IMEI / SIM', 'Customer', 'Status', 'Expiry', 'Actions'].forEach((h, i) => txt(h, [140, 400, 640, 900, 1040, 1300][i], 496, 14, C.grey, 700));
+  TABLE.forEach((r, i) => {
+    const y = 512 + i * 52; ctx.fillStyle = '#F1F5F9'; ctx.fillRect(130, y + 46, 1270, 1);
+    txt(r[0], 140, y + 30, 16, C.ink, 800); txt(r[1], 400, y + 30, 15, '#334155', 500); txt(r[2], 640, y + 30, 15, '#334155', 500);
+    const on = r[3] === 'Online'; box(900, y + 12, 74, 26, 13, on ? '#166534' : '#E2E8F0'); txt(r[3], 937, y + 30, 13, on ? '#fff' : '#475569', 700, 'center');
+    box(1040, y + 12, 120, 26, 6, '#fff', '#CBD5E1'); txt(r[4], 1100, y + 30, 13, '#334155', 600, 'center');
+    [C.teal, '#F59E0B', C.teal, '#475569'].forEach((cc, j) => box(1300 + j * 28, y + 15, 18, 18, 4, cc));
+  });
+}
+function laptop(sc, ox, oy, drawScreen) {
+  // frame drawn around virtual screen (VW x VH) at scale sc, origin ox,oy (top-left of screen)
+  ctx.save(); ctx.translate(ox, oy); ctx.scale(sc, sc);
+  ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.5)'; ctx.shadowBlur = 80; ctx.shadowOffsetY = 30;
+  box(-34, -34, VW + 68, VH + 68, 30, '#111827'); ctx.restore();
+  box(-34, -34, VW + 68, VH + 68, 30, null, '#374151', 3);
+  circle(VW / 2, -17, 5, '#1F2937');
+  // base
+  ctx.fillStyle = '#9CA3AF'; ctx.beginPath(); ctx.moveTo(-120, VH + 34); ctx.lineTo(VW + 120, VH + 34); ctx.lineTo(VW + 60, VH + 80); ctx.lineTo(-60, VH + 80); ctx.closePath(); ctx.fill();
+  box(VW / 2 - 120, VH + 34, 240, 14, 6, '#6B7280');
+  ctx.save(); ctx.beginPath(); ctx.rect(0, 0, VW, VH); ctx.clip(); drawScreen(); ctx.restore();
+  ctx.restore();
+}
+function field(x, y, w, label, value, { active = false, caretOn = false, right = '', h = 54 } = {}) {
+  box(x, y, w, h, 8, '#F8FAFC', active ? C.teal : '#CBD5E1', active ? 2.5 : 1.5);
+  txt(label, x + 14, y + 18, 13, active ? C.teal : C.grey, 600);
+  ctx.font = `600 19px ${F}`; const tw = ctx.measureText(value).width;
+  txt(value, x + 14, y + 43, 19, C.ink, 600);
+  if (caretOn) { ctx.fillStyle = C.teal; ctx.fillRect(x + 16 + tw, y + 26, 2, 22); }
+  if (right) txt(right, x + w - 16, y + 41, 15, C.teal, 800, 'right');
+}
+function dim(a) { ctx.fillStyle = `rgba(15,23,42,${0.45 * a})`; ctx.fillRect(0, 0, VW, VH); }
+
+// ======================= SCENE 4: add customer (17–25) =======================
+// camera keys: [t, scale, focusX, focusY] (virtual coords placed at screen centre)
+function cam(keys, u) {
+  if (u <= keys[0][0]) return keys[0].slice(1);
+  for (let i = 1; i < keys.length; i++) if (u <= keys[i][0]) { const k = E(P(u, keys[i - 1][0], keys[i][0])); return [1, 2, 3].map((j) => L(keys[i - 1][j], keys[i][j], k)); }
+  return keys[keys.length - 1].slice(1);
+}
+const S4cam = [[0, 1.02, 720, 470], [0.9, 1.05, 860, 420], [1.6, 1.3, 720, 440], [5.4, 1.3, 720, 440], [6.0, 1.55, 720, 440], [8, 1.6, 720, 440]];
+const S4ptr = [[0, 1300, 700], [0.8, 1100, 140], [1.2, 1100, 140], [2.9, 980, 330], [3.2, 940, 330], [5.6, 1000, 820], [5.9, 1012, 822], [6.6, 720, 552], [8, 760, 600]];
+const S4clicks = [0.9, 3.15, 5.85, 6.65];
+function addCustomerModal(u) {
+  const a = O(P(u, 1.0, 1.35)); if (a <= 0) return;
+  const created = u >= 5.95;
+  dim(a);
+  if (!created) {
+    ctx.save(); ctx.globalAlpha = a; const s = 0.9 + 0.1 * K.back(P(u, 1.0, 1.4)); ctx.translate(720, 470); ctx.scale(s, s); ctx.translate(-720, -470);
+    const x = 440, y = 60, w = 560, h = 820;
+    shadowBox(x, y, w, h, 14, '#fff', 60, 20, 'rgba(0,0,0,.35)');
+    txt('Add customer', x + 28, y + 50, 26, C.ink, 700);
+    txt('Account (fields with * are required)', x + 28, y + 92, 15, C.grey, 600);
+    const pw = u >= 3.2 ? 'k7m2xq9p' : '';
+    field(x + 24, y + 110, w - 48, 'Customer name *', typed('Ahmed Traders', u, 1.5, 2.2), { active: u >= 1.4 && u < 2.3, caretOn: caret(u, 1.4, 2.2) });
+    field(x + 24, y + 178, w - 48, 'Login account * (username, phone or email)', typed('ahmed.traders', u, 2.3, 2.9), { active: u >= 2.3 && u < 3.0, caretOn: caret(u, 2.3, 2.9) });
+    txt('The customer signs in to the app and the website with this', x + 30, y + 250, 13, C.grey, 500);
+    field(x + 24, y + 264, w - 48, 'Password *', pw, { active: u >= 3.0 && u < 3.5, right: 'Generate    Hide' });
+    field(x + 24, y + 332, w - 48, 'Confirm password *', u >= 3.3 ? pw : '');
+    field(x + 24, y + 400, w - 48, 'Status *', 'Enable', { right: '▾' });
+    txt('Other information', x + 28, y + 490, 17, '#334155', 600);
+    field(x + 24, y + 506, w - 48, 'Contact', typed('Ahmed', u, 3.5, 3.8), { active: u >= 3.5 && u < 3.9, caretOn: caret(u, 3.5, 3.8) });
+    field(x + 24, y + 574, w - 48, 'Tel / Mob', typed('03XX-XXXXXXX', u, 3.9, 4.5), { active: u >= 3.9 && u < 4.6, caretOn: caret(u, 3.9, 4.5) });
+    field(x + 24, y + 642, w - 48, 'Address', typed('Gulberg, Lahore', u, 4.6, 5.2), { active: u >= 4.6 && u < 5.3, caretOn: caret(u, 4.6, 5.2) });
+    txt('Cancel', x + w - 190, y + h - 40, 17, C.teal, 700, 'center');
+    const pr = u >= 5.85 ? 1 : 0;
+    box(x + w - 140, y + h - 72, 116, 52, 8, pr ? C.tealDark : C.teal); txt('Create', x + w - 82, y + h - 39, 18, '#fff', 800, 'center');
+    ctx.restore();
+  } else {
+    const b = O(P(u, 5.95, 6.3)); ctx.save(); ctx.globalAlpha = b; const s = 0.85 + 0.15 * K.back(P(u, 5.95, 6.35));
+    ctx.translate(720, 470); ctx.scale(s, s); ctx.translate(-720, -470);
+    const x = 470, y = 230, w = 500, h = 470;
+    shadowBox(x, y, w, h, 14, '#fff', 60, 20, 'rgba(0,0,0,.35)');
+    txt('Account created', x + 28, y + 52, 26, C.ink, 700);
+    box(x + 24, y + 78, w - 48, 54, 8, '#ECFDF5'); circle(x + 52, y + 105, 13, '#16A34A'); check(x + 52, y + 105, 12, '#fff', 3);
+    txt('Send these details to Ahmed Traders.', x + 76, y + 111, 16, '#14532D', 600);
+    field(x + 24, y + 150, w - 48, 'Username', 'ahmed.traders', { right: 'Copy' });
+    field(x + 24, y + 218, w - 48, 'Password', 'k7m2xq9p', { right: 'Copy' });
+    const cp = u >= 6.65;
+    box(x + 24, y + 292, w - 48, 52, 8, cp ? '#16A34A' : '#fff', cp ? null : C.teal, 2);
+    txt(cp ? 'Copied ✓' : 'Copy username & password', x + w / 2, y + 324, 17, cp ? '#fff' : C.teal, 800, 'center');
+    box(x + 24, y + 358, w - 48, 52, 8, '#2E7D32'); txt('Send by WhatsApp', x + w / 2, y + 390, 17, '#fff', 800, 'center');
+    txt('Done', x + w - 40, y + h - 22, 17, C.teal, 700, 'right');
+    ctx.restore();
+  }
+}
+function scene4(u) {
+  uiBg(u + 17);
+  const enter = O(P(u, 0, 0.6));
+  const [sc0, fx, fy] = cam(S4cam, u); const sc = sc0 * 0.8 * (0.92 + 0.08 * enter);
+  const ox = W / 2 - fx * sc, oy = H / 2 + 50 - fy * sc + (1 - enter) * 200;
+  ctx.save(); ctx.globalAlpha = enter;
+  laptop(sc, ox, oy, () => { portal(u, { hl: u > 0.6 && u < 1.1 ? 'new' : '', customers: u >= 6.0 ? 48 : 47, vehicles: 611 }); addCustomerModal(u); });
+  ctx.restore();
+  const [px, py] = path(S4ptr, u);
+  K.pointer(ctx, ox + px * sc, oy + py * sc, u, lastClick(S4clicks, u), { kind: 'mouse', S: 1 });
+  // toast
+  const ta = K.fade(u, 6.75, 7.0, 7.8, 8.2);
+  if (ta > 0.01) { ctx.save(); ctx.globalAlpha = ta; shadowBox(W / 2 - 230, 950 - 20 * O(P(u, 6.75, 7.0)), 460, 76, 38, '#16A34A', 30, 8);
+    txt('✓  Customer created — login copied', W / 2, 998 - 20 * O(P(u, 6.75, 7.0)), 26, '#fff', 800, 'center'); ctx.restore(); }
+  // stopwatch
+  const sa = K.fade(u, 0.5, 0.9, 7.6, 8);
+  if (sa > 0.01) {
+    const secs = Math.min(28, Math.floor(28 * P(u, 0.9, 6.7)));
+    ctx.save(); ctx.globalAlpha = sa; shadowBox(W - 330, 210, 270, 110, 22, 'rgba(6,20,30,.85)', 20, 6);
+    ctx.strokeStyle = C.orange; ctx.lineWidth = 7; ctx.beginPath(); ctx.arc(W - 270, 265, 30, -Math.PI / 2, -Math.PI / 2 + 6.283 * secs / 30); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,.15)'; ctx.beginPath(); ctx.arc(W - 270, 265, 30, -Math.PI / 2 + 6.283 * secs / 30, 1.5 * Math.PI); ctx.stroke();
+    txt('0:' + String(secs).padStart(2, '0'), W - 220, 282, 48, '#fff', 900); ctx.restore();
+  }
+  cap(u, 8, 'Naya customer sirf 30 second mein');
+}
+
+// ======================= SCENE 5: add vehicle + SMS setup (25–33) =======================
+const CMDS = ['SERVER,1,xmarttrack.site,5023,0#', 'APN,internet#', 'TIMER,10,300#'];
+const CMD_T = [4.6, 5.3, 6.0]; // reply OK times
+const S5cam = [[0, 1.0, 720, 470], [0.7, 1.15, 720, 470], [3.7, 1.15, 720, 470], [4.4, 1.32, 900, 450], [8, 1.36, 900, 450]];
+const S5ptr = [[0, 1050, 700], [0.4, 1290, 140], [0.6, 1290, 140], [1.1, 380, 260], [1.3, 380, 260], [3.9, 1150, 718], [4.2, 1160, 720], [8, 1180, 800]];
+const S5clicks = [0.5, 1.2, 4.1];
+function addVehicleModal(u) {
+  const a = O(P(u, 0.6, 0.95)); if (a <= 0) return;
+  dim(a); ctx.save(); ctx.globalAlpha = a; const s = 0.9 + 0.1 * K.back(P(u, 0.6, 1.0));
+  ctx.translate(720, 470); ctx.scale(s, s); ctx.translate(-720, -470);
+  const x = 150, y = 60, w = 1140, h = 800;
+  shadowBox(x, y, w, h, 14, '#fff', 60, 20, 'rgba(0,0,0,.35)');
+  txt('Add vehicle', x + 30, y + 52, 26, C.ink, 700);
+  txt('Customer:  Ahmed Traders', x + w - 30, y + 52, 17, C.teal, 700, 'right');
+  // left: model + fields
+  txt('Model', x + 30, y + 100, 16, C.grey, 700);
+  const sel = u >= 1.2;
+  [['4G GPS Tracker', 'Engine cut-off • Live', '📡'], ['H20P AI Dash Cam', '2 cameras • AI alarms', '🎥']].forEach(([n, d, ic], i) => {
+    const bx = x + 30 + i * 270, on = sel && i === 0;
+    box(bx, y + 116, 254, 110, 12, on ? '#E6F4F5' : '#F8FAFC', on ? C.teal : '#CBD5E1', on ? 3 : 1.5);
+    txt(ic, bx + 20, y + 162, 30, C.ink, 600); txt(n, bx + 66, y + 160, 18, C.ink, 800); txt(d, bx + 66, y + 188, 14, C.grey, 600);
+    if (on) { circle(bx + 230, y + 138, 13, C.teal); check(bx + 230, y + 138, 12, '#fff', 3); }
+  });
+  field(x + 30, y + 250, 524, 'IMEI *', typed('352312090071234', u, 1.4, 2.3), { active: u >= 1.4 && u < 2.4, caretOn: caret(u, 1.4, 2.3) });
+  field(x + 30, y + 320, 524, 'Tracker SIM number *', typed('03XX-XXXXXXX', u, 2.4, 2.9), { active: u >= 2.4 && u < 3.0, caretOn: caret(u, 2.4, 2.9) });
+  field(x + 30, y + 390, 524, 'Vehicle name', typed('LEA-4521 Hilux', u, 3.0, 3.6), { active: u >= 3.0 && u < 3.7, caretOn: caret(u, 3.0, 3.6) });
+  field(x + 30, y + 460, 254, 'Vehicle icon', 'Pickup • White', { right: '▾' });
+  field(x + 300, y + 460, 254, 'Expiry', '1 year', { right: '▾' });
+  field(x + 30, y + 530, 524, 'Customer', 'Ahmed Traders', { right: '▾' });
+  // right: SMS setup commands
+  const rx = x + 600, rw = 510;
+  box(rx, y + 90, rw, 610, 12, '#F8FAFC', '#E2E8F0');
+  txt('SMS setup commands', rx + 24, y + 132, 21, C.ink, 800);
+  txt('Ready for this tracker — send them to its SIM', rx + 24, y + 160, 14, C.grey, 600);
+  CMDS.forEach((cmd, i) => {
+    const ry = y + 190 + i * 130, ok = u >= CMD_T[i], sending = u >= 4.15 + i * 0.7 && !ok;
+    const flash = P(u, CMD_T[i], CMD_T[i] + 0.4);
+    box(rx + 20, ry, rw - 40, 112, 10, ok ? '#ECFDF5' : '#fff', ok ? '#16A34A' : '#CBD5E1', ok ? 2.5 : 1.5);
+    txt(`Step ${i + 1}`, rx + 40, ry + 30, 13, C.grey, 700);
+    box(rx + 40, ry + 42, rw - 80, 40, 6, '#0F172A'); txt(cmd, rx + 56, ry + 69, 18, '#7DF9C1', 700, 'left', MONO);
+    if (ok) {
+      const sc = 0.6 + 0.4 * K.back(flash);
+      ctx.save(); ctx.translate(rx + rw - 120, ry + 26); ctx.scale(sc, sc); box(-80, -16, 170, 30, 15, '#16A34A'); txt('Sent • Reply OK', 5, 5, 13, '#fff', 800, 'center'); ctx.restore();
+    } else txt(sending ? 'Sending…' : 'Ready', rx + rw - 44, ry + 30, 13, sending ? '#F59E0B' : C.grey, 800, 'right');
+  });
+  const pr = u >= 4.1 && u < 4.35;
+  box(rx + 20, y + 590, rw - 40, 56, 10, pr ? C.tealDark : C.teal); txt('Send all by SMS', rx + rw / 2, y + 626, 19, '#fff', 800, 'center');
+  // footer
+  const done = u >= 6.6;
+  box(x + 30, y + h - 82, 524, 56, 10, done ? '#ECFDF5' : '#fff', done ? '#16A34A' : '#fff');
+  if (done) txt('✓  Vehicle added: LEA-4521 Hilux', x + 52, y + h - 46, 19, '#166534', 800);
+  box(x + w - 170, y + h - 82, 140, 56, 8, C.teal); txt('Save', x + w - 100, y + h - 46, 19, '#fff', 800, 'center');
+  ctx.restore();
+}
+function smsPhone(ctx2, w, h, u) {
+  ctx.shadowColor = 'rgba(0,0,0,0)'; ctx.shadowOffsetY = 0; ctx.shadowBlur = 0;
+  ctx.fillStyle = '#F8FAFC'; ctx.fillRect(0, 0, w, h);
+  txt('9:41', 26, 34, 16, C.ink, 700); txt('4G  92%', w - 24, 34, 14, C.ink, 700, 'right');
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 48, w, 70); ctx.fillStyle = '#E2E8F0'; ctx.fillRect(0, 118, w, 1);
+  circle(46, 83, 20, '#475569'); txt('📡', 46, 90, 18, '#fff', 600, 'center');
+  txt('Tracker SIM', 78, 80, 17, C.ink, 800); txt('LEA-4521 Hilux', 78, 102, 13, C.grey, 600);
+  let y = 140;
+  CMDS.forEach((cmd, i) => {
+    const t0 = 4.15 + i * 0.7, a = O(P(u, t0, t0 + 0.3));
+    if (a > 0) {
+      ctx.save(); ctx.globalAlpha = a; ctx.font = `700 13px ${MONO}`; const bw = Math.min(w - 50, ctx.measureText(cmd).width + 28);
+      box(w - 14 - bw, y + (1 - a) * 20, bw, 40, 14, C.teal); ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.fillText(cmd, w - bw, y + 26 + (1 - a) * 20, bw - 26); ctx.restore();
+    }
+    y += 52;
+    const b = O(P(u, CMD_T[i], CMD_T[i] + 0.3));
+    if (b > 0) { ctx.save(); ctx.globalAlpha = b; box(14, y, 118, 40, 14, '#E2E8F0'); txt(i === 0 ? 'SERVER OK' : 'OK', 30, y + 26, 14, C.ink, 800); ctx.restore(); }
+    y += 56;
+  });
+}
+function scene5(u) {
+  uiBg(u + 25);
+  const [sc0, fx, fy] = cam(S5cam, u); const sc = sc0 * 0.8;
+  const ox = W / 2 - 120 - fx * sc, oy = H / 2 + 50 - fy * sc;
+  laptop(sc, ox, oy, () => { portal(u, { hl: u > 0.3 && u < 0.6 ? 'add' : '', customers: 48, vehicles: u >= 6.6 ? 612 : 611, current: 'Ahmed Traders' }); addVehicleModal(u); });
+  const [px, py] = path(S5ptr, u);
+  K.pointer(ctx, ox + px * sc, oy + py * sc, u, lastClick(S5clicks, u), { kind: 'mouse', S: 1 });
+  // phone with the SMS thread slides in from the right
+  const pa = O(P(u, 3.7, 4.3));
+  if (pa > 0) {
+    const pw = 330; K.phone(ctx, W - pw - 60 + (1 - pa) * 500, 300, pw, (c2, w, h) => smsPhone(c2, w, h, u), { tilt: -0.04 + 0.01 * Math.sin(u) });
+  }
+  cap(u, 8, 'Tracker setup ke SMS pehle se tayyar');
+}
+
+// ======================= SCENE 6: dealer's phone (33–41) =======================
+const CUSTS = [['Ahmed Traders', 14], ['Bilal Goods', 6], ['City Cabs', 22], ['Rana Logistics', 31], ['Malik Builders', 9], ['Hassan Rent a Car', 17], ['Zia Transport', 40], ['Khalid Foods', 11]];
+let carPts = null;
+function cars() {
+  if (carPts) return carPts; K.seed(42); carPts = [];
+  for (let i = 0; i < 90; i++) carPts.push({ x: K.rnd(), y: K.rnd(), a: K.rnd() * 6.28, s: K.rnd(), k: K.rnd() < 0.63 ? 'carM' : K.rnd() < 0.6 ? 'carS' : K.rnd() < 0.5 ? 'carI' : 'carO' });
+  return carPts;
+}
+function mapTiles(w, h, y0, u, zoom = 1) {
+  ctx.fillStyle = '#EEF0EC'; ctx.fillRect(0, y0, w, h - y0);
+  ctx.save(); ctx.beginPath(); ctx.rect(0, y0, w, h - y0); ctx.clip();
+  ctx.translate(w / 2, (y0 + h) / 2); ctx.scale(zoom, zoom); ctx.translate(-w / 2, -(y0 + h) / 2);
+  K.seed(5);
+  for (let i = 0; i < 12; i++) { ctx.fillStyle = i % 3 ? '#DDE7D4' : '#CFE3F2'; K.rr(ctx, K.rnd() * w, y0 + K.rnd() * (h - y0), 40 + K.rnd() * 90, 30 + K.rnd() * 70, 10); ctx.fill(); }
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 9;
+  for (let i = 0; i < 6; i++) { const yy = y0 + (i + 0.5) * (h - y0) / 6 + 10 * Math.sin(i); ctx.beginPath(); ctx.moveTo(-50, yy); ctx.lineTo(w + 50, yy + 30 * Math.sin(i * 2)); ctx.stroke(); }
+  for (let i = 0; i < 4; i++) { const xx = (i + 0.5) * w / 4; ctx.beginPath(); ctx.moveTo(xx, y0 - 20); ctx.lineTo(xx + 40 * Math.cos(i), h + 20); ctx.stroke(); }
+  ctx.strokeStyle = '#F7D58A'; ctx.lineWidth = 13; ctx.beginPath(); ctx.moveTo(-20, y0 + (h - y0) * 0.62); ctx.quadraticCurveTo(w * 0.5, y0 + (h - y0) * 0.4, w + 20, y0 + (h - y0) * 0.2); ctx.stroke();
+  ctx.restore();
+}
+function drawCar(x, y, a, kind, s = 26) { const im = K.img[kind]; if (!im) { circle(x, y, 6, C.moving); return; } ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.drawImage(im, -s / 2, -s, s, s * 2); ctx.restore(); }
+function dealerScreen(w, h, u) {
+  ctx.shadowColor = 'rgba(0,0,0,0)'; ctx.shadowOffsetY = 0; ctx.shadowBlur = 0;
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h);
+  const swOn = u >= 2.4, switched = u >= 6.5;
+  const mapMode = u >= 2.6;
+  // status bar + header
+  txt('9:41', 28, 36, 16, C.ink, 700); txt('4G  92%', w - 26, 36, 14, C.ink, 700, 'right');
+  if (K.img.icon) ctx.drawImage(K.img.icon, 18, 54, 32, 32);
+  txt(switched ? 'Ahmed Traders' : 'Khan Trackers', w / 2, 80, 21, C.ink, 800, 'center');
+  const pressed = u >= 5.1 && u < 5.4; box(w - 56, 56, 40, 34, 8, pressed ? '#CCE7EA' : '#E6F4F5'); txt('👥', w - 36, 80, 18, C.teal, 600, 'center');
+  ctx.fillStyle = '#E2E8F0'; ctx.fillRect(0, 100, w, 1);
+  if (!mapMode) {
+    txt('My customers', 20, 140, 24, C.ink, 900);
+    const n = Math.round(48 * O(P(u, 0, 1.2))); box(184, 118, 56, 30, 15, C.teal); txt(String(n), 212, 139, 17, '#fff', 800, 'center');
+    box(16, 160, w - 32, 54, 12, '#F1F5F9'); txt('All vehicles (612)', 32, 194, 17, C.ink, 700);
+    toggle(w - 92, 169, swOn, E(P(u, 2.3, 2.55)), 1);
+    box(16, 226, w - 32, 44, 12, '#F8FAFC', '#E2E8F0'); txt('🔍  Name, username or phone', 32, 254, 15, '#94A3B8', 500);
+    CUSTS.forEach(([nm, v], i) => {
+      const a = O(P(u, 0.15 + i * 0.1, 0.55 + i * 0.1)); const y = 286 + i * 76 + (1 - a) * 30;
+      ctx.save(); ctx.globalAlpha = a;
+      box(16, y, w - 32, 66, 12, '#fff', '#E2E8F0');
+      circle(52, y + 33, 22, ['#DBEAFE', '#EDE9FE', '#DCFCE7', '#FEF3C7'][i % 4]); txt(nm[0], 52, y + 40, 18, C.tealDark, 800, 'center');
+      txt(nm, 86, y + 29, 17, C.ink, 800); txt('03XX-XXXXXXX', 86, y + 52, 13, C.grey, 600);
+      box(w - 120, y + 19, 92, 28, 14, '#E6F4F5'); txt(v + ' vehicles', w - 74, y + 38, 12, C.teal, 800, 'center');
+      ctx.restore();
+    });
+  } else {
+    const zoom = switched ? 1.5 : 1 + 0.08 * P(u, 2.6, 5);
+    mapTiles(w, h, 150, u, zoom);
+    const total = switched ? 14 : Math.round(612 * O(P(u, 2.6, 4.2)));
+    // chips
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 101, w, 50);
+    const chips = switched ? [['All', 14, C.teal], ['Moving', 9, C.moving], ['Static', 3, C.stopped], ['Offline', 2, C.offline]]
+      : [['All', total, C.teal], ['Moving', Math.round(388 * total / 612), C.moving], ['Static', Math.round(141 * total / 612), C.stopped], ['Idle', Math.round(42 * total / 612), C.idle], ['Offline', Math.round(41 * total / 612), C.offline]];
+    let cx2 = 12; chips.forEach(([l, n, col], i) => { ctx.font = `800 13px ${F}`; const s = `${l} ${n}`; const tw = ctx.measureText(s).width + 22;
+      box(cx2, 112, tw, 30, 15, i === 0 ? col : '#fff', col, 1.5); txt(s, cx2 + tw / 2, 132, 13, i === 0 ? '#fff' : col, 800, 'center'); cx2 += tw + 6; });
+    // cars
+    ctx.save(); ctx.beginPath(); ctx.rect(0, 151, w, h - 151); ctx.clip();
+    const pts = cars(), shown = switched ? 14 : Math.round(pts.length * O(P(u, 2.6, 4.0)));
+    for (let i = 0; i < shown; i++) {
+      const q = pts[i]; const mv = q.k === 'carM' ? u * 0.012 : 0;
+      let x = ((q.x + mv * Math.cos(q.a)) % 1) * w, y = 160 + ((q.y + mv * Math.sin(q.a) + 1) % 1) * (h - 170);
+      if (switched) { x = w / 2 + (x - w / 2) * 1.5; y = (150 + h) / 2 + (y - (150 + h) / 2) * 1.5; }
+      drawCar(x, y, q.a + Math.PI / 2, q.k, 20);
+    }
+    // cluster bubbles when all vehicles
+    if (!switched) [[0.25, 0.3, 86], [0.7, 0.45, 124], [0.4, 0.75, 57]].forEach(([fx, fy, n], i) => {
+      const a = O(P(u, 3.0 + i * 0.2, 3.4 + i * 0.2)); if (a <= 0) return;
+      ctx.globalAlpha = a; circle(fx * w, 150 + fy * (h - 150), 30, 'rgba(0,112,128,.85)'); txt(String(n), fx * w, 156 + fy * (h - 150), 16, '#fff', 800, 'center'); ctx.globalAlpha = 1;
+    });
+    ctx.restore();
+    // bottom bar total
+    shadowBox(16, h - 110, w - 32, 82, 16, '#fff', 20, 4);
+    txt(switched ? 'Ahmed Traders — 14 vehicles' : 'All customers\' vehicles', 34, h - 76, 16, C.grey, 700);
+    txt(switched ? '9 moving now' : `${total} vehicles live`, 34, h - 46, 22, C.ink, 900);
+  }
+  // bottom sheet: customer picker
+  const so = O(P(u, 5.3, 5.7)) * (1 - E(P(u, 6.4, 6.75)));
+  if (so > 0.01) {
+    ctx.fillStyle = `rgba(15,23,42,${0.4 * so})`; ctx.fillRect(0, 0, w, h);
+    const sy = h - 560 * so; box(0, sy, w, 600, 26, '#fff');
+    box(w / 2 - 24, sy + 10, 48, 5, 3, '#CBD5E1');
+    txt('My customers', w / 2, sy + 52, 22, C.ink, 900, 'center');
+    box(16, sy + 70, w - 32, 44, 12, '#F1F5F9'); txt('🔍  Name, username, email or phone', 30, sy + 98, 14, '#94A3B8', 500);
+    box(16, sy + 124, w - 32, 60, 12, '#E6F4F5'); txt('My vehicles (0)', 70, sy + 150, 16, C.ink, 800); txt('Khan Trackers', 70, sy + 172, 13, C.grey, 600);
+    circle(40, sy + 154, 16, '#CCE7EA');
+    box(16, sy + 190, w - 32, 60, 12, '#fff'); circle(40, sy + 220, 16, '#EDE9FE'); txt('All, with customers\' vehicles (612)', 70, sy + 216, 15, C.ink, 800); txt('Every vehicle of you and your customers', 70, sy + 238, 12, C.grey, 600);
+    txt('CUSTOMERS', 20, sy + 280, 13, C.grey, 800);
+    CUSTS.slice(0, 4).forEach(([nm, v], i) => {
+      const y = sy + 292 + i * 62, hl = i === 0 && u >= 6.2;
+      box(16, y, w - 32, 56, 12, hl ? '#E6F4F5' : '#fff'); circle(40, y + 28, 16, '#DBEAFE');
+      txt(`${nm} (${v})`, 70, y + 26, 16, C.ink, 800); txt('03XX-XXXXXXX', 70, y + 46, 12, C.grey, 600); txt('›', w - 36, y + 34, 22, C.grey, 600);
+    });
+  }
+  // switched banner
+  const ba = K.fade(u, 6.6, 6.9, 7.7, 8.2);
+  if (ba > 0.01) { ctx.save(); ctx.globalAlpha = ba; shadowBox(16, 112 + (1 - O(P(u, 6.6, 6.9))) * -30, w - 32, 54, 12, '#16A34A', 16, 4);
+    txt('✓  Switched to Ahmed Traders', w / 2, 146 + (1 - O(P(u, 6.6, 6.9))) * -30, 17, '#fff', 800, 'center'); ctx.restore(); }
+}
+const S6ptr = [[0, 330, 700], [2.1, 345, 200], [2.4, 345, 200], [4.7, 365, 85], [5.15, 365, 85], [5.9, 200, 670], [6.25, 200, 672], [8, 260, 760]];
+const S6clicks = [2.35, 5.15, 6.25];
+function scene6(u) {
+  uiBg(u + 33, 0.03);
+  const pw = 420, ph = pw * 2.08, enter = O(P(u, 0, 0.6));
+  const px = 1180 + (1 - enter) * 400, py = 178;
+  const tilt = -0.03 + 0.015 * Math.sin(u * 0.8);
+  ctx.save(); ctx.globalAlpha = enter;
+  K.phone(ctx, px, py, pw, (c2, w, h) => dealerScreen(w, h, u), { tilt });
+  ctx.restore();
+  // pointer (phone-local → screen, ignoring the tiny tilt)
+  const [lx, ly] = path(S6ptr, u); const b = pw * 0.035;
+  const cxp = px + pw / 2, cyp = py + ph / 2; let sx = px + b + lx - cxp, sy = py + b + ly - cyp;
+  const rx = cxp + sx * Math.cos(tilt) - sy * Math.sin(tilt), ry = cyp + sx * Math.sin(tilt) + sy * Math.cos(tilt);
+  if (u > 0.6) K.pointer(ctx, rx, ry, u, lastClick(S6clicks, u), { kind: 'tap', S: 1 });
+  // callouts on the left
+  [['48', 'customers', '👥', 0.4], ['612', 'vehicles on one map', '🚗', 2.7], ['1 tap', 'enter any customer\'s account', '👆', 5.4]].forEach(([big, small, ic, t0], i) => {
+    const a = O(P(u, t0, t0 + 0.5)); if (a <= 0) return; const y = 300 + i * 220;
+    ctx.save(); ctx.globalAlpha = a; ctx.translate(-60 * (1 - a), 0);
+    shadowBox(200, y, 760, 170, 28, 'rgba(255,255,255,.97)', 40, 14);
+    circle(290, y + 85, 54, i === 2 ? C.orange : C.teal); txt(ic, 290, y + 102, 46, '#fff', 600, 'center');
+    let val = big; if (i === 0) val = String(Math.round(48 * O(P(u, t0, t0 + 1.2)))); if (i === 1) val = String(Math.round(612 * O(P(u, t0, t0 + 1.5))));
+    txt(val, 380, y + 92, 64, C.ink, 900); txt(small, 380, y + 135, 28, C.grey, 700);
+    ctx.restore();
+  });
+  cap(u, 8, 'Har customer ka account aik tap par');
+}
+
+// ======================= SCENE 7: control (41–49) =======================
+const EXP = [['Civic 19', 'Bilal Goods', '2 days'], ['Corolla 22', 'City Cabs', '3 days'], ['TRK-07 Hino', 'Rana Logistics', '5 days'], ['Mehran 08', 'Hassan Rent a Car', '6 days'], ['Shehzore 11', 'Malik Builders', '7 days']];
+const RENEW_T = [3.0, 3.8, 4.6];
+const S7ptr = [[0, 900, 900], [0.8, 560, 420], [1.0, 560, 420], [1.6, 560, 560], [1.8, 560, 560], [2.7, 1170, 455], [3.0, 1170, 455], [3.5, 1170, 565], [3.8, 1170, 565], [4.3, 1170, 675], [4.6, 1170, 675], [6, 1700, 990], [8, 1720, 1010]];
+const S7clicks = [0.95, 1.75, 3.0, 3.8, 4.6];
+function card(x, y, w, h, u, t0, title, sub) {
+  const a = O(P(u, t0, t0 + 0.5)); ctx.translate(0, (1 - a) * 60); ctx.globalAlpha = a;
+  shadowBox(x, y, w, h, 24, '#fff', 40, 14);
+  txt(title, x + 32, y + 52, 26, C.ink, 900); if (sub) txt(sub, x + 32, y + 82, 17, C.grey, 600);
+}
+function scene7(u) {
+  uiBg(u + 41);
+  const z = 1.0 + 0.03 * P(u, 0, 8);
+  ctx.save(); ctx.translate(W / 2, H / 2); ctx.scale(z, z); ctx.translate(-W / 2, -H / 2);
+  // left: alert switches
+  ctx.save(); card(100, 210, 560, 660, u, 0, 'Alerts for all customers', '48 customers • 612 vehicles');
+  const smsOn = E(P(u, 0.95, 1.15)), waOn = E(P(u, 1.75, 1.95));
+  [['SMS alerts', 'Ignition, overspeed, geofence, power cut', '#2563EB', '✉', smsOn], ['WhatsApp alerts', 'Same alerts on WhatsApp (Pakistan time)', '#16A34A', '💬', waOn], ['App push alerts', 'Always on, free', C.teal, '🔔', 1]].forEach(([n, d, col, ic, k], i) => {
+    const y = 330 + i * 120; box(124, y, 512, 100, 16, '#F8FAFC', '#E2E8F0');
+    circle(178, y + 50, 30, col); txt(ic, 178, y + 60, 26, '#fff', 600, 'center');
+    txt(n, 226, y + 44, 21, C.ink, 800); txt(d, 226, y + 72, 14, C.grey, 600);
+    txt(k > 0.5 ? 'ON' : 'OFF', 520, y + 58, 15, k > 0.5 ? '#16A34A' : C.grey, 900, 'right');
+    toggle(536, y + 30, k > 0.5, k, 1.2);
+  });
+  const sent = Math.round(1284 * O(P(u, 2.0, 6.5)));
+  box(124, 752, 512, 84, 16, '#FFF7ED'); txt('Alerts sent today', 150, 802, 19, '#9A3412', 700); txt(sent.toLocaleString('en-US'), 610, 808, 34, C.orange, 900, 'right');
+  ctx.restore();
+  // middle: expiring list
+  ctx.save(); card(700, 210, 600, 660, u, 0.2, 'Expiring in 7 days', 'Renew before the tracking stops');
+  EXP.forEach(([v, cst, d], i) => {
+    const y = 312 + i * 106, done = i < 3 && u >= RENEW_T[i] + 0.05, k = done ? K.back(P(u, RENEW_T[i] + 0.05, RENEW_T[i] + 0.4)) : 0;
+    box(724, y, 552, 96, 16, done ? '#ECFDF5' : '#F8FAFC', done ? '#86EFAC' : '#E2E8F0');
+    txt(v, 750, y + 40, 20, C.ink, 800); txt(cst, 750, y + 70, 15, C.grey, 600);
+    box(985, y + 32, 96, 32, 16, done ? '#DCFCE7' : '#FFEDD5'); txt(done ? '+1 year' : d, 1033, y + 54, 14, done ? '#166534' : '#C2410C', 800, 'center');
+    if (done) { ctx.save(); ctx.translate(1180, y + 48); ctx.scale(k, k); box(-74, -24, 148, 48, 24, '#16A34A'); txt('Renewed ✓', 0, 7, 16, '#fff', 800, 'center'); ctx.restore(); }
+    else { const pr = i < 3 && u >= RENEW_T[i] - 0.1 && u < RENEW_T[i] + 0.05; box(1106, y + 24, 148, 48, 24, pr ? '#C2410C' : C.orange); txt('Renew', 1180, y + 55, 17, '#fff', 800, 'center'); }
+  });
+  ctx.restore();
+  // right: renewals counter + chart
+  ctx.save(); card(1340, 210, 480, 660, u, 0.4, 'Renewals this month', '');
+  let n = Math.round(20 * O(P(u, 0.6, 2.6))); RENEW_T.forEach((t) => { if (u >= t + 0.05) n++; });
+  const bump = Math.max(0, ...RENEW_T.map((t) => (u >= t + 0.05 ? 1 - P(u, t + 0.05, t + 0.45) : 0)));
+  ctx.save(); ctx.translate(1580, 370); ctx.scale(1 + 0.15 * bump, 1 + 0.15 * bump); txt(String(n), 0, 40, 130, C.orange, 900, 'center'); ctx.restore();
+  txt('vehicles renewed', 1580, 460, 22, C.grey, 700, 'center');
+  const months = [['Jul', 12], ['Aug', 15], ['Sep', 14], ['Oct', 18], ['Nov', 19], ['Dec', n]];
+  months.forEach(([m, v], i) => {
+    const bh = 250 * v / 25 * O(P(u, 0.6 + i * 0.1, 1.4 + i * 0.1)), x = 1386 + i * 70;
+    box(x, 810 - bh, 46, bh, 8, i === 5 ? C.orange : '#99C9CE'); txt(m, x + 23, 840, 15, C.grey, 700, 'center');
+  });
+  ctx.restore();
+  // bottom strip: network
+  const na = O(P(u, 5.2, 5.7));
+  if (na > 0) { ctx.save(); ctx.globalAlpha = na; shadowBox(W / 2 - 520, 895 + (1 - na) * 30, 1040, 90, 45, 'rgba(6,20,30,.9)', 20, 6);
+    txt('👥 48 customers     🚗 612 vehicles     🟢 571 online     🔁 23 renewals', W / 2, 953 + (1 - na) * 30, 30, '#fff', 800, 'center'); ctx.restore(); }
+  ctx.restore();
+  const [px, py] = path(S7ptr, u); K.pointer(ctx, W / 2 + (px - W / 2) * z, H / 2 + (py - H / 2) * z, u, lastClick(S7clicks, u), { kind: 'mouse', S: 1 });
+  cap(u, 8, 'Alerts, renewals aur poora network — aap ke control mein');
+}
+
+// ======================= timeline =======================
+const SCENES = [
+  [0, 7, scene1],
+  [7, 10, (u) => { K.logo(ctx, W, H, u, { tagline: 'Apna tracking business — XMart Track ke saath', dur: 3 }); }],
+  [10, 17, scene3], [17, 25, scene4], [25, 33, scene5], [33, 41, scene6], [41, 49, scene7],
+  [49, 58, (u) => K.endCard(ctx, W, H, u, { headline: 'XMart Track dealer banein', sub: 'Web • Android • iPhone', cta: 'xmarttrack.site', small: 'Dealer portal  •  SMS setup  •  Renewals' })],
+];
+const XF = 0.4; // cross-fade length
+window.render = (t) => {
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+  const i = SCENES.findIndex(([a, b]) => t >= a && t < b); const idx = i < 0 ? SCENES.length - 1 : i;
+  const [a, b, fn] = SCENES[idx];
+  ctx.save(); fn(t - a); ctx.restore();
+  const nx = SCENES[idx + 1];
+  if (nx && idx > 0 && t > b - XF) { // cross-fade (scene 1 ends in the kit's white flash instead)
+    ctx.save(); ctx.globalAlpha = P(t, b - XF, b); nx[2](t - nx[0]); ctx.restore();
+    // quick light sweep
+    const k = P(t, b - XF, b); ctx.save(); ctx.globalAlpha = 0.25 * Math.sin(Math.PI * k); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H); ctx.restore();
+  }
+  if (idx === 1) { const k = 1 - P(t, 7, 7.35); if (k > 0) { ctx.fillStyle = `rgba(255,255,255,${0.85 * k})`; ctx.fillRect(0, 0, W, H); } }
+};
+</script></body></html>

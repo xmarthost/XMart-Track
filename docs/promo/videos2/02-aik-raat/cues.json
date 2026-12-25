@@ -1,0 +1,9 @@
+{"calm_until": 8, "breaks": [[12, 24]], "end_hit": 52.3,
+ "fx": [[0.2, "whoosh_down"], [3.0, "whoosh_down"], [5.6, "whoosh"], [6.5, "hit"],
+        [9.6, "whoosh_down"], [10.0, "click"], [10.5, "click"], [11.0, "click"], [11.5, "click"], [12.0, "click"],
+        [12.3, "heartbeat"], [13.2, "heartbeat"], [14.1, "heartbeat"], [14.6, "whoosh"], [15.0, "heartbeat"],
+        [15.9, "heartbeat"], [16.8, "heartbeat"], [17.7, "heartbeat"],
+        [18.5, "alarm"], [18.8, "ding"], [21.0, "ding"], [22.0, "ding"], [23.3, "click"], [23.9, "whoosh"],
+        [26.2, "ding"], [32.15, "click"], [34.0, "click"], [35.65, "power_down"], [36.0, "ding"],
+        [38.8, "whoosh"], [41.2, "ding"], [42.7, "hit"],
+        [45.0, "whoosh"], [45.6, "ding"], [46.8, "ding"], [48.0, "ding"], [49.2, "ding"], [51.8, "whoosh"]]}

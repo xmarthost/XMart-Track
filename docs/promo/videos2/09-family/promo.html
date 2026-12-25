@@ -1,0 +1,785 @@
+<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;overflow:hidden;background:#000}</style></head>
+<body><canvas id="c"></canvas>
+<script src="../shared/d3.min.js"></script><script src="../shared/topojson-client.min.js"></script>
+<script src="../shared/world50.js"></script><script src="../shared/kit.js"></script>
+<script>
+/* XMart Track promo 9 — "Fikr Khatam" (family safety, Roman Urdu), 1080x1920, 56 s. */
+const c = document.getElementById('c'); c.width = innerWidth; c.height = innerHeight;
+const ctx = c.getContext('2d'), W = c.width, H = c.height, S = W / 1080;
+const V = '../shared/assets/';
+window.READY = KIT.load({ carTop: V + 'vehicles/sedan-white.png', carMove: V + 'car-moving@2x.png', carStatic: V + 'car-static@2x.png' });
+const K = KIT, C = K.C, { prog, ease, out, back, lerp, clamp, rr } = K;
+const fade = (t, a, b, fi = 0.4, fo = 0.4) => Math.min(prog(t, a, a + fi), 1 - prog(t, b - fo, b));
+
+// ---------------------------------------------------------------- generic helpers
+function txt(s, x, y, size, color = '#0F172A', weight = 700, align = 'left', alpha = 1) {
+  ctx.save(); ctx.globalAlpha *= alpha; K.font(ctx, size, weight); ctx.fillStyle = color; ctx.textAlign = align; ctx.textBaseline = 'alphabetic';
+  ctx.fillText(s, x, y); ctx.restore();
+}
+function circle(x, y, r, fill, stroke, lw) { ctx.beginPath(); ctx.arc(x, y, r, 0, 6.283); if (fill) { ctx.fillStyle = fill; ctx.fill(); } if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw || 2; ctx.stroke(); } }
+function pinIcon(x, y, r, color) {
+  ctx.save(); ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y - r * 1.2, r, Math.PI * 0.85, Math.PI * 0.15); ctx.lineTo(x, y + r * 0.2); ctx.closePath(); ctx.fill();
+  circle(x, y - r * 1.2, r * 0.42, '#fff'); ctx.restore();
+}
+function checkIcon(x, y, r, bg = '#16A34A', lw = 0.22) {
+  circle(x, y, r, bg); ctx.save(); ctx.strokeStyle = '#fff'; ctx.lineWidth = r * lw; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.beginPath(); ctx.moveTo(x - r * 0.45, y + r * 0.02); ctx.lineTo(x - r * 0.12, y + r * 0.35); ctx.lineTo(x + r * 0.5, y - r * 0.32); ctx.stroke(); ctx.restore();
+}
+function phoneIcon(x, y, r, color = '#fff') { // handset
+  ctx.save(); ctx.translate(x, y); ctx.rotate(-0.75); ctx.fillStyle = color;
+  rr(ctx, -r * 0.22, -r * 0.75, r * 0.44, r * 1.5, r * 0.2); ctx.fill();
+  rr(ctx, -r * 0.5, -r * 0.8, r * 0.75, r * 0.38, r * 0.15); ctx.fill(); rr(ctx, -r * 0.5, r * 0.42, r * 0.75, r * 0.38, r * 0.15); ctx.fill();
+  ctx.restore();
+}
+function warnIcon(x, y, r, color = '#fff') {
+  ctx.save(); ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r * 1.05, y + r * 0.8); ctx.lineTo(x - r * 1.05, y + r * 0.8); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#DC2626'; rr(ctx, x - r * 0.1, y - r * 0.45, r * 0.2, r * 0.75, r * 0.1); ctx.fill(); circle(x, y + r * 0.52, r * 0.12, '#DC2626'); ctx.restore();
+}
+/* caption (Roman Urdu), wrapped, top area (below the top 10 %) */
+function caption(t, a, b, main, sub = '') {
+  const al = fade(t, a, b, 0.45, 0.35); if (al <= 0.01) return;
+  const size = 62 * S, maxW = W * 0.84; K.font(ctx, size, 900);
+  const words = main.split(' '), lines = []; let cur = '';
+  for (const w of words) { const s = cur ? cur + ' ' + w : w; if (ctx.measureText(s).width > maxW && cur) { lines.push(cur); cur = w; } else cur = s; }
+  lines.push(cur);
+  let bw = Math.max(...lines.map((l) => ctx.measureText(l).width));
+  K.font(ctx, 34 * S, 600); if (sub) bw = Math.max(bw, ctx.measureText(sub).width);
+  bw += 100 * S; const lh = size * 1.2, bh = lines.length * lh + (sub ? 56 * S : 0) + 46 * S;
+  const y = H * 0.105 + (1 - out(prog(t, a, a + 0.45))) * -24 * S;
+  ctx.save(); ctx.globalAlpha = al; ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = 30 * S;
+  ctx.fillStyle = 'rgba(6,24,32,.86)'; rr(ctx, W / 2 - bw / 2, y, bw, bh, 28 * S); ctx.fill(); ctx.shadowBlur = 0;
+  ctx.fillStyle = C.orange; rr(ctx, W / 2 - bw / 2, y, 12 * S, bh, 6 * S); ctx.fill();
+  K.font(ctx, size, 900); ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
+  lines.forEach((l, i) => ctx.fillText(l, W / 2, y + 26 * S + size * 0.92 + i * lh));
+  if (sub) { K.font(ctx, 34 * S, 600); ctx.fillStyle = '#9FE3EA'; ctx.fillText(sub, W / 2, y + 26 * S + size * 0.92 + lines.length * lh + 10 * S); }
+  ctx.restore();
+}
+/* path utilities */
+function plen(pts) { let L = 0; for (let i = 1; i < pts.length; i++) L += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); return L; }
+function along(pts, k) {
+  const L = plen(pts) * clamp(k); let acc = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const [x0, y0] = pts[i - 1], [x1, y1] = pts[i], d = Math.hypot(x1 - x0, y1 - y0);
+    if (acc + d >= L || i === pts.length - 1) { const q = d ? clamp((L - acc) / d) : 0; return { x: lerp(x0, x1, q), y: lerp(y0, y1, q), a: Math.atan2(y1 - y0, x1 - x0), i }; }
+    acc += d;
+  }
+}
+function subPath(pts, k) { const p = along(pts, k); return [...pts.slice(0, p.i), [p.x, p.y]]; }
+/* rounded corners for car movement (smooths the polyline) */
+function smooth(pts, r = 60) {
+  const o = [pts[0]];
+  for (let i = 1; i < pts.length - 1; i++) {
+    const [ax, ay] = pts[i - 1], [bx, by] = pts[i], [cx2, cy2] = pts[i + 1];
+    const d1 = Math.hypot(bx - ax, by - ay), d2 = Math.hypot(cx2 - bx, cy2 - by), rr1 = Math.min(r, d1 / 2, d2 / 2);
+    const p1 = [bx - (bx - ax) / d1 * rr1, by - (by - ay) / d1 * rr1], p2 = [bx + (cx2 - bx) / d2 * rr1, by + (cy2 - by) / d2 * rr1];
+    for (let k = 0; k <= 8; k++) { const q = k / 8; const x = (1 - q) * (1 - q) * p1[0] + 2 * (1 - q) * q * bx + q * q * p2[0], y = (1 - q) * (1 - q) * p1[1] + 2 * (1 - q) * q * by + q * q * p2[1]; o.push([x, y]); }
+  }
+  o.push(pts[pts.length - 1]); return o;
+}
+
+// ---------------------------------------------------------------- the city map (map units 0..1000 x 0..1600)
+const VROADS = [120, 380, 640, 880], HROADS = [150, 470, 820, 1150, 1450];
+const PLACES = {
+  home: [120, 1450], uni: [880, 150], market: [640, 1150], office: [380, 820],
+};
+const ROUTE_AM = smooth([[120, 1450], [120, 1150], [380, 1150], [380, 820], [640, 820], [640, 470], [880, 470], [880, 150]]);
+const ROUTE_PM = smooth([[880, 150], [880, 470], [640, 470], [640, 1150], [380, 1150], [120, 1150], [120, 1450]]);
+const ROUTE_DAY = smooth([[120, 1450], [120, 1150], [380, 1150], [380, 820], [640, 820], [640, 470], [880, 470], [880, 150], [880, 470], [640, 470], [640, 1150], [380, 1150], [120, 1150], [120, 1450]]);
+const ROAD_NAMES = [['Canal Road', 'h', 820], ['Main Boulevard', 'h', 470], ['Jail Road', 'v', 640], ['Ferozepur Road', 'v', 380], ['College Road', 'h', 1150]];
+K.seed(42);
+const BLD = []; // building footprints per block
+for (let i = -1; i < VROADS.length; i++) for (let j = -1; j < HROADS.length; j++) {
+  const x0 = i < 0 ? -400 : VROADS[i], x1 = i + 1 < VROADS.length ? VROADS[i + 1] : 1400, y0 = j < 0 ? -400 : HROADS[j], y1 = j + 1 < HROADS.length ? HROADS[j + 1] : 2000;
+  const park = (i === 2 && j === -1) || (i === 0 && j === 2) || (i === 3 && j === 3);
+  BLD.push({ x0: x0 + 22, y0: y0 + 22, x1: x1 - 22, y1: y1 - 22, park, hs: Array.from({ length: 7 }, () => [K.rnd(), K.rnd(), 30 + K.rnd() * 60, 24 + K.rnd() * 50]) });
+}
+/* draw map into rect (0,0,w,h) — cam: {x,y,z} map coords at centre and pixels per map unit; dark for night */
+function drawMap(w, h, cam, dark = false) {
+  const tx = (x) => (x - cam.x) * cam.z + w / 2, ty = (y) => (y - cam.y) * cam.z + h / 2, z = cam.z;
+  ctx.fillStyle = dark ? '#1B2430' : '#EEF1F4'; ctx.fillRect(0, 0, w, h);
+  for (const b of BLD) {
+    const x = tx(b.x0), y = ty(b.y0), bw = (b.x1 - b.x0) * z, bh = (b.y1 - b.y0) * z;
+    if (x > w || y > h || x + bw < 0 || y + bh < 0) continue;
+    if (b.park) { ctx.fillStyle = dark ? '#1F3A2C' : '#CDEBC8'; rr(ctx, x, y, bw, bh, 10 * z); ctx.fill(); continue; }
+    ctx.fillStyle = dark ? '#222D3B' : '#E2E7EC'; rr(ctx, x, y, bw, bh, 8 * z); ctx.fill();
+    ctx.fillStyle = dark ? '#2A3646' : '#D5DCE3';
+    for (const [u, v, a, bb] of b.hs) { const hx = x + u * Math.max(0, bw - a * z), hy = y + v * Math.max(0, bh - bb * z); ctx.fillRect(hx, hy, Math.min(a * z, bw), Math.min(bb * z, bh)); }
+  }
+  const rw = 26 * z;
+  ctx.lineCap = 'butt';
+  for (const pass of [0, 1]) {
+    ctx.strokeStyle = pass ? (dark ? '#3A4A5E' : '#FFFFFF') : (dark ? '#101820' : '#CBD3DC'); ctx.lineWidth = pass ? rw : rw + 4 * z;
+    ctx.beginPath();
+    for (const x of VROADS) { ctx.moveTo(tx(x), ty(-400)); ctx.lineTo(tx(x), ty(2000)); }
+    for (const y of HROADS) { ctx.moveTo(tx(-400), ty(y)); ctx.lineTo(tx(1400), ty(y)); }
+    ctx.stroke();
+  }
+  // canal (diagonal water)
+  ctx.strokeStyle = dark ? '#1E4A6E' : '#A9D4F0'; ctx.lineWidth = 14 * z; ctx.beginPath(); ctx.moveTo(tx(-400), ty(760)); ctx.lineTo(tx(1400), ty(790)); ctx.stroke();
+  // road names
+  K.font(ctx, Math.max(9, 15 * z), 600); ctx.fillStyle = dark ? '#8EA0B5' : '#7B8794'; ctx.textAlign = 'center';
+  for (const [n, d, p] of ROAD_NAMES) {
+    ctx.save();
+    if (d === 'h') { ctx.translate(tx(270), ty(p) + 5 * z); } else { ctx.translate(tx(p) + 5 * z, ty(1000)); ctx.rotate(-Math.PI / 2); }
+    ctx.fillText(n, 0, 0); ctx.restore();
+  }
+  return { tx, ty };
+}
+function placeLabel(m, key, name, color, z, alpha = 1) {
+  const [px, py] = PLACES[key]; const x = m.tx(px), y = m.ty(py);
+  ctx.save(); ctx.globalAlpha *= alpha; pinIcon(x, y - 6 * z, 13 * z, color);
+  K.font(ctx, 15 * z, 800); const tw = ctx.measureText(name).width + 18 * z;
+  ctx.fillStyle = '#fff'; ctx.shadowColor = 'rgba(0,0,0,.2)'; ctx.shadowBlur = 6 * z; rr(ctx, x - tw / 2, y - 60 * z, tw, 24 * z, 12 * z); ctx.fill(); ctx.shadowBlur = 0;
+  ctx.fillStyle = '#0F172A'; ctx.textAlign = 'center'; ctx.fillText(name, x, y - 42 * z); ctx.restore();
+}
+function carOnMap(x, y, ang, size, img = 'carMove') {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(ang + Math.PI / 2);
+  ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = size * 0.2;
+  if (K.img[img]) ctx.drawImage(K.img[img], -size / 2, -size / 2, size, size); ctx.restore();
+}
+
+// ---------------------------------------------------------------- app screen pieces (design in 390-pt units)
+const ICON_SZ = 26;
+function appStatusBar(vw, time, dark = false) {
+  txt(time, 24, 26, 15, dark ? '#fff' : '#0F172A', 700); txt('4G ▮▮▮ 92%', vw - 22, 26, 13, dark ? '#fff' : '#0F172A', 700, 'right');
+}
+function appHeader(vw, tab = 'Map') {
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, vw, 118);
+  appStatusBar(vw, '7:38');
+  if (K.img.icon) { ctx.save(); rr(ctx, 20, 44, ICON_SZ, ICON_SZ, 7); ctx.clip(); ctx.drawImage(K.img.icon, 20, 44, ICON_SZ, ICON_SZ); ctx.restore(); }
+  txt('XMart Track', 54, 64, 17, '#0F172A', 800);
+  circle(vw - 56, 56, 9, null, '#0F172A', 2); txt('+', vw - 26, 63, 22, '#0F172A', 600, 'center');
+  txt('List', vw * 0.27, 101, 14, tab === 'List' ? C.teal : '#64748B', 700, 'center');
+  txt('Map', vw * 0.73, 101, 14, tab === 'Map' ? C.teal : '#64748B', 700, 'center');
+  ctx.fillStyle = C.teal; ctx.fillRect(tab === 'Map' ? vw * 0.55 : vw * 0.09, 112, vw * 0.36, 3);
+  ctx.fillStyle = '#E2E8F0'; ctx.fillRect(0, 117, vw, 1);
+}
+function badge(x, y, label, color, size = 12, align = 'right') {
+  K.font(ctx, size, 800); const tw = ctx.measureText(label).width + size * 1.4, h = size * 1.9;
+  const x0 = align === 'right' ? x - tw : x;
+  ctx.fillStyle = color + '22'; rr(ctx, x0, y - h * 0.72, tw, h, h / 2); ctx.fill();
+  ctx.fillStyle = color; ctx.textAlign = 'left'; ctx.fillText(label, x0 + size * 0.7, y);
+}
+function vehicleCard(vw, y, { speed, km, status = 'Moving', where = 'Canal Road, Lahore', engine = 'ON' }) {
+  const col = status === 'Moving' ? C.moving : status === 'Static' ? C.stopped : C.idle;
+  ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.18)'; ctx.shadowBlur = 16; ctx.fillStyle = '#fff'; rr(ctx, 0, y, vw, 260, 22); ctx.fill(); ctx.restore();
+  ctx.fillStyle = '#CBD5E1'; rr(ctx, vw / 2 - 20, y + 8, 40, 4, 2); ctx.fill();
+  circle(38, y + 46, 20, col + '22', col, 2.5);
+  if (K.img.carMove) ctx.drawImage(status === 'Moving' ? K.img.carMove : K.img.carStatic, 24, y + 32, 28, 28);
+  txt('Corolla 22', 68, y + 44, 19, '#0F172A', 800); txt('ACC ON · ' + where, 68, y + 64, 12, '#64748B', 600);
+  badge(vw - 16, y + 44, status, col, 13);
+  const st = [[String(speed), 'km/h'], [km, 'km today'], [engine, 'Engine']];
+  st.forEach(([v, l], i) => {
+    const bx = 14 + i * ((vw - 28) / 3), bw = (vw - 28) / 3 - 8;
+    ctx.fillStyle = '#F1F5F9'; rr(ctx, bx, y + 84, bw, 62, 10); ctx.fill();
+    txt(v, bx + bw / 2, y + 116, 20, i === 2 ? C.moving : '#0F172A', 800, 'center'); txt(l, bx + bw / 2, y + 136, 11, '#64748B', 600, 'center');
+  });
+  const btn = [['Geofence', '#F97316'], ['Playback', '#2563EB'], ['Commands', C.teal], ['Navigate', '#475569'], ['More', '#7C3AED']];
+  btn.forEach(([n, col2], i) => {
+    const bw = (vw - 28 - 16) / 5, bx = 14 + i * (bw + 4);
+    ctx.fillStyle = col2; rr(ctx, bx, y + 158, bw, 62, 10); ctx.fill();
+    circle(bx + bw / 2, y + 180, 7, null, '#fff', 2); txt(n, bx + bw / 2, y + 208, 10, '#fff', 700, 'center');
+  });
+}
+/* notification banner at top of a phone screen */
+function notif(vw, y, alpha, title, body, color = C.teal, iconKind = 'pin') {
+  if (alpha <= 0.01) return;
+  ctx.save(); ctx.globalAlpha *= alpha; ctx.shadowColor = 'rgba(0,0,0,.28)'; ctx.shadowBlur = 20; ctx.shadowOffsetY = 6;
+  ctx.fillStyle = 'rgba(255,255,255,.97)'; rr(ctx, 10, y, vw - 20, 92, 20); ctx.fill(); ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+  if (K.img.icon) { ctx.save(); rr(ctx, 24, y + 14, 22, 22, 6); ctx.clip(); ctx.drawImage(K.img.icon, 24, y + 14, 22, 22); ctx.restore(); }
+  txt('XMART TRACK', 54, y + 30, 11, '#64748B', 700); txt('now', vw - 26, y + 30, 11, '#64748B', 600, 'right');
+  circle(36, y + 62, 12, color); if (iconKind === 'pin') pinIcon(36, y + 70, 5.5, '#fff'); else if (iconKind === 'warn') warnIcon(36, y + 63, 7); else checkIcon(36, y + 62, 12, color);
+  txt(title, 56, y + 58, 14, '#0F172A', 800); txt(body, 56, y + 78, 12.5, '#334155', 600);
+  ctx.restore();
+}
+/* phone with an app screen drawn in 390-pt units */
+function appPhone(x, y, w, drawFn, opts = {}) {
+  K.phone(ctx, x, y, w, (cx2, sw, sh) => { const sc = sw / 390; ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0)'; ctx.shadowOffsetY = 0; ctx.shadowBlur = 0; ctx.scale(sc, sc); drawFn(390, sh / sc); ctx.restore(); }, opts);
+}
+
+// ---------------------------------------------------------------- flat illustration pieces
+const SKIN = '#C98A62', SKIN2 = '#B07450', HAIR = '#1E1414';
+function person(x, y, s, { body = '#8B2252', dupatta = null, hair = HAIR, smile = 0.5, look = 0, male = false, beard = false, eyesClosed = 0 } = {}) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
+  // body (shoulders/torso)
+  ctx.fillStyle = body; ctx.beginPath(); ctx.moveTo(-95, 260); ctx.bezierCurveTo(-100, 120, -70, 80, 0, 78); ctx.bezierCurveTo(70, 80, 100, 120, 95, 260); ctx.closePath(); ctx.fill();
+  if (male) { ctx.fillStyle = 'rgba(255,255,255,.18)'; ctx.beginPath(); ctx.moveTo(-14, 80); ctx.lineTo(0, 120); ctx.lineTo(14, 80); ctx.closePath(); ctx.fill(); }
+  // neck
+  ctx.fillStyle = SKIN2; rr(ctx, -16, 40, 32, 46, 10); ctx.fill();
+  // head
+  if (dupatta) { ctx.fillStyle = dupatta; ctx.beginPath(); ctx.ellipse(0, -2, 64, 72, 0, Math.PI * 1.0, Math.PI * 2); ctx.lineTo(66, 40); ctx.quadraticCurveTo(80, 110, 70, 170); ctx.lineTo(40, 120); ctx.lineTo(-40, 120); ctx.lineTo(-70, 170); ctx.quadraticCurveTo(-80, 110, -66, 40); ctx.closePath(); ctx.fill(); }
+  ctx.fillStyle = SKIN; ctx.beginPath(); ctx.ellipse(0, 4, 50, 58, 0, 0, 6.283); ctx.fill();
+  ctx.fillStyle = hair;
+  if (!dupatta) { ctx.beginPath(); ctx.ellipse(0, -26, 54, 36, 0, Math.PI, 0); ctx.fill(); if (!male) { rr(ctx, -56, -26, 18, 90, 9); ctx.fill(); rr(ctx, 38, -26, 18, 90, 9); ctx.fill(); } }
+  else { ctx.beginPath(); ctx.ellipse(0, -30, 46, 24, 0, Math.PI, 0); ctx.fill(); ctx.fillStyle = dupatta; ctx.beginPath(); ctx.ellipse(0, -36, 62, 30, 0, Math.PI, 0); ctx.fill(); }
+  if (beard) { ctx.fillStyle = '#2A1E1A'; ctx.beginPath(); ctx.ellipse(0, 32, 44, 34, 0, 0, Math.PI); ctx.fill(); }
+  // face
+  const ex = look * 8;
+  ctx.fillStyle = '#1B1210';
+  if (eyesClosed > 0.5) { ctx.strokeStyle = '#1B1210'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(-18 + ex, 2, 8, 0.2, Math.PI - 0.2); ctx.arc(18 + ex, 2, 8, 0.2, Math.PI - 0.2); ctx.stroke(); }
+  else { circle(-18 + ex, 0, 6, '#1B1210'); circle(18 + ex, 0, 6, '#1B1210'); }
+  ctx.strokeStyle = '#7A3A2A'; ctx.lineWidth = 4.5; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(-14 + ex, 28); ctx.quadraticCurveTo(ex, 28 + 16 * smile, 14 + ex, 28); ctx.stroke();
+  if (smile > 0.6) { ctx.fillStyle = 'rgba(230,90,90,.25)'; circle(-30, 20, 9, 'rgba(230,90,90,.25)'); circle(30, 20, 9, 'rgba(230,90,90,.25)'); }
+  ctx.restore();
+}
+function sideCar(x, y, s, t, { color = '#F8FAFC', speed = 1, dir = 1, lights = false } = {}) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(s * dir, s);
+  ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(0, 52, 190, 14, 0, 0, 6.283); ctx.fill();
+  // body
+  ctx.fillStyle = color; ctx.strokeStyle = 'rgba(0,0,0,.18)'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(-185, 30); ctx.lineTo(-185, -4); ctx.quadraticCurveTo(-180, -24, -140, -28); ctx.lineTo(-80, -32);
+  ctx.quadraticCurveTo(-50, -78, 10, -80); ctx.lineTo(60, -80); ctx.quadraticCurveTo(100, -76, 130, -34); ctx.lineTo(170, -26);
+  ctx.quadraticCurveTo(192, -20, 190, 6); ctx.lineTo(188, 30); ctx.closePath(); ctx.fill(); ctx.stroke();
+  // windows
+  ctx.fillStyle = '#1E3A52'; ctx.beginPath(); ctx.moveTo(-66, -34); ctx.quadraticCurveTo(-42, -70, 8, -70); ctx.lineTo(24, -70); ctx.lineTo(24, -34); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(34, -34); ctx.lineTo(34, -70); ctx.lineTo(58, -70); ctx.quadraticCurveTo(92, -66, 116, -34); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.25)'; ctx.beginPath(); ctx.moveTo(-40, -36); ctx.lineTo(-20, -66); ctx.lineTo(-6, -66); ctx.lineTo(-26, -36); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,.15)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(28, -30); ctx.lineTo(28, 26); ctx.stroke();
+  ctx.fillStyle = '#94A3B8'; rr(ctx, 60, -12, 22, 5, 2); ctx.fill(); rr(ctx, -20, -12, 22, 5, 2); ctx.fill();
+  // lights
+  ctx.fillStyle = lights ? '#FFF3B0' : '#FDE68A'; rr(ctx, 172, -16, 16, 12, 4); ctx.fill();
+  ctx.fillStyle = '#EF4444'; rr(ctx, -186, -12, 10, 14, 3); ctx.fill();
+  if (lights) { const g = ctx.createLinearGradient(188, 0, 520, 0); g.addColorStop(0, 'rgba(255,240,170,.55)'); g.addColorStop(1, 'rgba(255,240,170,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(186, -12); ctx.lineTo(520, -60); ctx.lineTo(520, 50); ctx.closePath(); ctx.fill(); }
+  // wheels
+  for (const wx of [-112, 118]) {
+    circle(wx, 30, 34, '#111827'); circle(wx, 30, 18, '#CBD5E1');
+    ctx.save(); ctx.translate(wx, 30); ctx.rotate(t * speed * 14); ctx.strokeStyle = '#64748B'; ctx.lineWidth = 4;
+    for (let k = 0; k < 5; k++) { ctx.rotate(1.2566); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, 16); ctx.stroke(); } ctx.restore();
+  }
+  ctx.restore();
+}
+function bird(x, y, s, ph) { const f = Math.sin(ph) * 0.6; ctx.save(); ctx.translate(x, y); ctx.scale(s, s); ctx.strokeStyle = '#2B2340'; ctx.lineWidth = 3.2; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(-16, -8 * f); ctx.quadraticCurveTo(-8, -10 - 6 * f, 0, 0); ctx.quadraticCurveTo(8, -10 - 6 * f, 16, -8 * f); ctx.stroke(); ctx.restore(); }
+function skyline(baseY, s, col) { // generic Lahore-like skyline: domes, minarets, towers (not a real logo)
+  ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(0, baseY);
+  const parts = [[0, 60, 'b'], [70, 90, 'b'], [170, 40, 'm'], [215, 120, 'b'], [345, 70, 'd'], [430, 30, 'm'], [470, 210, 't'], [520, 90, 'b'], [620, 60, 'd'], [700, 26, 'm'], [735, 150, 'b'], [890, 80, 'd'], [990, 110, 'b']];
+  ctx.fill();
+  for (const [x0, w0, k] of parts) {
+    const x = x0 * s, w = w0 * s;
+    if (k === 'b') { const hh = (90 + (x0 * 7) % 90) * s; ctx.fillRect(x, baseY - hh, w, hh); }
+    if (k === 'd') { ctx.fillRect(x, baseY - 90 * s, w, 90 * s); ctx.beginPath(); ctx.ellipse(x + w / 2, baseY - 90 * s, w * 0.42, w * 0.5, 0, Math.PI, 0); ctx.fill(); ctx.fillRect(x + w / 2 - 2 * s, baseY - 90 * s - w * 0.5 - 22 * s, 4 * s, 24 * s); }
+    if (k === 'm') { ctx.fillRect(x + w * 0.2, baseY - 230 * s, w * 0.6, 230 * s); ctx.fillRect(x, baseY - 180 * s, w, 8 * s); ctx.fillRect(x, baseY - 120 * s, w, 8 * s);
+      ctx.beginPath(); ctx.moveTo(x + w * 0.1, baseY - 230 * s); ctx.lineTo(x + w / 2, baseY - 270 * s); ctx.lineTo(x + w * 0.9, baseY - 230 * s); ctx.fill(); }
+    if (k === 't') { // tall tapering tower
+      ctx.beginPath(); ctx.moveTo(x + w * 0.3, baseY); ctx.lineTo(x + w * 0.42, baseY - 330 * s); ctx.lineTo(x + w * 0.58, baseY - 330 * s); ctx.lineTo(x + w * 0.7, baseY); ctx.fill();
+      ctx.fillRect(x + w * 0.33, baseY - 340 * s, w * 0.34, 14 * s); ctx.beginPath(); ctx.ellipse(x + w / 2, baseY - 340 * s, w * 0.14, w * 0.18, 0, Math.PI, 0); ctx.fill();
+      ctx.fillRect(x + w / 2 - 2 * s, baseY - 400 * s, 4 * s, 40 * s); ctx.fillRect(x, baseY - 60 * s, w, 60 * s); }
+  }
+  ctx.fillRect(0, baseY - 2, W, H);
+}
+
+// ================================================================ SCENES
+/* 1 · 0–4 s  Dawn over Lahore, the daughter's car leaves the gate */
+function sDawn(u) {
+  const push = 1 + 0.06 * ease(prog(u, 0, 4));
+  ctx.save(); ctx.translate(W / 2, H * 0.62); ctx.scale(push, push); ctx.translate(-W / 2, -H * 0.62);
+  const g = ctx.createLinearGradient(0, 0, 0, H * 0.62);
+  g.addColorStop(0, '#2B2F6B'); g.addColorStop(0.45, '#C2607A'); g.addColorStop(0.78, '#FFA45C'); g.addColorStop(1, '#FFD59A');
+  ctx.fillStyle = g; ctx.fillRect(-100, -100, W + 200, H + 200);
+  // sun
+  const sy = H * 0.5 - 90 * S * ease(prog(u, 0, 4));
+  const sg = ctx.createRadialGradient(W * 0.62, sy, 10, W * 0.62, sy, 420 * S); sg.addColorStop(0, 'rgba(255,240,190,1)'); sg.addColorStop(0.18, 'rgba(255,214,140,.9)'); sg.addColorStop(1, 'rgba(255,170,90,0)');
+  ctx.fillStyle = sg; ctx.fillRect(0, 0, W, H);
+  circle(W * 0.62, sy, 80 * S, '#FFF1C8');
+  // clouds
+  ctx.fillStyle = 'rgba(255,220,200,.35)';
+  for (const [cx2, cy2, cw] of [[200, 420, 260], [820, 330, 320], [560, 560, 220]]) { const x = (cx2 + u * 14) * S; ctx.beginPath(); ctx.ellipse(x, cy2 * S, cw * S, 28 * S, 0, 0, 6.283); ctx.fill(); }
+  skyline(H * 0.6, S * 1.08, '#5A3A5E');
+  // birds
+  for (let i = 0; i < 7; i++) bird((140 + i * 110 + u * 60 + (i % 2) * 40) * S, (520 + (i * 37) % 90 - u * 12) * S, (0.9 + (i % 3) * 0.2) * S, u * 9 + i);
+  // street + house wall + gate (foreground)
+  ctx.fillStyle = '#3F3A4A'; ctx.fillRect(0, H * 0.6, W, H * 0.4);
+  const wy = H * 0.6;
+  ctx.fillStyle = '#E8C9A8'; ctx.fillRect(0, wy - 10 * S, W, 380 * S); // boundary wall of the house
+  ctx.fillStyle = '#D9B48E'; for (let x = 0; x < W; x += 120 * S) ctx.fillRect(x, wy - 10 * S, 6 * S, 380 * S);
+  ctx.fillStyle = '#C79F78'; ctx.fillRect(0, wy - 26 * S, W, 18 * S);
+  // gate opening
+  const gx = 170 * S, gw = 640 * S, gy = wy + 40 * S, gh = 330 * S; ctx.fillStyle = '#7C6A64'; ctx.fillRect(gx, gy, gw, gh);
+  ctx.fillStyle = '#9C8A80'; ctx.fillRect(gx, gy + gh - 40 * S, gw, 40 * S);
+  // plant + lamp
+  ctx.fillStyle = '#2F6B3A'; for (const px of [90, 900]) { ctx.beginPath(); ctx.ellipse(px * S, wy - 40 * S, 70 * S, 90 * S, 0, 0, 6.283); ctx.fill(); }
+  // car rolls out from gate to the right
+  const k = ease(prog(u, 0.4, 3.9)); const carX = lerp(gx + gw * 0.5, W + 260 * S, k);
+  ctx.save(); ctx.beginPath(); ctx.rect(gx, 0, W, H); if (k < 0.25) ctx.clip();
+  sideCar(carX, gy + gh - 52 * S, 1.25 * S, u, { speed: 0.4 + k }); ctx.restore();
+  // gate doors (open)
+  const op = ease(prog(u, 0, 0.6));
+  ctx.fillStyle = '#2E2A30'; for (const side of [0, 1]) { const dw = gw / 2 * (1 - 0.85 * op); const x = side ? gx + gw - dw : gx; ctx.fillRect(x, gy, dw, gh); ctx.strokeStyle = '#4B4450'; ctx.lineWidth = 3 * S; for (let i = 1; i < 8; i++) { ctx.beginPath(); ctx.moveTo(x + dw * i / 8, gy); ctx.lineTo(x + dw * i / 8, gy + gh); ctx.stroke(); } }
+  ctx.fillStyle = '#8B6B52'; ctx.fillRect(gx - 26 * S, gy - 40 * S, 26 * S, gh + 40 * S); ctx.fillRect(gx + gw, gy - 40 * S, 26 * S, gh + 40 * S);
+  // road
+  ctx.fillStyle = '#34303B'; ctx.fillRect(0, gy + gh, W, H); ctx.fillStyle = '#F3E6C9';
+  for (let x = -((u * 200 * S) % (160 * S)); x < W; x += 160 * S) ctx.fillRect(x, gy + gh + 160 * S, 90 * S, 12 * S);
+  ctx.restore();
+  // time chip
+  const ca = prog(u, 0.6, 1.1); ctx.save(); ctx.globalAlpha = ca; ctx.fillStyle = 'rgba(255,255,255,.92)'; rr(ctx, W / 2 - 150 * S, H * 0.36, 300 * S, 80 * S, 40 * S); ctx.fill();
+  txt('7:00 AM', W / 2, H * 0.36 + 54 * S, 42 * S, '#0F172A', 900, 'center'); txt('LAHORE', W / 2, H * 0.36 + 120 * S, 28 * S, '#fff', 800, 'center'); ctx.restore();
+}
+
+/* 2 · 7.5–21 s  Kitchen: Ammi watches the car on the app, then the "Entered University" alert */
+function kitchen(u, smile, phoneInHand = true) {
+  const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#F7E6CC'); g.addColorStop(1, '#EED3AE'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  // window with morning sun
+  const wx = 560 * S, wy = 380 * S, ww = 420 * S, wh = 460 * S;
+  const sk = ctx.createLinearGradient(0, wy, 0, wy + wh); sk.addColorStop(0, '#8EC5E8'); sk.addColorStop(1, '#FFE0A8'); ctx.fillStyle = sk; ctx.fillRect(wx, wy, ww, wh);
+  circle(wx + ww * 0.7, wy + wh * 0.6, 50 * S, '#FFF4CF');
+  ctx.fillStyle = '#7FA06B'; ctx.beginPath(); ctx.ellipse(wx + ww * 0.3, wy + wh, ww * 0.4, 90 * S, 0, Math.PI, 0); ctx.fill();
+  ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 16 * S; ctx.strokeRect(wx, wy, ww, wh); ctx.lineWidth = 8 * S; ctx.beginPath(); ctx.moveTo(wx + ww / 2, wy); ctx.lineTo(wx + ww / 2, wy + wh); ctx.moveTo(wx, wy + wh / 2); ctx.lineTo(wx + ww, wy + wh / 2); ctx.stroke();
+  // sun rays
+  ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.12 + 0.04 * Math.sin(u * 2);
+  ctx.fillStyle = '#FFE6A8'; ctx.beginPath(); ctx.moveTo(wx, wy); ctx.lineTo(wx + ww, wy); ctx.lineTo(wx - 300 * S, H); ctx.lineTo(wx - 700 * S, H); ctx.closePath(); ctx.fill(); ctx.restore();
+  // upper cabinets
+  ctx.fillStyle = '#B9825A'; rr(ctx, 40 * S, 300 * S, 470 * S, 260 * S, 10 * S); ctx.fill();
+  ctx.strokeStyle = '#A0704C'; ctx.lineWidth = 5 * S; ctx.strokeRect(60 * S, 320 * S, 205 * S, 220 * S); ctx.strokeRect(285 * S, 320 * S, 205 * S, 220 * S);
+  // tiles
+  ctx.fillStyle = '#F4F1EA'; ctx.fillRect(0, 900 * S, W, 260 * S); ctx.strokeStyle = '#E0D8CA'; ctx.lineWidth = 2 * S;
+  for (let x = 0; x < W; x += 60 * S) { ctx.beginPath(); ctx.moveTo(x, 900 * S); ctx.lineTo(x, 1160 * S); ctx.stroke(); } for (let y = 900 * S; y < 1160 * S; y += 60 * S) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+  // counter
+  ctx.fillStyle = '#6E7A86'; ctx.fillRect(0, 1160 * S, W, 40 * S); ctx.fillStyle = '#C08E62'; ctx.fillRect(0, 1200 * S, W, H);
+  ctx.strokeStyle = '#A8784F'; ctx.lineWidth = 5 * S; for (let x = 30 * S; x < W; x += 260 * S) ctx.strokeRect(x, 1240 * S, 230 * S, 400 * S);
+  // stove + chai pot with steam
+  ctx.fillStyle = '#2D3440'; rr(ctx, 640 * S, 1120 * S, 330 * S, 44 * S, 8 * S); ctx.fill();
+  ctx.fillStyle = '#C0C7D1'; rr(ctx, 700 * S, 1020 * S, 150 * S, 100 * S, 20 * S); ctx.fill(); ctx.fillStyle = '#9AA3AF'; ctx.fillRect(850 * S, 1050 * S, 80 * S, 12 * S);
+  ctx.fillStyle = '#F97316'; ctx.beginPath(); ctx.ellipse(775 * S, 1125 * S, 60 * S, 10 * S, 0, 0, 6.283); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 7 * S; ctx.lineCap = 'round';
+  for (let i = 0; i < 3; i++) { const k = (u * 0.5 + i / 3) % 1; ctx.globalAlpha = 1 - k; ctx.beginPath(); const sx = (740 + i * 35) * S, sy = (1010 - k * 220) * S; ctx.moveTo(sx, sy); ctx.bezierCurveTo(sx - 25 * S, sy - 40 * S, sx + 25 * S, sy - 60 * S, sx, sy - 100 * S); ctx.stroke(); }
+  ctx.globalAlpha = 1;
+  // plant + cups
+  ctx.fillStyle = '#C2410C'; rr(ctx, 80 * S, 1060 * S, 90 * S, 100 * S, 12 * S); ctx.fill(); ctx.fillStyle = '#2F7D3A';
+  for (let i = 0; i < 5; i++) { ctx.beginPath(); ctx.ellipse((125 + (i - 2) * 22) * S, (1010 - Math.abs(i - 2) * -10) * S, 16 * S, 50 * S, (i - 2) * 0.35, 0, 6.283); ctx.fill(); }
+  // Ammi
+  const bob = Math.sin(u * 1.6) * 4 * S;
+  person(400 * S, 880 * S + bob, 2.0 * S, { body: '#9D2E5A', dupatta: '#F2A7C3', smile, look: phoneInHand ? 0.6 : 0 });
+  if (phoneInHand) { // small phone in her hands
+    ctx.save(); ctx.translate(520 * S, 1210 * S + bob); ctx.rotate(-0.25);
+    ctx.fillStyle = '#0B0F17'; rr(ctx, -46 * S, -90 * S, 92 * S, 180 * S, 16 * S); ctx.fill(); ctx.fillStyle = '#E8F4F5'; rr(ctx, -40 * S, -84 * S, 80 * S, 168 * S, 12 * S); ctx.fill();
+    ctx.fillStyle = C.teal; ctx.fillRect(-40 * S, -84 * S, 80 * S, 20 * S); ctx.strokeStyle = C.moving; ctx.lineWidth = 4 * S; ctx.beginPath(); ctx.moveTo(-20 * S, 60 * S); ctx.lineTo(-20 * S, 0); ctx.lineTo(20 * S, -20 * S); ctx.lineTo(20 * S, -50 * S); ctx.stroke();
+    circle(20 * S, -50 * S, 7 * S, C.orange);
+    ctx.fillStyle = SKIN; ctx.beginPath(); ctx.ellipse(-50 * S, 30 * S, 26 * S, 40 * S, 0.3, 0, 6.283); ctx.fill(); ctx.beginPath(); ctx.ellipse(50 * S, 40 * S, 26 * S, 40 * S, -0.3, 0, 6.283); ctx.fill();
+    ctx.restore();
+  }
+}
+const AM_START = 7.5, AM_END = 15.9; // car progress on the morning route
+function amProgress(t) { return lerp(0.12, 1, ease(prog(t, AM_START, AM_END))); }
+function amScreen(t) {
+  return (vw, vh) => {
+    // map
+    const k = amProgress(t), p = along(ROUTE_AM, k);
+    const z = 0.62 + 0.1 * ease(prog(t, 8.5, 14)) + 0.15 * ease(prog(t, 15.0, 16.5));
+    const cam = { x: lerp(500, p.x, 0.75), y: lerp(800, p.y, 0.75) - 60 / z, z };
+    ctx.save(); ctx.translate(0, 118); const mh = vh - 118; ctx.beginPath(); ctx.rect(0, 0, vw, mh); ctx.clip();
+    const m = drawMap(vw, mh, cam);
+    // university campus + geofence
+    const ux = m.tx(PLACES.uni[0]), uy = m.ty(PLACES.uni[1]);
+    const inG = t >= 15.6;
+    ctx.save(); ctx.setLineDash([10, 7]); ctx.lineDashOffset = -t * 20; ctx.fillStyle = inG ? 'rgba(22,163,74,.16)' : 'rgba(0,112,128,.12)'; ctx.strokeStyle = inG ? C.moving : C.teal; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(ux, uy, 110 * z, 0, 6.283); ctx.fill(); ctx.stroke(); ctx.restore();
+    // trail
+    const tr = subPath(ROUTE_AM, k);
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(22,163,74,.35)'; ctx.lineWidth = 14 * z; ctx.beginPath(); tr.forEach(([x, y], i) => (i ? ctx.lineTo(m.tx(x), m.ty(y)) : ctx.moveTo(m.tx(x), m.ty(y)))); ctx.stroke();
+    ctx.strokeStyle = C.moving; ctx.lineWidth = 6 * z; ctx.stroke();
+    // remaining route (dashed)
+    const rest = ROUTE_AM.slice(p.i); ctx.save(); ctx.setLineDash([8, 8]); ctx.strokeStyle = 'rgba(0,112,128,.6)'; ctx.lineWidth = 4 * z; ctx.beginPath(); ctx.moveTo(m.tx(p.x), m.ty(p.y)); rest.forEach(([x, y]) => ctx.lineTo(m.tx(x), m.ty(y))); ctx.stroke(); ctx.restore();
+    placeLabel(m, 'home', 'Home', C.stopped, z * 1.2);
+    placeLabel(m, 'uni', 'University', C.teal, z * 1.2);
+    carOnMap(m.tx(p.x), m.ty(p.y), p.a, 46, 'carMove');
+    // map buttons
+    ctx.fillStyle = '#fff'; ctx.shadowColor = 'rgba(0,0,0,.15)'; ctx.shadowBlur = 8; rr(ctx, vw - 50, 16, 36, 36, 8); ctx.fill(); rr(ctx, vw - 50, 60, 36, 36, 8); ctx.fill(); ctx.shadowBlur = 0;
+    circle(vw - 32, 78, 7, null, '#0F172A', 2.5); ctx.fillStyle = '#0F172A'; ctx.beginPath(); ctx.moveTo(vw - 32, 24); ctx.lineTo(vw - 42, 34); ctx.lineTo(vw - 32, 44); ctx.lineTo(vw - 22, 34); ctx.closePath(); ctx.fill();
+    // "Following" chip
+    ctx.fillStyle = 'rgba(0,112,128,.92)'; rr(ctx, 12, 14, 126, 30, 15); ctx.fill(); circle(28, 29, 5, '#7CF0A0'); txt('Following', 40, 34, 13, '#fff', 700);
+    ctx.restore();
+    appHeader(vw, 'Map');
+    // vehicle card
+    const arrived = t > 16.2;
+    const sp = arrived ? 0 : Math.round(42 + 4 * Math.sin(t * 1.7) * (t > 15 ? 1 - prog(t, 15, 16.2) : 1) - (t > 15 ? 30 * prog(t, 15, 16.2) : 0));
+    const km = (3.1 + 9.3 * (k - 0.12) / 0.88).toFixed(1);
+    vehicleCard(vw, vh - 258, { speed: sp, km, status: arrived ? 'Static' : 'Moving', where: arrived ? 'University, Lahore' : (k < 0.5 ? 'Ferozepur Road, Lahore' : 'Main Boulevard, Lahore') });
+    // notification
+    const na = prog(t, 16.0, 16.45);
+    if (na > 0) notif(vw, lerp(-100, 34, back(na)), 1, 'Corolla 22 entered University', '07:41 AM  ·  Geofence alert', C.moving, 'pin');
+  };
+}
+function sKitchen(t) { // t = absolute time, 7.5–21
+  const u = t - 7.5;
+  // phase A: kitchen (7.5–9.4), phase B: big phone (9.0–18.4), phase C: Ammi smiles (18.2–21)
+  const zoomIn = ease(prog(t, 8.9, 9.9)), zoomOut = ease(prog(t, 18.0, 18.9));
+  const kZoom = 1 + 0.08 * prog(t, 7.5, 9.4) + 0.5 * zoomIn * (1 - zoomOut) + 0.12 * zoomOut * prog(t, 18.2, 21);
+  ctx.save(); ctx.translate(W * 0.45, H * 0.62); ctx.scale(kZoom, kZoom); ctx.translate(-W * 0.45, -H * 0.62);
+  kitchen(u, t > 18.3 ? 1 : 0.35, true); ctx.restore();
+  const dim = zoomIn * (1 - zoomOut);
+  if (dim > 0) { ctx.fillStyle = `rgba(4,20,26,${0.62 * dim})`; ctx.fillRect(0, 0, W, H); }
+  // big phone
+  if (dim > 0.01) {
+    const pw = 600 * S, px = W / 2 - pw / 2 + 0 * S, py = lerp(H + 50 * S, 440 * S, zoomIn) + lerp(0, H, zoomOut);
+    const tilt = lerp(-0.12, 0, zoomIn) + 0.012 * Math.sin(t * 0.8);
+    appPhone(px, py, pw, amScreen(t), { tilt });
+    // finger tap on the car at 11.8 ripples
+    // glow on arrival
+    if (t > 16 && t < 18.2) { const gk = prog(t, 16, 17.2); ctx.save(); ctx.globalAlpha = (1 - gk) * 0.6; ctx.strokeStyle = C.moving; ctx.lineWidth = 10 * S; rr(ctx, px - 20 * S * gk, py - 20 * S * gk, pw + 40 * S * gk, pw * 2.08 + 40 * S * gk, 80 * S); ctx.stroke(); ctx.restore(); }
+  }
+  // phase C: relief — floating check + hearts near Ammi
+  const ca = prog(t, 18.6, 19.2);
+  if (ca > 0) {
+    const s2 = back(ca);
+    ctx.save(); ctx.globalAlpha = ca; ctx.translate(780 * S, 700 * S); ctx.scale(s2, s2);
+    ctx.fillStyle = '#fff'; ctx.shadowColor = 'rgba(0,0,0,.25)'; ctx.shadowBlur = 30 * S; rr(ctx, -250 * S, -70 * S, 500 * S, 140 * S, 30 * S); ctx.fill(); ctx.shadowBlur = 0;
+    checkIcon(-170 * S, 0, 46 * S); txt('University', -100 * S, -8 * S, 42 * S, '#0F172A', 900); txt('07:41 AM  ·  pohanch gayi', -100 * S, 38 * S, 28 * S, '#16A34A', 700);
+    ctx.restore();
+    for (let i = 0; i < 6; i++) { const k = (t - 18.6) * 0.45 + i / 6; const kk = k % 1; ctx.save(); ctx.globalAlpha = ca * (1 - kk) * 0.9; const hx = (300 + i * 70 + Math.sin(k * 6 + i) * 30) * S, hy = (900 - kk * 360) * S; heart(hx, hy, (14 + (i % 3) * 6) * S); ctx.restore(); }
+  }
+}
+function heart(x, y, r) { ctx.fillStyle = '#F43F5E'; ctx.beginPath(); ctx.moveTo(x, y + r); ctx.bezierCurveTo(x - r * 2, y - r * 0.4, x - r * 0.9, y - r * 1.7, x, y - r * 0.6); ctx.bezierCurveTo(x + r * 0.9, y - r * 1.7, x + r * 2, y - r * 0.4, x, y + r); ctx.fill(); }
+
+/* 3 · 21–28 s  Abbu at the office on the web dashboard + 3 phones on one account */
+function webDash(w, h, t) { // laptop / monitor screen, design units 1000 x 620
+  const sc = w / 1000; ctx.save(); ctx.scale(sc, sc);
+  ctx.fillStyle = '#F1F5F9'; ctx.fillRect(0, 0, 1000, 620);
+  ctx.fillStyle = C.tealDeep; ctx.fillRect(0, 0, 180, 620);
+  if (K.img.icon) { ctx.save(); rr(ctx, 18, 18, 34, 34, 8); ctx.clip(); ctx.drawImage(K.img.icon, 18, 18, 34, 34); ctx.restore(); }
+  txt('XMart Track', 60, 42, 17, '#fff', 800);
+  ['Dashboard', 'Live Map', 'Playback', 'Alerts', 'Reports', 'Geofences', 'Commands'].forEach((n, i) => {
+    if (i === 1) { ctx.fillStyle = 'rgba(255,255,255,.14)'; rr(ctx, 10, 78 + i * 46, 160, 38, 8); ctx.fill(); }
+    circle(32, 97 + i * 46, 6, null, i === 1 ? C.orange : '#8FB8BE', 2); txt(n, 48, 102 + i * 46, 15, i === 1 ? '#fff' : '#B9D3D6', 600);
+  });
+  ctx.fillStyle = '#fff'; ctx.fillRect(180, 0, 820, 56); txt('Live Map', 204, 36, 20, '#0F172A', 800);
+  ctx.fillStyle = '#E2F3F4'; rr(ctx, 770, 14, 210, 30, 15); ctx.fill(); circle(790, 29, 5, C.moving); txt('Online · 1 vehicle', 802, 34, 13, C.tealDark, 700);
+  // map
+  ctx.save(); ctx.translate(196, 70); ctx.beginPath(); rr(ctx, 0, 0, 520, 534, 12); ctx.clip();
+  const m = drawMap(520, 534, { x: 760, y: 360, z: 0.95 });
+  const ux = m.tx(PLACES.uni[0]), uy = m.ty(PLACES.uni[1]); ctx.fillStyle = 'rgba(22,163,74,.14)'; ctx.strokeStyle = C.moving; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(ux, uy, 105, 0, 6.283); ctx.fill(); ctx.stroke();
+  placeLabel(m, 'uni', 'University', C.teal, 1.1);
+  carOnMap(ux - 20, uy + 30, -Math.PI / 2, 44, 'carStatic');
+  ctx.restore();
+  // list panel
+  ctx.fillStyle = '#fff'; rr(ctx, 730, 70, 254, 534, 12); ctx.fill(); txt('Vehicles', 748, 102, 16, '#0F172A', 800);
+  const rows = [['Corolla 22', 'Static', C.stopped, 'University · 3h 12m'], ['', '', '', '']];
+  ctx.fillStyle = '#F0FDF4'; rr(ctx, 742, 118, 230, 92, 10); ctx.fill();
+  circle(770, 150, 18, C.stopped + '22', C.stopped, 2); if (K.img.carStatic) ctx.drawImage(K.img.carStatic, 757, 137, 26, 26);
+  txt(rows[0][0], 796, 146, 15, '#0F172A', 800); badge(966, 146, 'Static', C.stopped, 11); txt(rows[0][3], 796, 168, 12, '#64748B', 600); txt('Today 12.4 km', 796, 190, 12, '#64748B', 600);
+  txt('Recent alerts', 748, 246, 14, '#0F172A', 800);
+  [['Entered University', '07:41 AM', C.moving], ['Ignition ON', '07:02 AM', C.teal], ['Left Home', '07:03 AM', C.orange]].forEach(([a, b, col], i) => {
+    const y = 268 + i * 58; ctx.fillStyle = '#F8FAFC'; rr(ctx, 742, y, 230, 48, 8); ctx.fill(); circle(762, y + 24, 8, col); txt(a, 778, y + 21, 13, '#0F172A', 700); txt(b, 778, y + 39, 11, '#64748B', 600);
+  });
+  // mouse
+  const mx = lerp(900, 790, ease(prog(t, 21.8, 23)) ), my = lerp(500, 160, ease(prog(t, 21.8, 23)));
+  K.pointer(ctx, mx, my, t, 23.1, { kind: 'mouse', S: 0.9 });
+  ctx.restore();
+}
+function sOffice(t) {
+  const u = t - 21;
+  // office background
+  const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#DCE7EE'); g.addColorStop(1, '#B8C8D3'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  // big window with day city
+  ctx.fillStyle = '#9CCBEA'; ctx.fillRect(0, 380 * S, W, 520 * S);
+  skyline(900 * S, S * 1.1, '#7FA4BE');
+  ctx.fillStyle = '#E8EEF2'; for (let x = 0; x <= W; x += 270 * S) ctx.fillRect(x - 6 * S, 380 * S, 12 * S, 520 * S);
+  ctx.fillRect(0, 372 * S, W, 16 * S);
+  ctx.fillStyle = '#7A5A43'; ctx.fillRect(0, 1260 * S, W, H); ctx.fillStyle = '#8D6A50'; ctx.fillRect(0, 1260 * S, W, 26 * S);
+  // monitor
+  const ph = ease(prog(t, 24.0, 25.0));
+  const mw = lerp(940, 760, ph) * S, mh = mw * 0.62, mx = W / 2 - mw / 2, my = lerp(600, 470, ph) * S + Math.sin(u * 0.7) * 4 * S;
+  const intro = ease(prog(t, 21, 21.7)); const s0 = lerp(1.12, 1, intro);
+  ctx.save(); ctx.translate(W / 2, my + mh / 2); ctx.scale(s0, s0); ctx.translate(-W / 2, -(my + mh / 2));
+  ctx.fillStyle = '#4B5563'; ctx.fillRect(W / 2 - 30 * S, my + mh, 60 * S, 120 * S); ctx.fillRect(W / 2 - 150 * S, my + mh + 110 * S, 300 * S, 20 * S);
+  ctx.fillStyle = '#111827'; ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = 40 * S; rr(ctx, mx - 18 * S, my - 18 * S, mw + 36 * S, mh + 36 * S, 18 * S); ctx.fill(); ctx.shadowBlur = 0;
+  ctx.save(); ctx.translate(mx, my); ctx.beginPath(); ctx.rect(0, 0, mw, mh); ctx.clip(); webDash(mw, mh, t); ctx.restore();
+  ctx.restore();
+  // Abbu from behind (head + shoulders) bottom-left, fades when phones appear
+  const fa = 1 - ph;
+  if (fa > 0.01) { ctx.save(); ctx.globalAlpha = fa; ctx.translate(250 * S, 1440 * S); ctx.fillStyle = '#334E68'; ctx.beginPath(); ctx.ellipse(0, 180 * S, 230 * S, 190 * S, 0, Math.PI, 0); ctx.fill();
+    ctx.fillStyle = SKIN2; rr(ctx, -30 * S, -40 * S, 60 * S, 60 * S, 14 * S); ctx.fill(); ctx.fillStyle = '#231815'; ctx.beginPath(); ctx.ellipse(0, -100 * S, 88 * S, 100 * S, 0, 0, 6.283); ctx.fill();
+    ctx.fillStyle = SKIN; ctx.beginPath(); ctx.ellipse(-88 * S, -90 * S, 14 * S, 24 * S, 0, 0, 6.283); ctx.fill(); ctx.beginPath(); ctx.ellipse(88 * S, -90 * S, 14 * S, 24 * S, 0, 0, 6.283); ctx.fill(); ctx.restore();
+    // name tag
+    ctx.save(); ctx.globalAlpha = fa * prog(t, 21.6, 22.2); ctx.fillStyle = 'rgba(255,255,255,.95)'; rr(ctx, 420 * S, 1420 * S, 330 * S, 74 * S, 37 * S); ctx.fill(); txt('Abbu · Office', 585 * S, 1468 * S, 32 * S, '#0F172A', 800, 'center'); ctx.restore(); }
+  // three phones, one account
+  if (ph > 0.01) {
+    const names = ['Ammi', 'Abbu', 'Bhai'], cols = ['#F2A7C3', '#93C5FD', '#FCD34D'];
+    const hubY = my + mh + 60 * S;
+    // hub chip
+    ctx.save(); ctx.globalAlpha = ph; ctx.fillStyle = C.orange; K.font(ctx, 30 * S, 800); const hw = ctx.measureText('Aik account · same login').width + 60 * S;
+    rr(ctx, W / 2 - hw / 2, hubY - 34 * S, hw, 68 * S, 34 * S); ctx.fill(); ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.fillText('Aik account · same login', W / 2, hubY + 11 * S); ctx.restore();
+    for (let i = 0; i < 3; i++) {
+      const k = ease(prog(t, 24.3 + i * 0.15, 25.1 + i * 0.15)); if (k <= 0) continue;
+      const pw = 230 * S, px = W / 2 + (i - 1) * 300 * S - pw / 2, py = lerp(H, 1150 * S, k);
+      const lit = prog(t, 25.6, 25.9);
+      // connector
+      ctx.save(); ctx.globalAlpha = k; ctx.strokeStyle = 'rgba(255,138,31,.85)'; ctx.lineWidth = 5 * S; ctx.setLineDash([12 * S, 10 * S]); ctx.lineDashOffset = -t * 60 * S;
+      ctx.beginPath(); ctx.moveTo(W / 2, hubY + 34 * S); ctx.quadraticCurveTo(px + pw / 2, hubY + 34 * S, px + pw / 2, py - 60 * S); ctx.stroke(); ctx.setLineDash([]);
+      for (let d = 0; d < 2; d++) { const q = (t * 0.8 + d * 0.5 + i * 0.2) % 1; const bx = (1 - q) * (1 - q) * W / 2 + 2 * (1 - q) * q * (px + pw / 2) + q * q * (px + pw / 2), by = (1 - q) * (1 - q) * (hubY + 34 * S) + 2 * (1 - q) * q * (hubY + 34 * S) + q * q * (py - 60 * S); circle(bx, by, 7 * S, '#FFE2C2'); }
+      ctx.restore();
+      // label above phone
+      ctx.save(); ctx.globalAlpha = k; ctx.fillStyle = cols[i]; rr(ctx, px + pw / 2 - 80 * S, py - 56 * S, 160 * S, 46 * S, 23 * S); ctx.fill(); txt(names[i], px + pw / 2, py - 22 * S, 28 * S, '#0F172A', 800, 'center'); ctx.restore();
+      appPhone(px, py, pw, (vw, vh) => {
+        ctx.fillStyle = '#0B0F17'; ctx.fillRect(0, 0, vw, vh);
+        ctx.save(); ctx.globalAlpha = lit; ctx.translate(0, 0);
+        const m = drawMap(vw, vh, { x: 860, y: 230, z: 0.9 });
+        const ux = m.tx(PLACES.uni[0]), uy = m.ty(PLACES.uni[1]); ctx.fillStyle = 'rgba(22,163,74,.16)'; ctx.strokeStyle = C.moving; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(ux, uy, 100, 0, 6.283); ctx.fill(); ctx.stroke();
+        carOnMap(ux - 20, uy + 30, -Math.PI / 2, 52, 'carStatic');
+        appHeader(vw, 'Map');
+        ctx.fillStyle = '#fff'; rr(ctx, 12, vh - 150, vw - 24, 130, 18); ctx.fill(); txt('Corolla 22', 30, vh - 112, 24, '#0F172A', 800); badge(vw - 28, vh - 112, 'Static', C.stopped, 16); txt('University · Lahore', 30, vh - 76, 17, '#64748B', 600); txt('Today 12.4 km', 30, vh - 46, 17, '#64748B', 600);
+        ctx.restore();
+        if (lit > 0 && lit < 1) { ctx.fillStyle = `rgba(255,255,255,${0.6 * (1 - lit)})`; ctx.fillRect(0, 0, vw, vh); }
+      }, { tilt: (i - 1) * 0.05 });
+      // glow when lit
+      const gl = prog(t, 25.6, 26.6); if (gl > 0 && gl < 1) { ctx.save(); ctx.globalAlpha = 1 - gl; ctx.strokeStyle = '#7CF0A0'; ctx.lineWidth = 8 * S; rr(ctx, px - 14 * S * gl, py - 14 * S * gl, pw + 28 * S * gl, pw * 2.08 + 28 * S * gl, 40 * S); ctx.stroke(); ctx.restore(); }
+    }
+  }
+}
+
+/* 4 · 28–35 s  Evening: Bhai drives fast → Overspeed alert → Abbu calls → speed down to 60 */
+function speedAt(t) {
+  if (t < 29.6) return lerp(78, 104, ease(prog(t, 28, 29.5)));
+  if (t < 32.6) return 104;
+  return lerp(104, 60, ease(prog(t, 32.6, 34.0)));
+}
+function sEvening(t) {
+  const u = t - 28, sp = speedAt(t);
+  const g = ctx.createLinearGradient(0, 0, 0, H * 0.7); g.addColorStop(0, '#2A1B4F'); g.addColorStop(0.55, '#B4477A'); g.addColorStop(1, '#FF9A5A');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  circle(W * 0.28, H * 0.62, 70 * S, '#FFD08A');
+  // far skyline scrolls slowly
+  ctx.save(); ctx.translate(-((u * 30 * S) % (200 * S)), 0); skyline(H * 0.66, S * 1.2, '#4A2650'); ctx.restore();
+  // street lights passing
+  const roadY = H * 0.66;
+  ctx.fillStyle = '#26212E'; ctx.fillRect(0, roadY, W, H - roadY);
+  const v = sp / 104; const off = (u * 1300 * S * v + (t > 32.6 ? 0 : 0)) % (520 * S);
+  for (let x = W + 200 * S - off; x > -200 * S; x -= 520 * S) {
+    ctx.fillStyle = '#3B3346'; ctx.fillRect(x, roadY - 380 * S, 12 * S, 380 * S); ctx.fillRect(x - 60 * S, roadY - 380 * S, 72 * S, 10 * S);
+    const lg = ctx.createRadialGradient(x - 54 * S, roadY - 366 * S, 2, x - 54 * S, roadY - 366 * S, 120 * S); lg.addColorStop(0, 'rgba(255,220,150,.9)'); lg.addColorStop(1, 'rgba(255,220,150,0)'); ctx.fillStyle = lg; ctx.fillRect(x - 180 * S, roadY - 490 * S, 250 * S, 250 * S);
+  }
+  // lane dashes
+  ctx.fillStyle = '#E6D9B8'; const d2 = (u * 2200 * S * v) % (220 * S);
+  for (let x = W - d2; x > -220 * S; x -= 220 * S) ctx.fillRect(x, roadY + 210 * S, 120 * S, 12 * S);
+  ctx.fillStyle = '#4A4255'; ctx.fillRect(0, roadY, W, 14 * S);
+  ctx.fillStyle = '#E6D9B8'; for (let x = W - (d2 * 0.9) % (220 * S); x > -220 * S; x -= 220 * S) ctx.fillRect(x, roadY + 430 * S, 120 * S, 12 * S);
+  ctx.fillStyle = '#F5F0E6'; ctx.fillRect(0, roadY + 560 * S, W, 10 * S);
+  ctx.fillStyle = '#1E3A2A'; ctx.fillRect(0, roadY + 570 * S, W, H);
+  ctx.fillStyle = '#2F5A3E'; const bo = (u * 1500 * S * v) % (180 * S); for (let x = W - bo; x > -200 * S; x -= 180 * S) { ctx.beginPath(); ctx.ellipse(x, roadY + 600 * S, 70 * S, 34 * S, 0, 0, 6.283); ctx.fill(); }
+  // a slow truck in the far lane
+  ctx.save(); const tkx = W + 300 * S - ((u * 260 * S) % (W + 900 * S)); ctx.fillStyle = '#F59E0B'; rr(ctx, tkx, roadY + 300 * S, 300 * S, 110 * S, 10 * S); ctx.fill(); ctx.fillStyle = '#B45309'; rr(ctx, tkx + 300 * S, roadY + 330 * S, 90 * S, 80 * S, 12 * S); ctx.fill(); ctx.fillStyle = '#1E3A52'; ctx.fillRect(tkx + 340 * S, roadY + 340 * S, 40 * S, 28 * S);
+  for (const wx of [60, 230, 350]) { circle(tkx + wx * S, roadY + 412 * S, 26 * S, '#111827'); circle(tkx + wx * S, roadY + 412 * S, 11 * S, '#94A3B8'); } ctx.restore();
+  // car with speed lines
+  const shake = (t < 32.6 ? 1 : 0.3) * Math.sin(t * 40) * 2 * S;
+  sideCar(W * 0.5, roadY + 150 * S + shake, 1.45 * S, t, { speed: 3 * v, lights: true });
+  ctx.strokeStyle = `rgba(255,255,255,${0.5 * clamp((sp - 60) / 44)})`; ctx.lineWidth = 4 * S;
+  for (let i = 0; i < 7; i++) { const y = roadY + (40 + i * 26) * S, x = W * 0.5 - 330 * S - ((t * 900 + i * 130) % 300) * S; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - 140 * S, y); ctx.stroke(); }
+  // name tag over car
+  ctx.save(); ctx.globalAlpha = prog(t, 28.3, 28.8); ctx.fillStyle = 'rgba(255,255,255,.95)'; rr(ctx, W * 0.5 - 170 * S, roadY - 60 * S, 340 * S, 64 * S, 32 * S); ctx.fill(); txt('Bhai · Corolla 22', W * 0.5, roadY - 17 * S, 30 * S, '#0F172A', 800, 'center'); ctx.restore();
+  // speed gauge card
+  const gx = W / 2, gy = 600 * S, over = sp > 100, col = sp > 100 ? '#EF4444' : sp > 70 ? '#F59E0B' : '#22C55E';
+  ctx.save(); ctx.globalAlpha = prog(t, 28.1, 28.6); ctx.fillStyle = 'rgba(6,14,28,.78)'; rr(ctx, gx - 250 * S, gy - 150 * S, 500 * S, 300 * S, 36 * S); ctx.fill();
+  ctx.lineCap = 'round'; ctx.lineWidth = 22 * S; ctx.strokeStyle = 'rgba(255,255,255,.12)'; ctx.beginPath(); ctx.arc(gx, gy + 70 * S, 170 * S, Math.PI, 0); ctx.stroke();
+  ctx.strokeStyle = col; ctx.beginPath(); ctx.arc(gx, gy + 70 * S, 170 * S, Math.PI, Math.PI + Math.PI * clamp(sp / 140)); ctx.stroke();
+  txt(String(Math.round(sp)), gx, gy + 40 * S, 110 * S, over && Math.sin(t * 14) > 0 ? '#FCA5A5' : '#fff', 900, 'center'); txt('km/h', gx, gy + 92 * S, 32 * S, '#CBD5E1', 700, 'center');
+  txt('Limit 100', gx, gy - 100 * S, 26 * S, '#CBD5E1', 700, 'center');
+  ctx.restore();
+  if (over && t > 29.6 && t < 32.6) { ctx.fillStyle = `rgba(220,38,38,${0.15 + 0.12 * Math.sin(t * 12)})`; ctx.fillRect(0, 0, W, H); }
+  // overspeed alert card (phone notification style, big)
+  const aa = Math.min(prog(t, 29.6, 30.0), 1 - prog(t, 32.4, 32.8));
+  if (aa > 0) {
+    const s2 = 0.7 + 0.3 * back(prog(t, 29.6, 30.0));
+    ctx.save(); ctx.globalAlpha = aa; ctx.translate(W / 2, 1000 * S); ctx.scale(s2, s2);
+    ctx.fillStyle = '#fff'; ctx.shadowColor = 'rgba(0,0,0,.4)'; ctx.shadowBlur = 40 * S; rr(ctx, -440 * S, -110 * S, 880 * S, 220 * S, 34 * S); ctx.fill(); ctx.shadowBlur = 0;
+    ctx.fillStyle = '#DC2626'; rr(ctx, -440 * S, -110 * S, 880 * S, 64 * S, [34 * S, 34 * S, 0, 0]); ctx.fill();
+    warnIcon(-390 * S, -80 * S, 20 * S); txt('OVERSPEED ALERT', -355 * S, -66 * S, 30 * S, '#fff', 900); txt('7:18 PM', 410 * S, -66 * S, 26 * S, '#FEE2E2', 700, 'right');
+    txt('Corolla 22 — 104 km/h', -400 * S, 10 * S, 46 * S, '#0F172A', 900); txt('Canal Road, Lahore · limit 100 km/h', -400 * S, 66 * S, 30 * S, '#475569', 600);
+    ctx.restore();
+  }
+  // call card
+  const cA = Math.min(prog(t, 30.9, 31.3), 1 - prog(t, 33.0, 33.4));
+  if (cA > 0) {
+    ctx.save(); ctx.globalAlpha = cA; const cy2 = 1000 * S + (1 - out(prog(t, 30.9, 31.3))) * 60 * S + (t > 32.6 ? 0 : 0);
+    const y2 = t < 32.6 ? cy2 + 260 * S : cy2;
+    ctx.fillStyle = 'rgba(15,23,42,.92)'; rr(ctx, W / 2 - 380 * S, y2 - 80 * S, 760 * S, 160 * S, 80 * S); ctx.fill();
+    for (let r = 0; r < 2; r++) { const q = (t * 1.2 + r * 0.5) % 1; ctx.strokeStyle = `rgba(34,197,94,${1 - q})`; ctx.lineWidth = 5 * S; circle(W / 2 - 300 * S, y2, (50 + q * 40) * S, null, `rgba(34,197,94,${1 - q})`, 5 * S); }
+    circle(W / 2 - 300 * S, y2, 50 * S, '#22C55E'); phoneIcon(W / 2 - 300 * S, y2, 30 * S);
+    txt('Abbu calling…', W / 2 - 220 * S, y2 - 6 * S, 42 * S, '#fff', 800); txt('"Beta, speed kam karo"', W / 2 - 220 * S, y2 + 44 * S, 30 * S, '#A7F3D0', 600);
+    ctx.restore();
+  }
+  // calm: green check "Speed 60"
+  const gA = prog(t, 33.6, 34.0);
+  if (gA > 0) {
+    ctx.save(); ctx.globalAlpha = gA; const s3 = back(gA); ctx.translate(W / 2, 1000 * S); ctx.scale(s3, s3);
+    ctx.fillStyle = '#fff'; ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = 40 * S; rr(ctx, -340 * S, -80 * S, 680 * S, 160 * S, 40 * S); ctx.fill(); ctx.shadowBlur = 0;
+    checkIcon(-260 * S, 0, 48 * S); txt('Speed 60 km/h', -190 * S, -4 * S, 50 * S, '#0F172A', 900); txt('Normal · safe drive', -190 * S, 44 * S, 30 * S, '#16A34A', 700);
+    ctx.restore();
+  }
+}
+
+/* 5 · 35–43 s  Night: Playback of the whole day */
+const DAYS = [['Thu', '12-24', '38 km'], ['Wed', '12-23', '52 km'], ['Tue', '12-22', '41 km'], ['Mon', '12-21', '47 km'], ['Sun', '12-20', '19 km']];
+function speedCol(i, n) { const q = i / n; return (q > 0.1 && q < 0.2) || (q > 0.62 && q < 0.7) ? '#EF4444' : (q > 0.3 && q < 0.4) || (q > 0.78 && q < 0.85) ? '#F59E0B' : '#16A34A'; }
+function playbackScreen(t) {
+  return (vw, vh) => {
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, vw, vh);
+    appStatusBar(vw, '9:30');
+    txt('←', 20, 74, 24, '#0F172A', 700); txt('Playback', vw / 2, 72, 19, '#0F172A', 800, 'center'); txt('Corolla 22', vw / 2, 92, 12, '#64748B', 600, 'center');
+    ctx.fillStyle = '#E2E8F0'; ctx.fillRect(0, 104, vw, 1);
+    const mh = 330; ctx.save(); ctx.translate(0, 105); ctx.beginPath(); ctx.rect(0, 0, vw, mh); ctx.clip();
+    const pk = ease(prog(t, 36.6, 41.6));
+    const z = 0.26 + 0.02 * prog(t, 35, 43);
+    const m = drawMap(vw, mh, { x: 500, y: 800, z });
+    // route coloured by speed, revealed by playback
+    const pts = ROUTE_DAY, n = pts.length;
+    const shown = t < 36.6 ? 1 : 1; // full route faint, playback bright
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(100,116,139,.35)'; ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(m.tx(x), m.ty(y)) : ctx.moveTo(m.tx(x), m.ty(y)))); ctx.stroke();
+    const head = along(pts, pk);
+    ctx.lineWidth = 6;
+    for (let i = 1; i < head.i; i++) { ctx.strokeStyle = speedCol(i, n); ctx.beginPath(); ctx.moveTo(m.tx(pts[i - 1][0]), m.ty(pts[i - 1][1])); ctx.lineTo(m.tx(pts[i][0]), m.ty(pts[i][1])); ctx.stroke(); }
+    if (head.i >= 1) { ctx.strokeStyle = speedCol(head.i, n); ctx.beginPath(); ctx.moveTo(m.tx(pts[head.i - 1][0]), m.ty(pts[head.i - 1][1])); ctx.lineTo(m.tx(head.x), m.ty(head.y)); ctx.stroke(); }
+    // P pins
+    const pins = [['uni', 'University 6h 02m', 0.47], ['market', 'Market 25m', 0.75]];
+    for (const [key, lab, at] of pins) {
+      const a = prog(pk, at - 0.02, at + 0.02) || (t < 36.6 ? 0 : 0); const pa = a;
+      if (pa <= 0) continue;
+      const [px, py] = PLACES[key]; const x = m.tx(px) + (key === 'uni' ? -26 : 22), y = m.ty(py);
+      ctx.save(); ctx.globalAlpha = pa; const s2 = 0.6 + 0.4 * back(pa); ctx.translate(x, y); ctx.scale(s2, s2);
+      circle(0, 0, 15, C.stopped, '#fff', 3); txt('P', 0, 6, 16, '#fff', 900, 'center');
+      K.font(ctx, 12, 800); const tw = ctx.measureText(lab).width + 14; const lx = key === 'uni' ? -tw - 4 : -tw / 2, ly = key === 'uni' ? -12 : -44;
+      ctx.fillStyle = '#fff'; ctx.shadowColor = 'rgba(0,0,0,.25)'; ctx.shadowBlur = 6; rr(ctx, lx - (key === 'uni' ? 18 : 0), ly + (key === 'uni' ? -26 : 0), tw, 22, 11); ctx.fill(); ctx.shadowBlur = 0;
+      ctx.fillStyle = '#0F172A'; ctx.textAlign = 'center'; ctx.fillText(lab, lx - (key === 'uni' ? 18 : 0) + tw / 2, ly + (key === 'uni' ? -26 : 0) + 16);
+      ctx.restore();
+    }
+    // home pin
+    const hx = m.tx(PLACES.home[0]), hy = m.ty(PLACES.home[1]); circle(hx, hy, 9, C.moving, '#fff', 3);
+    carOnMap(m.tx(head.x), m.ty(head.y), head.a, 34, 'carMove');
+    ctx.restore();
+    // bottom sheet
+    const y0 = 105 + mh - 18; ctx.fillStyle = '#fff'; rr(ctx, 0, y0, vw, vh - y0, 20); ctx.fill();
+    const clock = 7 * 60 + Math.round(pk * (14 * 60 + 40)); const hh = Math.floor(clock / 60), mm = clock % 60;
+    const spd = t < 36.6 ? 0 : Math.round(30 + 25 * Math.abs(Math.sin(t * 2.3)) + (speedCol(head.i, n) === '#EF4444' ? 40 : 0));
+    txt(`2026-12-24 ${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`, 18, y0 + 34, 14, '#475569', 600); txt(spd + ' km/h', vw - 18, y0 + 34, 14, '#475569', 700, 'right');
+    circle(40, y0 + 74, 22, '#0F172A'); ctx.fillStyle = '#fff';
+    if (t > 36.6 && t < 41.6) { ctx.fillRect(32, y0 + 64, 5, 20); ctx.fillRect(43, y0 + 64, 5, 20); } else { ctx.beginPath(); ctx.moveTo(34, y0 + 62); ctx.lineTo(52, y0 + 74); ctx.lineTo(34, y0 + 86); ctx.closePath(); ctx.fill(); }
+    ctx.fillStyle = '#E2E8F0'; rr(ctx, 74, y0 + 70, 220, 8, 4); ctx.fill(); ctx.fillStyle = C.teal; rr(ctx, 74, y0 + 70, 220 * pk, 8, 4); ctx.fill(); circle(74 + 220 * pk, y0 + 74, 8, C.teal);
+    ctx.strokeStyle = '#E2E8F0'; ctx.lineWidth = 2; rr(ctx, 306, y0 + 56, 66, 36, 18); ctx.stroke(); txt('16x', 339, y0 + 80, 15, '#0F172A', 800, 'center');
+    // calendar chips with km under every date
+    const sel = 0;
+    DAYS.forEach(([d, dt, km], i) => {
+      const bx = 14 + i * 76, by = y0 + 108, s = i === sel;
+      ctx.fillStyle = s ? C.teal : '#fff'; ctx.strokeStyle = '#E2E8F0'; ctx.lineWidth = 1.5; rr(ctx, bx, by, 70, 78, 12); ctx.fill(); if (!s) ctx.stroke();
+      txt(d, bx + 35, by + 22, 12, s ? '#E0F2F1' : '#64748B', 600, 'center'); txt(dt, bx + 35, by + 44, 15, s ? '#fff' : '#0F172A', 800, 'center');
+      txt(km, bx + 35, by + 66, 12, s ? '#FFD9B0' : C.orange, 800, 'center');
+    });
+    // stats
+    const sy = y0 + 200; ctx.strokeStyle = C.teal; ctx.lineWidth = 1.5; rr(ctx, 14, sy, vw - 28, 70, 14); ctx.stroke();
+    const st = [['1h 32m', 'Driving', C.moving], ['38.4 km', 'Distance', C.stopped], ['104', 'Max km/h', C.orange], ['6h 27m', 'Parked', C.stopped]];
+    st.forEach(([v, l, col], i) => { const x = 14 + (vw - 28) * (i + 0.5) / 4; txt(v, x, sy + 32, 16, '#0F172A', 800, 'center'); txt(l, x, sy + 54, 11, col, 700, 'center'); });
+    // trip list
+    const trips = [['07:02', '39m · 12.4 km · 62 km/h', C.moving, 'car'], ['07:41', 'University · 6h 02m parked', C.stopped, 'P'], ['13:43', '24m · 8.1 km', C.moving, 'car'], ['14:07', 'Market · 25m parked', C.stopped, 'P'], ['19:02', '29m · 17.9 km · 104 km/h', '#EF4444', 'car']];
+    trips.forEach(([tm, d, col, k], i) => {
+      const y = sy + 86 + i * 52, a = prog(t, 37 + i * 0.45, 37.4 + i * 0.45); if (y > vh - 30) return;
+      ctx.save(); ctx.globalAlpha = a; ctx.translate((1 - out(a)) * 40, 0);
+      circle(36, y + 22, 18, col); if (k === 'P') txt('P', 36, y + 28, 17, '#fff', 900, 'center'); else { ctx.fillStyle = '#fff'; rr(ctx, 26, y + 15, 20, 12, 4); ctx.fill(); }
+      txt(tm, 66, y + 28, 16, '#0F172A', 800); txt(d, 122, y + 28, 13.5, '#475569', 600);
+      ctx.fillStyle = '#F1F5F9'; ctx.fillRect(14, y + 48, vw - 28, 1); ctx.restore();
+    });
+  };
+}
+function sNight(t) {
+  const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#060B1E'); g.addColorStop(1, '#0B2A3A'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  K.seed(5); for (let i = 0; i < 120; i++) { const x = K.rnd() * W, y = K.rnd() * H * 0.9; ctx.globalAlpha = 0.3 + 0.5 * Math.abs(Math.sin(t + i)); circle(x, y, 1.5 * S + K.rnd() * 1.5 * S, '#fff'); } ctx.globalAlpha = 1;
+  circle(W * 0.82, H * 0.2, 60 * S, '#F8F1D8'); circle(W * 0.82 + 24 * S, H * 0.2 - 14 * S, 54 * S, '#0A1228');
+  const k = ease(prog(t, 35, 35.8));
+  const pw = lerp(640, 690, ease(prog(t, 35, 43))) * S, px = W / 2 - pw / 2, py = lerp(H, 400 * S, k) - 20 * S * ease(prog(t, 39, 43));
+  appPhone(px, py, pw, playbackScreen(t), { tilt: lerp(0.08, -0.02, ease(prog(t, 35, 43))) });
+  // tap on the date chip
+  if (t > 35.6 && t < 36.7) { const sc = (pw - 2 * pw * 0.035) / 390; const fx = px + pw * 0.035 + (14 + 35) * sc, fy = py + pw * 0.035 + (105 + 330 - 18 + 108 + 39) * sc; K.pointer(ctx, fx, fy, t, 36.0, { kind: 'tap', S }); }
+}
+
+/* 6 · 43–48 s  Car enters Home geofence → family dinner */
+function sHome(t) {
+  if (t < 45.8) {
+    const k = ease(prog(t, 43, 44.6));
+    const p = along(ROUTE_PM, lerp(0.82, 1, k));
+    const z = 1.5 + 0.2 * prog(t, 43, 45.8);
+    ctx.save(); ctx.translate(W / 2, H / 2); ctx.scale(S, S); ctx.translate(-540, -960);
+    const m = drawMap(1080, 1920, { x: lerp(p.x, PLACES.home[0], 0.6) + 60, y: PLACES.home[1] + 60, z }, true);
+    ctx.restore();
+    const tx = (x) => ((x - (lerp(p.x, PLACES.home[0], 0.6) + 60)) * z + 540 - 540) * S + W / 2, ty = (y) => ((y - (PLACES.home[1] + 60)) * z) * S + H / 2;
+    const hx = tx(PLACES.home[0]), hy = ty(PLACES.home[1]);
+    const inside = t >= 44.5;
+    ctx.save(); ctx.setLineDash([16 * S, 10 * S]); ctx.lineDashOffset = -t * 30; ctx.fillStyle = inside ? 'rgba(34,197,94,.22)' : 'rgba(110,225,235,.12)'; ctx.strokeStyle = inside ? '#22C55E' : '#6EE1EB'; ctx.lineWidth = 5 * S;
+    ctx.beginPath(); ctx.arc(hx, hy, 190 * S, 0, 6.283); ctx.fill(); ctx.stroke(); ctx.restore();
+    // house icon
+    ctx.fillStyle = '#FDE68A'; ctx.beginPath(); ctx.moveTo(hx - 50 * S, hy); ctx.lineTo(hx, hy - 46 * S); ctx.lineTo(hx + 50 * S, hy); ctx.closePath(); ctx.fill(); ctx.fillRect(hx - 36 * S, hy, 72 * S, 50 * S); ctx.fillStyle = '#92400E'; ctx.fillRect(hx - 10 * S, hy + 18 * S, 20 * S, 32 * S);
+    txt('Home', hx, hy + 96 * S, 40 * S, '#fff', 900, 'center');
+    const tr = ROUTE_PM.slice(0); ctx.strokeStyle = '#22C55E'; ctx.lineWidth = 10 * S; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.beginPath(); subPath(ROUTE_PM, lerp(0.82, 1, k)).forEach(([x, y], i) => (i ? ctx.lineTo(tx(x), ty(y)) : ctx.moveTo(tx(x), ty(y)))); ctx.stroke();
+    carOnMap(tx(p.x), ty(p.y), p.a, 120 * S, 'carMove');
+    if (inside) { const r = prog(t, 44.5, 45.5); ctx.strokeStyle = `rgba(34,197,94,${1 - r})`; ctx.lineWidth = 8 * S; ctx.beginPath(); ctx.arc(hx, hy, (190 + 200 * r) * S, 0, 6.283); ctx.stroke(); }
+    // big check card
+    const a = prog(t, 44.6, 45.0);
+    if (a > 0) { ctx.save(); ctx.globalAlpha = a; const s2 = back(a); ctx.translate(W / 2, 1380 * S); ctx.scale(s2, s2);
+      ctx.fillStyle = '#fff'; ctx.shadowColor = 'rgba(0,0,0,.4)'; ctx.shadowBlur = 40 * S; rr(ctx, -360 * S, -90 * S, 720 * S, 180 * S, 40 * S); ctx.fill(); ctx.shadowBlur = 0;
+      checkIcon(-270 * S, 0, 56 * S); txt('Home 9:42 PM', -190 * S, -2 * S, 58 * S, '#0F172A', 900); txt('Corolla 22 · ghar pohanch gayi', -190 * S, 50 * S, 28 * S, '#16A34A', 700); ctx.restore(); }
+  } else {
+    // family dinner (flat)
+    const u = t - 45.8, z = 1 + 0.04 * u;
+    ctx.save(); ctx.translate(W / 2, H * 0.6); ctx.scale(z, z); ctx.translate(-W / 2, -H * 0.6);
+    const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#4A2C2A'); g.addColorStop(1, '#2A1716'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    // warm lamp
+    ctx.strokeStyle = '#1A0F0E'; ctx.lineWidth = 4 * S; ctx.beginPath(); ctx.moveTo(W / 2, 0); ctx.lineTo(W / 2, 520 * S); ctx.stroke();
+    ctx.fillStyle = '#F59E0B'; ctx.beginPath(); ctx.moveTo(W / 2 - 120 * S, 640 * S); ctx.lineTo(W / 2 - 50 * S, 520 * S); ctx.lineTo(W / 2 + 50 * S, 520 * S); ctx.lineTo(W / 2 + 120 * S, 640 * S); ctx.closePath(); ctx.fill();
+    const lg = ctx.createRadialGradient(W / 2, 660 * S, 20, W / 2, 1000 * S, 800 * S); lg.addColorStop(0, 'rgba(255,200,120,.6)'); lg.addColorStop(1, 'rgba(255,200,120,0)'); ctx.fillStyle = lg; ctx.fillRect(0, 0, W, H);
+    // wall frame + window
+    ctx.fillStyle = '#6B3F33'; rr(ctx, 90 * S, 430 * S, 220 * S, 170 * S, 8 * S); ctx.fill(); ctx.fillStyle = '#E9C46A'; rr(ctx, 106 * S, 446 * S, 188 * S, 138 * S, 4 * S); ctx.fill();
+    ctx.fillStyle = '#132040'; rr(ctx, 760 * S, 400 * S, 230 * S, 280 * S, 8 * S); ctx.fill(); circle(900 * S, 470 * S, 26 * S, '#F8F1D8');
+    // family behind the table
+    person(250 * S, 860 * S, 1.45 * S, { body: '#334E68', male: true, beard: true, smile: 1 });
+    person(450 * S, 900 * S, 1.3 * S, { body: '#9D2E5A', dupatta: '#F2A7C3', smile: 1, eyesClosed: Math.sin(u * 3) > 0.9 ? 1 : 0 });
+    person(640 * S, 910 * S, 1.25 * S, { body: '#0E7490', hair: '#2A1A14', smile: 1 });
+    person(830 * S, 880 * S, 1.35 * S, { body: '#C2410C', male: true, smile: 1 });
+    // table
+    ctx.fillStyle = '#8B5A3C'; rr(ctx, 40 * S, 1180 * S, W - 80 * S, 90 * S, 20 * S); ctx.fill(); ctx.fillStyle = '#6B4029'; ctx.fillRect(80 * S, 1270 * S, 40 * S, 400 * S); ctx.fillRect(W - 120 * S, 1270 * S, 40 * S, 400 * S);
+    ctx.fillStyle = '#FFF7ED'; ctx.beginPath(); ctx.ellipse(W / 2, 1180 * S, 470 * S, 46 * S, 0, 0, 6.283); ctx.fill();
+    for (const [x, col] of [[250, '#F59E0B'], [450, '#DC2626'], [640, '#84CC16'], [830, '#F59E0B']]) { circle(x * S, 1176 * S, 52 * S, '#fff', '#E5E7EB', 3 * S); circle(x * S, 1172 * S, 30 * S, col); }
+    ctx.fillStyle = '#B45309'; ctx.beginPath(); ctx.ellipse(W / 2 + 0 * S, 1150 * S, 90 * S, 34 * S, 0, 0, 6.283); ctx.fill(); // roti basket
+    ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = 5 * S; ctx.lineCap = 'round';
+    for (let i = 0; i < 3; i++) { const k = (u * 0.6 + i / 3) % 1; ctx.globalAlpha = 1 - k; ctx.beginPath(); const sx = (500 + i * 40) * S, sy = (1120 - k * 160) * S; ctx.moveTo(sx, sy); ctx.bezierCurveTo(sx - 20 * S, sy - 30 * S, sx + 20 * S, sy - 50 * S, sx, sy - 80 * S); ctx.stroke(); }
+    ctx.globalAlpha = 1;
+    // phone on the table showing the green "Home" state
+    ctx.save(); ctx.translate(880 * S, 1340 * S); ctx.rotate(0.12); ctx.fillStyle = '#0B0F17'; rr(ctx, -70 * S, -40 * S, 140 * S, 80 * S, 12 * S); ctx.fill(); ctx.restore();
+    ctx.restore();
+    const a = prog(t, 46.0, 46.5);
+    ctx.save(); ctx.globalAlpha = a; ctx.fillStyle = 'rgba(255,255,255,.95)'; rr(ctx, W / 2 - 300 * S, 1450 * S, 600 * S, 96 * S, 48 * S); ctx.fill(); checkIcon(W / 2 - 240 * S, 1498 * S, 32 * S);
+    txt('Sab ghar par', W / 2 + 20 * S, 1514 * S, 44 * S, '#0F172A', 900, 'center'); ctx.restore();
+  }
+}
+
+// ================================================================ timeline
+const SCENES = [
+  [0, 4, (t) => sDawn(t)],
+  [4, 7.5, (t) => KIT.logo(ctx, W, H, t - 4, { tagline: 'Fikr khatam', sub: 'XMart Track — family safety', dur: 3.5 })],
+  [7.5, 21, sKitchen, true],
+  [21, 28, sOffice, true],
+  [28, 35, sEvening, true],
+  [35, 43, sNight, true],
+  [43, 48, sHome, true],
+  [48, 56, (t) => KIT.endCard(ctx, W, H, t - 48, { headline: 'Apne ghar walon ko mehfooz rakhein', sub: 'Android & iPhone app', small: 'Live location • Alerts • Playback  |  xmarttrack.site' })],
+];
+const XF = 0.45;
+window.render = (t) => {
+  ctx.save(); ctx.globalAlpha = 1; ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+  SCENES.forEach(([a, b, fn], i) => {
+    if (t < a || t >= b + XF) return;
+    if (t >= b && i === SCENES.length - 1) return;
+    const al = i === 0 ? 1 : prog(t, a, a + XF);
+    ctx.save(); ctx.globalAlpha = al; fn(t); ctx.restore();
+  });
+  // the dawn → logo hit gets a white flash; the end card a flash too
+  for (const ft of [4, 48]) { const f = 1 - Math.abs(t - ft) / 0.25; if (f > 0) { ctx.fillStyle = `rgba(255,255,255,${0.85 * f})`; ctx.fillRect(0, 0, W, H); } }
+  // the kitchen → dinner cut inside sHome
+  { const f = 1 - Math.abs(t - 45.8) / 0.3; if (f > 0) { ctx.fillStyle = `rgba(255,236,200,${0.7 * f})`; ctx.fillRect(0, 0, W, H); } }
+  // captions (Roman Urdu, exactly as scripted)
+  caption(t, 0.5, 3.9, 'Subah 7 baje, beti university ke liye nikli');
+  caption(t, 7.9, 15.0, 'Ammi ko har waqt pata hai gaari kahan hai');
+  caption(t, 15.2, 21.0, 'University pohanch gayi — alert khud aa gaya');
+  caption(t, 21.3, 28.0, 'Aik gaari, poora ghar dekh sakta hai');
+  caption(t, 28.3, 35.0, 'Speed zyada? Foran alert');
+  caption(t, 35.3, 43.0, 'Poora din aik nazar mein');
+  caption(t, 43.3, 47.9, 'Sab ghar par. Fikr khatam.');
+  ctx.restore();
+};
+</script></body></html>
