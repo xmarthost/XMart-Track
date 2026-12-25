@@ -20,6 +20,8 @@ import org.glassfish.jersey.server.CloseableService;
 import org.traccar.api.BaseResource;
 import org.traccar.database.CommandsManager;
 import org.traccar.database.MediaManager;
+import org.traccar.media.RecordingCloud;
+import org.traccar.media.RemoteStorage;
 import org.traccar.media.VideoStreamManager;
 import org.traccar.model.Command;
 import org.traccar.model.Device;
@@ -29,19 +31,27 @@ import org.traccar.storage.query.Condition;
 import org.traccar.storage.query.Request;
 
 import jakarta.inject.Inject;
+import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.GET;
+import jakarta.ws.rs.HeaderParam;
 import jakarta.ws.rs.POST;
+import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
+import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.StreamingOutput;
+import java.io.IOException;
+import java.io.InputStream;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
@@ -58,6 +68,9 @@ public class VideoStreamResource extends BaseResource {
 
     @Inject
     private MediaManager mediaManager;
+
+    @Inject
+    private RecordingCloud recordingCloud;
 
     @Context
     private CloseableService closeableService;
@@ -100,6 +113,23 @@ public class VideoStreamResource extends BaseResource {
         }
         streamManager.removeStream(deviceId, channel);
         streamManager.touch(deviceId, channel);
+        if (playback && recordingCloud.autoSave()) {
+            // the playback is also saved to the recording storage (uploaded when it ends)
+            Device device = storage.getObject(Device.class, new Request(
+                    new Columns.All(), new Condition.Equals("id", deviceId)));
+            String name = "playback-" + channel + "-" + from.replaceAll("\\D", "").substring(0, Math.min(14,
+                    from.replaceAll("\\D", "").length()));
+            streamManager.recordOnStart(deviceId, channel, () -> {
+                try {
+                    var file = mediaManager.getFilePath(device.getUniqueId(), name + ".ts");
+                    return recordingCloud.wrap(
+                            mediaManager.createFileStream(device.getUniqueId(), name, "ts"), file,
+                            device.getUniqueId());
+                } catch (IOException e) {
+                    return null;
+                }
+            });
+        }
         send(deviceId, playback ? Command.TYPE_VIDEO_PLAYBACK : Command.TYPE_VIDEO_START, channel, attributes);
         if (!playback) {
             streamManager.checkChannel(deviceId, channel);
@@ -133,6 +163,9 @@ public class VideoStreamResource extends BaseResource {
             @QueryParam("playback") boolean playback) throws Exception {
 
         streamManager.release(deviceId, channel);
+        if (playback) {
+            streamManager.stopRecording(deviceId, channel); // a saved playback goes to the storage now
+        }
         try {
             send(deviceId, playback ? Command.TYPE_VIDEO_PLAYBACK_STOP : Command.TYPE_VIDEO_STOP, channel, Map.of());
         } catch (RuntimeException e) {
@@ -160,6 +193,10 @@ public class VideoStreamResource extends BaseResource {
         String name = "video-" + channel + "-"
                 + new SimpleDateFormat("yyyyMMddHHmmss").format(new Date());
         var output = mediaManager.createFileStream(device.getUniqueId(), name, "ts");
+        if (recordingCloud.enabled()) {
+            output = recordingCloud.wrap(
+                    output, mediaManager.getFilePath(device.getUniqueId(), name + ".ts"), device.getUniqueId());
+        }
         if (!streamManager.startRecording(deviceId, channel, output)) {
             output.close();
             return Response.status(Response.Status.CONFLICT).build();
@@ -175,12 +212,134 @@ public class VideoStreamResource extends BaseResource {
         permissionsService.checkPermission(Device.class, getUserId(), deviceId);
         Device device = storage.getObject(Device.class, new Request(
                 new Columns.All(), new Condition.Equals("id", deviceId)));
-        return mediaManager.listFiles(device.getUniqueId()).stream()
+        List<Map<String, String>> result = new ArrayList<>();
+        // saved on the recording storage (Storage Box / cPanel)
+        for (RecordingCloud.Clip clip : recordingCloud.list(device.getUniqueId())) {
+            result.add(Map.of(
+                    "name", clip.name(),
+                    "type", "video",
+                    "storage", "cloud",
+                    "size", String.valueOf(clip.size()),
+                    "url", "api/stream/" + deviceId + "/saved/" + clip.name()));
+        }
+        mediaManager.listFiles(device.getUniqueId()).stream()
                 .map(name -> Map.of(
                         "name", name,
                         "type", name.endsWith(".jpg") ? "photo" : "video",
                         "url", "api/media/" + device.getUniqueId() + "/" + name))
-                .toList();
+                .forEach(result::add);
+        return result;
+    }
+
+    private RecordingCloud.Clip clip(long deviceId, String name) throws StorageException {
+        permissionsService.checkPermission(Device.class, getUserId(), deviceId);
+        Device device = storage.getObject(Device.class, new Request(
+                new Columns.All(), new Condition.Equals("id", deviceId)));
+        RecordingCloud.Clip clip = device != null ? recordingCloud.find(device.getUniqueId(), name) : null;
+        if (clip == null) {
+            throw new WebApplicationException(Response.Status.NOT_FOUND);
+        }
+        return clip;
+    }
+
+    // a saved recording, read from the storage while it plays (seeking works: Range requests)
+    @GET
+    @Path("{deviceId}/saved/{name}")
+    public Response saved(
+            @PathParam("deviceId") long deviceId,
+            @PathParam("name") String name,
+            @HeaderParam("Range") String range) throws Exception {
+
+        RecordingCloud.Clip clip = clip(deviceId, name);
+        long start = 0;
+        Long end = null;
+        if (range != null && range.startsWith("bytes=")) {
+            String[] parts = range.substring(6).split(",")[0].split("-", -1);
+            if (!parts[0].isEmpty()) {
+                start = Long.parseLong(parts[0].trim());
+            }
+            if (parts.length > 1 && !parts[1].isEmpty()) {
+                end = Long.parseLong(parts[1].trim());
+            }
+        }
+        RemoteStorage.Download download = recordingCloud.open(clip, start);
+        long length = download.length();
+        long last = end != null ? Math.min(end, length - 1) : length - 1;
+        long count = Math.max(0, last - start + 1);
+        InputStream input = download.stream();
+        closeableService.add(input);
+        StreamingOutput body = output -> {
+            byte[] buffer = new byte[64 * 1024];
+            long left = count;
+            while (left > 0) {
+                int read = input.read(buffer, 0, (int) Math.min(buffer.length, left));
+                if (read < 0) {
+                    break;
+                }
+                output.write(buffer, 0, read);
+                left -= read;
+            }
+        };
+        String type = name.endsWith(".mp4") ? "video/mp4" : "video/mp2t";
+        Response.ResponseBuilder response = range != null
+                ? Response.status(206).header("Content-Range", "bytes " + start + "-" + last + "/" + length)
+                : Response.ok();
+        return response.entity(body).type(type)
+                .header("Accept-Ranges", "bytes")
+                .header("Content-Length", count)
+                .build();
+    }
+
+    @DELETE
+    @Path("{deviceId}/saved/{name}")
+    public Response deleteSaved(
+            @PathParam("deviceId") long deviceId, @PathParam("name") String name) throws Exception {
+        permissionsService.checkManager(getUserId());
+        recordingCloud.delete(clip(deviceId, name));
+        return Response.noContent().build();
+    }
+
+    /** recording storage settings (administrator); the password is never sent back */
+    @GET
+    @Path("storage")
+    @Produces(MediaType.APPLICATION_JSON)
+    public Map<String, Object> storageSettings() throws StorageException {
+        permissionsService.checkAdmin(getUserId());
+        RemoteStorage.Settings settings = recordingCloud.getSettings();
+        Map<String, Object> result = new HashMap<>();
+        result.put("type", settings.type());
+        result.put("host", settings.host());
+        result.put("port", settings.port());
+        result.put("username", settings.username());
+        result.put("hasPassword", settings.password() != null && !settings.password().isEmpty());
+        result.put("folder", settings.folder());
+        result.put("retentionDays", settings.retentionDays());
+        result.put("autoSave", settings.autoSave());
+        return result;
+    }
+
+    @PUT
+    @Path("storage")
+    @Consumes(MediaType.APPLICATION_JSON)
+    public Response saveStorageSettings(RemoteStorage.Settings settings) throws Exception {
+        permissionsService.checkAdmin(getUserId());
+        recordingCloud.setSettings(settings);
+        return Response.noContent().build();
+    }
+
+    @POST
+    @Path("storage/test")
+    @Consumes(MediaType.APPLICATION_JSON)
+    @Produces(MediaType.APPLICATION_JSON)
+    public Map<String, Object> testStorage(RemoteStorage.Settings settings) throws Exception {
+        permissionsService.checkAdmin(getUserId());
+        long started = System.currentTimeMillis();
+        try {
+            recordingCloud.test(settings);
+            return Map.of("ok", true, "ms", System.currentTimeMillis() - started);
+        } catch (IOException e) {
+            return Map.of("ok", false, "error", String.valueOf(e.getMessage()));
+        }
     }
 
     // camera photo, it arrives as a position with an image a few seconds later

@@ -95,3 +95,23 @@ while another camera of the vehicle did. Those channels are kept in `media.path/
 (API `GET api/stream/{deviceId}/channels`, `POST .../channels/reset`). "Show all cameras" under the video tries
 all again; a hidden channel that sends a picture comes back by itself. The vehicle attribute `videoChannels`
 still sets the number by hand.
+
+## Recording storage (v2.32.0)
+Website (admin) → Settings → Integrations → **Recording storage (dash cam videos)**:
+
+| Storage | Port | Host | User |
+|---|---|---|---|
+| Storage Box (SFTP) | 23 | `uXXXXXX.your-storagebox.de` | `uXXXXXX` (switch on "SSH support" in the Storage Box settings) |
+| cPanel FTP | 21 | `ftp.yourdomain.com` | the FTP account (`name@yourdomain.com`) |
+| cPanel SSH / SFTP | 22 (or the host's SSH port) | the server name | the cPanel user |
+
+- **Test connection** logs in, makes the folder, writes and deletes a small file. **Save storage** stores it;
+  the password stays in `media/recording-storage.json` (only root can read it) and is never sent to browsers.
+- What is saved: the **Record** button on a camera, and (switch "Save every playback") every memory-card
+  playback that is watched. When it ends, the server turns it into MP4 (index at the front, so it starts at
+  once), uploads it to `<folder>/<IMEI>/<date>/`, and deletes it from the server disk.
+- Playing: the clip list (app: Video → Photos & clips; website: video panel) shows saved ones with a cloud
+  mark; they play straight from the storage through the server (`GET api/stream/{id}/saved/{name}`, seeking
+  works). FTP uses TLS when the server offers it.
+- Old recordings are deleted after the set days (0 = keep). If the storage cannot be reached, the
+  recording stays on the server and the log says why.

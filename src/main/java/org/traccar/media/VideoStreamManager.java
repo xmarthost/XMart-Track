@@ -43,6 +43,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 
 @Singleton
 public class VideoStreamManager {
@@ -74,10 +75,13 @@ public class VideoStreamManager {
         return thread;
     });
     private final ObjectMapper mapper = new ObjectMapper();
+    // recordings that start with the first picture (playback saved to the recording storage)
+    private final Map<String, Supplier<OutputStream>> recordOnStart = new ConcurrentHashMap<>();
     private final Path missingFile;
 
     @Inject
     public VideoStreamManager(Config config) {
+        checker.scheduleWithFixedDelay(this::closeIdleRecorders, 1, 1, TimeUnit.MINUTES);
         String media = config != null ? config.getString(Keys.MEDIA_PATH) : null;
         missingFile = media != null ? Paths.get(media, "camera-channels.json") : null;
         if (missingFile != null && Files.exists(missingFile)) {
@@ -143,6 +147,13 @@ public class VideoStreamManager {
         }
         DeviceStream stream = streams.computeIfAbsent(
                 deviceId + "_" + channel, k -> new DeviceStream("device " + deviceId + " CH" + channel));
+        var recorder = recordOnStart.remove(deviceId + "_" + channel);
+        if (recorder != null) {
+            OutputStream output = recorder.get();
+            if (output != null) {
+                stream.setRecorder(output);
+            }
+        }
         stream.addFrame(nalData, timestamp, isKeyFrame, payloadType);
     }
 
@@ -193,7 +204,23 @@ public class VideoStreamManager {
         return true;
     }
 
+    /** record from the first picture of the next stream of this channel (the stream does not exist yet) */
+    public void recordOnStart(long deviceId, int channel, Supplier<OutputStream> output) {
+        recordOnStart.put(deviceId + "_" + channel, output);
+    }
+
+    // a recording ends when nobody watches any more (app closed without stop)
+    private void closeIdleRecorders() {
+        streams.forEach((key, stream) -> {
+            Long time = lastAccess.get(key);
+            if (time == null || System.currentTimeMillis() - time > IDLE_TIMEOUT) {
+                stream.setRecorder(null);
+            }
+        });
+    }
+
     public void stopRecording(long deviceId, int channel) {
+        recordOnStart.remove(deviceId + "_" + channel);
         DeviceStream stream = streams.get(deviceId + "_" + channel);
         if (stream != null) {
             stream.setRecorder(null);

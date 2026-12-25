@@ -48,6 +48,23 @@ object XmVoice {
     try {
       if (!ready.await(8, TimeUnit.SECONDS) || !ok) return
       val english = data["xmSpeakLang"] == "en"
+      // the voice chosen in the app (Voice Alerts screen); its language picks the text
+      val chosen = data["xmSpeakVoice"]?.let { name ->
+        try { tts.voices?.firstOrNull { it.name == name } } catch (e: Exception) { null }
+      }
+      if (chosen != null) {
+        val lang = chosen.locale.language
+        val text = when (lang) {
+          "ur" -> data["xmSpeakUr"]
+          "hi" -> data["xmSpeakHi"]
+          else -> data["xmSpeakEn"]
+        }
+        if (!text.isNullOrBlank()) {
+          tts.voice = chosen
+          say(tts, text, done)
+          return
+        }
+      }
       val (locale, text) = when {
         !english && data["xmSpeakUr"] != null && usable(tts, urdu) -> urdu to data["xmSpeakUr"]
         !english && data["xmSpeakHi"] != null && usable(tts, hindi) -> hindi to data["xmSpeakHi"]
@@ -55,23 +72,27 @@ object XmVoice {
       }
       if (text.isNullOrBlank()) return
       tts.language = locale
-      tts.setAudioAttributes(
-        AudioAttributes.Builder()
-          .setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
-          .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-          .build()
-      )
-      tts.setSpeechRate(0.95f)
-      tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-        override fun onStart(utteranceId: String?) {}
-        override fun onDone(utteranceId: String?) { done.countDown() }
-        @Deprecated("Deprecated in Java")
-        override fun onError(utteranceId: String?) { done.countDown() }
-      })
-      tts.speak(text, TextToSpeech.QUEUE_ADD, Bundle(), "xm" + System.currentTimeMillis())
-      done.await(25, TimeUnit.SECONDS)
+      say(tts, text, done)
     } finally {
       tts.shutdown()
     }
+  }
+
+  private fun say(tts: TextToSpeech, text: String, done: CountDownLatch) {
+    tts.setAudioAttributes(
+      AudioAttributes.Builder()
+        .setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
+        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+        .build()
+    )
+    tts.setSpeechRate(0.95f)
+    tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+      override fun onStart(utteranceId: String?) {}
+      override fun onDone(utteranceId: String?) { done.countDown() }
+      @Deprecated("Deprecated in Java")
+      override fun onError(utteranceId: String?) { done.countDown() }
+    })
+    tts.speak(text, TextToSpeech.QUEUE_ADD, Bundle(), "xm" + System.currentTimeMillis())
+    done.await(25, TimeUnit.SECONDS)
   }
 }

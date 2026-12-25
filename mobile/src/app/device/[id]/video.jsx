@@ -273,7 +273,7 @@ function Gallery({ deviceId, headers, onOpenClip }) {
             <Image source={{ uri: `${getBase()}/${file.url}`, headers }} style={StyleSheet.absoluteFill} resizeMode="cover" />
           ) : (
             <View style={[StyleSheet.absoluteFill, styles.center]}>
-              <MaterialIcons name="movie" size={30} color="#FFF" />
+              <MaterialIcons name={file.storage === 'cloud' ? 'cloud-done' : 'movie'} size={30} color="#FFF" />
             </View>
           )}
           <Text style={styles.thumbText} numberOfLines={1}>

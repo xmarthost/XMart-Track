@@ -133,6 +133,10 @@ public class NotificatorFirebase extends Notificator {
                 .putData("xmSpeakHi", texts.get("hi"))
                 .putData("xmSpeakEn", texts.get("en"))
                 .putData("xmSpeakLang", "en".equals(user.getString(XmartVoice.KEY_LANGUAGE)) ? "en" : "ur");
+        String voiceName = user.getString(XmartVoice.KEY_VOICE);
+        if (voiceName != null && !voiceName.isEmpty()) {
+            voice.putData("xmSpeakVoice", voiceName);
+        }
         for (String token : tokens) {
             if (token.length() == 22) {
                 voice.addFid(token);

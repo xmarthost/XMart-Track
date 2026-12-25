@@ -36,6 +36,7 @@ import RouterIcon from '@mui/icons-material/Router';
 import EditNoteIcon from '@mui/icons-material/EditNote';
 import PageLayout from '../common/components/PageLayout';
 import SettingsMenu from './components/SettingsMenu';
+import RecordingStorageCard from './components/RecordingStorageCard';
 import PasswordField from '../common/components/PasswordField';
 import { useTranslation } from '../common/components/LocalizationProvider';
 import { useAsyncTask, useCatch } from '../reactHelper';
@@ -811,6 +812,8 @@ const IntegrationsPage = () => {
             </Button>
           </CardContent>
         </Card>
+
+        {admin && <RecordingStorageCard />}
 
         <div className={classes.footer}>
           <Button variant="outlined" onClick={() => navigate(-1)}>

@@ -536,7 +536,10 @@ const Gallery = ({ deviceId }) => {
             ) : (
               <MovieIcon sx={{ fontSize: 34 }} />
             )}
-            <span>{file.name.replace(/\.(jpg|ts|mp4)$/, '')}</span>
+            <span>
+              {file.storage === 'cloud' ? '☁ ' : ''}
+              {file.name.replace(/\.(jpg|ts|mp4)$/, '')}
+            </span>
           </div>
         ))}
       </div>
@@ -558,7 +561,8 @@ const ClipPlayer = ({ url }) => {
   const videoRef = useRef(null);
   useEffect(() => {
     const video = videoRef.current;
-    if (!Hls.isSupported()) {
+    // MP4 (saved on the recording storage) plays directly and starts at once
+    if (!Hls.isSupported() || url.endsWith('.mp4')) {
       video.src = url;
       return undefined;
     }

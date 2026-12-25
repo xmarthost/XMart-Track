@@ -35,6 +35,8 @@ public final class XmartVoice {
 
     public static final String KEY_TYPES = "xm.voice";
     public static final String KEY_LANGUAGE = "xm.voiceLanguage";
+    /** the phone voice chosen on the Voice Alerts screen (Android voice name), empty = the phone's default */
+    public static final String KEY_VOICE = "xm.voiceName";
 
     public static final List<String> TYPES = List.of(
             "overspeed", "geofenceEnter", "geofenceExit", "ignitionOn", "ignitionOff", "alarm");

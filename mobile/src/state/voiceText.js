@@ -69,3 +69,25 @@ export async function speakSample(type, language) {
   Speech.speak(text, { language: LOCALES[voice], rate: 0.95 });
   return voice;
 }
+
+// every Urdu / Hindi / English voice on this phone, to choose from (Voice Alerts screen)
+export async function phoneVoices() {
+  try {
+    const voices = await Speech.getAvailableVoicesAsync();
+    const code = (v) => String(v.language || '').toLowerCase().replace('_', '-').slice(0, 2);
+    const order = { ur: 0, hi: 1, en: 2 };
+    return voices
+      .filter((v) => code(v) in order && (code(v) !== 'en' || /-(us|gb|in)/i.test(String(v.language).replace('_', '-'))))
+      .map((v) => ({ id: v.identifier, name: v.name || v.identifier, language: v.language, lang: code(v), quality: v.quality }))
+      .sort((a, b) => order[a.lang] - order[b.lang] || String(a.language).localeCompare(String(b.language)) || a.name.localeCompare(b.name));
+  } catch {
+    return [];
+  }
+}
+
+// one sample line in a chosen voice
+export function speakWithVoice(type, voice) {
+  const text = sampleText(type)[voice.lang === 'ur' || voice.lang === 'hi' ? voice.lang : 'en'];
+  Speech.stop();
+  Speech.speak(text, { voice: voice.id, language: voice.language, rate: 0.95 });
+}

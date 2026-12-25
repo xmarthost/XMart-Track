@@ -73,6 +73,14 @@ public class MediaManager {
         return filePath.toFile();
     }
 
+    /** where a file of this tracker is (or will be) saved */
+    public Path getFilePath(String uniqueId, String fileName) throws IOException {
+        if (path == null) {
+            throw new IOException("Media path not set");
+        }
+        return createFile(uniqueId, fileName).toPath();
+    }
+
     // photos and video clips saved for one tracker, newest first
     public List<String> listFiles(String uniqueId) {
         if (path == null) {
