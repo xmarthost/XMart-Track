@@ -23,6 +23,7 @@ import org.traccar.model.Position;
 import org.traccar.model.Server;
 import org.traccar.model.User;
 import org.traccar.notificators.XmartAlertSms;
+import org.traccar.notificators.XmartVoice;
 import org.traccar.session.cache.CacheManager;
 import org.traccar.sms.XmartSmsManager;
 import org.traccar.storage.StorageException;
@@ -347,6 +348,27 @@ public class XmartDealerResource extends BaseResource {
             XmartHierarchy.linkDevice(storage, cacheManager, request.userId(), deviceId);
         }
         return Response.noContent().build();
+    }
+
+    /**
+     * Voice alerts pushed to everyone (administrator): every account's own choice is removed, so all follow the
+     * server default (Voice Alerts screen → For all accounts). A customer can still switch it off afterwards.
+     */
+    @POST
+    @Path("voice-reset")
+    public Map<String, Integer> voiceReset() throws Exception {
+        permissionsService.checkAdmin(getUserId());
+        int changed = 0;
+        for (User user : storage.getObjects(User.class, new Request(new Columns.All()))) {
+            if (user.hasAttribute(XmartVoice.KEY_TYPES)) {
+                user.removeAttribute(XmartVoice.KEY_TYPES);
+                storage.updateObject(user, new Request(
+                        new Columns.Include("attributes"), new Condition.Equals("id", user.getId())));
+                cacheManager.invalidateObject(true, User.class, user.getId(), ObjectOperation.UPDATE);
+                changed++;
+            }
+        }
+        return Map.of("changed", changed);
     }
 
     @GET

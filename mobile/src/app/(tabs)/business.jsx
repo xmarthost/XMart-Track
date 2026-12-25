@@ -61,12 +61,12 @@ export default function Business() {
     return d != null && d >= 0 && d <= SOON_DAYS;
   }).length;
   const stats = [
-    ['Total', vehicles.length, '/customers?tab=vehicles'],
-    ['Stock', vehicles.filter((v) => v.customerIds.length === 0).length, '/customers?tab=vehicles&filter=unassigned'],
-    ['Online', vehicles.filter((v) => v.status === 'online').length, '/customers?tab=vehicles&filter=online'],
-    ['Expiring', soon, '/customers?tab=vehicles&filter=soon'],
-    ['Expired', expired, '/customers?tab=vehicles&filter=expired'],
-    ['Customers', listed.filter((c) => !c.dealer).length, '/customers?tab=customers'],
+    ['Total', vehicles.length, '/customers?tab=vehicles', 'directions-car', '#2563EB'],
+    ['Stock', vehicles.filter((v) => v.customerIds.length === 0).length, '/customers?tab=vehicles&filter=unassigned', 'inventory-2', '#7C3AED'],
+    ['Online', vehicles.filter((v) => v.status === 'online').length, '/customers?tab=vehicles&filter=online', 'wifi-tethering', '#16A34A'],
+    ['Expiring', soon, '/customers?tab=vehicles&filter=soon', 'schedule', '#D97706'],
+    ['Expired', expired, '/customers?tab=vehicles&filter=expired', 'event-busy', '#DC2626'],
+    ['Customers', listed.filter((c) => !c.dealer).length, '/customers?tab=customers', 'groups', '#0D9488'],
   ];
 
   const quick = [
@@ -111,8 +111,11 @@ export default function Business() {
       >
         <View style={styles.card}>
           <View style={styles.statsGrid}>
-            {stats.map(([label, value, path]) => (
+            {stats.map(([label, value, path, icon, tint]) => (
               <Pressable key={label} style={styles.stat} onPress={() => router.push(path)}>
+                <View style={[styles.statIcon, { backgroundColor: `${tint}1A` }]}>
+                  <MaterialIcons name={icon} size={20} color={tint} />
+                </View>
                 <Text style={[styles.statValue, label === 'Expired' && value > 0 && { color: '#DC2626' }, label === 'Expiring' && value > 0 && { color: '#D97706' }]}>
                   {data ? value : '–'}
                 </Text>
@@ -183,6 +186,7 @@ const styles = StyleSheet.create({
   card: { borderRadius: 16, backgroundColor: colors.card, overflow: 'hidden', marginBottom: 12 },
   statsGrid: { flexDirection: 'row', flexWrap: 'wrap', paddingVertical: 6 },
   stat: { width: '33.33%', alignItems: 'center', paddingVertical: 12 },
+  statIcon: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
   statValue: { fontSize: 22, fontWeight: '800', color: colors.text },
   statLabel: { fontSize: 12, color: colors.muted, marginTop: 2, fontWeight: '600' },
   subRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 6, borderTopWidth: 1, borderTopColor: colors.background },

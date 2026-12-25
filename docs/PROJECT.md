@@ -280,3 +280,9 @@ git clone https://github.com/xmarthost/XMart-Track.git && cd XMart-Track && git 
 - Vehicle limit of a dealer (`deviceLimit` > 0) counts the vehicles of the dealer and everyone under them;
   adding a tracker anywhere in the chain is refused when any dealer above is full.
 - `GET api/xmart/dealer` gives each account `parentId` (tree) and `quota` {limit, used} for the signed-in dealer.
+
+### Voice alerts for all accounts (v2.33.0)
+- Server attributes: `xm.voice.off` (true = off for everyone), `xm.voice.default` (alerts for accounts without
+  their own `xm.voice`). A user's `xm.voice` = `none` means the customer switched them off.
+- `POST api/xmart/dealer/voice-reset` (administrator) removes every account's own choice ("Push to everyone").
+- Vehicle names are spoken by `XmartVoice.spoken` / `voiceText.spoken` (same rules on server and app).

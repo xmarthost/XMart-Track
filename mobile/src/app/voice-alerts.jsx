@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
-import { apiJson } from '../api/server';
+import { api, apiJson } from '../api/server';
 import { useApp } from '../state/AppState';
 import { colors } from '../state/status';
 import { Button, Card, Chips, SwitchRow, ui, useContentStyle } from '../components/ui';
+import { isAdmin } from '../state/role';
 import { VOICE_TYPES, phoneVoice, phoneVoices, speakSample, speakWithVoice } from '../state/voiceText';
 
 const TYPES_KEY = 'xm.voice';
@@ -22,8 +23,47 @@ const VOICE_NAMES = {
 export default function VoiceAlerts() {
   const { user, setUser } = useApp();
   const contentStyle = useContentStyle();
-  const saved = String(user?.attributes?.[TYPES_KEY] || '').split(/[,\s]+/).filter(Boolean);
-  const [types, setTypes] = useState(saved);
+  const own = user?.attributes?.[TYPES_KEY];
+  const listOf = (value) => String(value || '').split(/[,\s]+/).filter((t) => t && t !== 'none');
+  const [types, setTypes] = useState(listOf(own));
+  const [server, setServer] = useState(null); // the administrator's settings for every account
+  const [defaults, setDefaults] = useState([]);
+  const [allOff, setAllOff] = useState(false);
+  const [adminMessage, setAdminMessage] = useState('');
+  const admin = isAdmin(user);
+  useEffect(() => {
+    api('api/server')
+      .then((data) => {
+        setServer(data);
+        const list = listOf(data.attributes?.['xm.voice.default']);
+        setDefaults(list);
+        setAllOff(Boolean(data.attributes?.['xm.voice.off']));
+        // no own choice yet: the account follows the administrator's default
+        if (own === undefined) setTypes(list);
+      })
+      .catch(() => setServer(null));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const saveForAll = async (pushToEveryone) => {
+    setAdminMessage('');
+    try {
+      const attributes = { ...(server.attributes || {}) };
+      if (defaults.length) attributes['xm.voice.default'] = defaults.join(',');
+      else delete attributes['xm.voice.default'];
+      if (allOff) attributes['xm.voice.off'] = true;
+      else delete attributes['xm.voice.off'];
+      const updated = await apiJson('api/server', 'PUT', { ...server, attributes });
+      setServer(updated);
+      if (pushToEveryone) {
+        const result = await apiJson('api/xmart/dealer/voice-reset', 'POST', {});
+        setAdminMessage(`Saved. Every account now uses these alerts (${result?.changed ?? 0} own choices replaced).`);
+      } else {
+        setAdminMessage('Saved. Accounts that did not choose their own alerts use these.');
+      }
+    } catch (error) {
+      setAdminMessage(`Not saved: ${error?.message || 'try again'}`);
+    }
+  };
   const [language, setLanguage] = useState(user?.attributes?.[LANGUAGE_KEY] === 'en' ? 'en' : 'ur');
   const [voice, setVoice] = useState(null);
   const [voices, setVoices] = useState([]);
@@ -50,8 +90,8 @@ export default function VoiceAlerts() {
       const attributes = { ...user.attributes, [LANGUAGE_KEY]: language };
       if (chosenVoice) attributes[VOICE_KEY] = chosenVoice.id;
       else delete attributes[VOICE_KEY];
-      if (types.length) attributes[TYPES_KEY] = types.join(',');
-      else delete attributes[TYPES_KEY];
+      // all switched off is kept as "none" (else the account would follow the administrator's default)
+      attributes[TYPES_KEY] = types.length ? types.join(',') : 'none';
       const updated = await apiJson(`api/users/${user.id}`, 'PUT', { ...user, attributes });
       setUser(updated);
       setMessage('Saved.');
@@ -80,6 +120,11 @@ export default function VoiceAlerts() {
         ))}
         <Text style={[ui.help, { marginTop: 8 }]}>Tap the speaker to hear the line now (test). The real alert says your vehicle's name, speed and geofence.</Text>
       </Card>
+      {allOff && !admin ? (
+        <Card title="Switched off">
+          <Text style={ui.help}>Voice alerts are switched off for all accounts by the administrator.</Text>
+        </Card>
+      ) : null}
       <Card title="Language">
         <Chips
           options={[
@@ -130,6 +175,28 @@ export default function VoiceAlerts() {
         </Text>
       </Card>
       <Button title={saving ? 'Saving…' : 'Save'} onPress={save} disabled={saving} />
+      {admin && server ? (
+        <Card
+          title="For all accounts (administrator)"
+          subtitle="The alerts every customer hears unless they choose their own. A customer can still switch them off on this screen."
+        >
+          <SwitchRow label="Voice alerts on for everyone" value={!allOff} onValueChange={(on) => setAllOff(!on)} />
+          {!allOff &&
+            VOICE_TYPES.map((type) => (
+              <SwitchRow
+                key={type.key}
+                label={type.label}
+                value={defaults.includes(type.key)}
+                onValueChange={(on) => setDefaults(on ? [...new Set([...defaults, type.key])] : defaults.filter((t) => t !== type.key))}
+              />
+            ))}
+          <View style={{ gap: 8, marginTop: 8 }}>
+            <Button title="Save for all accounts" onPress={() => saveForAll(false)} />
+            <Button title="Push to everyone now (replaces their own choice)" onPress={() => saveForAll(true)} />
+          </View>
+          {adminMessage ? <Text style={[ui.help, { marginTop: 8 }]}>{adminMessage}</Text> : null}
+        </Card>
+      ) : null}
       {message ? <Text style={[ui.help, { marginTop: 8, textAlign: 'center' }]}>{message}</Text> : null}
     </ScrollView>
   );

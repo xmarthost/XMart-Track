@@ -113,7 +113,7 @@ public class NotificatorFirebase extends Notificator {
 
     // voice alert: a separate data-only message the app speaks (XmVoiceMessagingService), even when it is closed
     private void sendVoice(User user, Event event, Position position, List<String> tokens) {
-        if (!XmartVoice.wanted(user, event)) {
+        if (!XmartVoice.wanted(cacheManager.getServer(), user, event)) {
             return;
         }
         Device device = cacheManager.getObject(Device.class, event.getDeviceId());

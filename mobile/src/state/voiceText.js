@@ -12,35 +12,69 @@ export const VOICE_TYPES = [
   { key: 'alarm', label: 'Alarms (SOS, power cut, vibration, ...)' },
 ];
 
-export const sampleText = (type, name = 'LEA-4521') => {
+const LETTERS = {
+  ur: ['اے', 'بی', 'سی', 'ڈی', 'ای', 'ایف', 'جی', 'ایچ', 'آئی', 'جے', 'کے', 'ایل', 'ایم', 'این', 'او', 'پی', 'کیو', 'آر', 'ایس', 'ٹی', 'یو', 'وی', 'ڈبلیو', 'ایکس', 'وائی', 'زیڈ'],
+  hi: ['ए', 'बी', 'सी', 'डी', 'ई', 'एफ़', 'जी', 'एच', 'आई', 'जे', 'के', 'एल', 'एम', 'एन', 'ओ', 'पी', 'क्यू', 'आर', 'एस', 'टी', 'यू', 'वी', 'डबल्यू', 'एक्स', 'वाई', 'ज़ेड'],
+};
+
+// a vehicle number as people say it (same as the server): "LEA-4521" → "L E A 4521", no "minus"
+export const spoken = (name, language) => {
+  // a name starting like a number plate ("lea-4521"): its short letter groups are the letters of a number plate (also typed in lower case)
+  const plate = /^[A-Za-z]{1,4}[\s_-]*\d/.test(String(name || '').trim());
+  return String(name || '')
+    .replace(/[-_/.#,:]+/g, ' ')
+    .replace(/([A-Za-z])(?=\d)|(\d)(?=[A-Za-z])/g, '$1$2 ')
+    .trim()
+    .split(/\s+/)
+    .map((token) =>
+      /^[A-Z]{1,4}$/.test(token) || (plate && /^[A-Za-z]{1,4}$/.test(token))
+        ? [...token.toUpperCase()].map((c) => (LETTERS[language] ? LETTERS[language][c.charCodeAt(0) - 65] : c)).join(' ')
+        : token,
+    )
+    .join(' ');
+};
+
+// the same lines the server sends (XmartVoice.java), announcement style
+export const sampleText = (type, vehicle = 'LEA-4521', place = 'Office') => {
+  const ur = spoken(vehicle, 'ur');
+  const hi = spoken(vehicle, 'hi');
+  const en = spoken(vehicle, 'en');
   switch (type) {
     case 'overspeed':
       return {
-        ur: `محترم صارف، آپ کی گاڑی ${name} کی رفتار 95 کلومیٹر فی گھنٹہ ہے، جو مقررہ حد 80 سے زیادہ ہے۔ براہ کرم رفتار کم کریں۔`,
-        hi: `मोहतरम सारिफ़, आपकी गाड़ी ${name} की रफ़्तार 95 किलोमीटर फ़ी घंटा है, जो मुक़र्ररा हद 80 से ज़्यादा है। बराए करम रफ़्तार कम करें।`,
-        en: `Attention. Vehicle ${name} is driving at 95 kilometres per hour, above the limit of 80. Please slow down.`,
+        ur: `توجہ فرمائیں! گاڑی ${ur} اس وقت 95 کلومیٹر فی گھنٹہ کی رفتار سے چل رہی ہے، جبکہ مقررہ حد 80 کلومیٹر فی گھنٹہ ہے۔ براہِ کرم رفتار کم کیجیے۔`,
+        hi: `तवज्जो फ़रमाइए! गाड़ी ${hi} इस वक़्त 95 किलोमीटर फ़ी घंटा की रफ़्तार से चल रही है, जबकि मुक़र्ररा हद 80 किलोमीटर फ़ी घंटा है। बराए करम रफ़्तार कम कीजिए।`,
+        en: `Attention please. Vehicle ${en} is now driving at 95 kilometres per hour, while the limit is 80. Please slow down.`,
       };
     case 'geofenceEnter':
       return {
-        ur: `توجہ فرمائیں، گاڑی ${name} Office میں داخل ہو گئی ہے۔`,
-        hi: `तवज्जो फ़रमाएं, गाड़ी ${name} Office में दाख़िल हो गई है।`,
-        en: `Attention. Vehicle ${name} has entered Office.`,
+        ur: `توجہ فرمائیں! گاڑی ${ur} ${place} کی حدود میں داخل ہو چکی ہے۔`,
+        hi: `तवज्जो फ़रमाइए! गाड़ी ${hi} ${place} की हुदूद में दाख़िल हो चुकी है।`,
+        en: `Attention please. Vehicle ${en} has entered ${place}.`,
       };
     case 'geofenceExit':
       return {
-        ur: `توجہ فرمائیں، گاڑی ${name} Office سے باہر نکل گئی ہے۔`,
-        hi: `तवज्जो फ़रमाएं, गाड़ी ${name} Office से बाहर निकल गई है।`,
-        en: `Attention. Vehicle ${name} has left Office.`,
+        ur: `توجہ فرمائیں! گاڑی ${ur} ${place} کی حدود سے باہر نکل چکی ہے۔`,
+        hi: `तवज्जो फ़रमाइए! गाड़ी ${hi} ${place} की हुदूद से बाहर निकल चुकी है।`,
+        en: `Attention please. Vehicle ${en} has left ${place}.`,
       };
     case 'ignitionOn':
-      return { ur: `گاڑی ${name} کا انجن اسٹارٹ ہو گیا ہے۔`, hi: `गाड़ी ${name} का इंजन स्टार्ट हो गया है।`, en: `Vehicle ${name}: engine started.` };
+      return {
+        ur: `اطلاع: گاڑی ${ur} کا انجن اسٹارٹ کر دیا گیا ہے۔`,
+        hi: `इत्तिला: गाड़ी ${hi} का इंजन स्टार्ट कर दिया गया है।`,
+        en: `Notice. Vehicle ${en}: the engine has been started.`,
+      };
     case 'ignitionOff':
-      return { ur: `گاڑی ${name} کا انجن بند ہو گیا ہے۔`, hi: `गाड़ी ${name} का इंजन बंद हो गया है।`, en: `Vehicle ${name}: engine stopped.` };
+      return {
+        ur: `اطلاع: گاڑی ${ur} کا انجن بند کر دیا گیا ہے۔`,
+        hi: `इत्तिला: गाड़ी ${hi} का इंजन बंद कर दिया गया है।`,
+        en: `Notice. Vehicle ${en}: the engine has been switched off.`,
+      };
     default:
       return {
-        ur: `خبردار! گاڑی ${name} پر بجلی کٹنے کا الارم آیا ہے۔`,
-        hi: `ख़बरदार! गाड़ी ${name} पर बिजली कटने का अलार्म आया है।`,
-        en: `Warning! Vehicle ${name}: power cut alarm.`,
+        ur: `خبردار! گاڑی ${ur} سے بجلی کٹنے کا الارم موصول ہوا ہے۔ براہِ کرم فوری توجہ دیجیے۔`,
+        hi: `ख़बरदार! गाड़ी ${hi} से बिजली कटने का अलार्म मौसूल हुआ है। बराए करम फ़ौरन तवज्जो दीजिए।`,
+        en: `Warning! Vehicle ${en} reports a power cut alarm. Please check at once.`,
       };
   }
 };
