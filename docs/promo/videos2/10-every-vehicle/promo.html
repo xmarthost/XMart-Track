@@ -587,7 +587,7 @@ function scene8(g, u) {
   K.endCard(g, W, H, u, { headline: 'Har gaari, aik app', sub: 'Car • Bike • Truck • Bus • Machinery', cta: 'xmarttrack.com' });
   // vehicle parade on a road
   const ra = prog(u, 1.4, 2.0); if (ra <= 0) return;
-  const ry = H * 0.765; g.save(); g.globalAlpha = ra;
+  const ry = H * 0.69; g.save(); g.globalAlpha = ra;
   g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, ry - 70 * S, W, 140 * S);
   g.strokeStyle = 'rgba(255,255,255,.5)'; g.lineWidth = 5 * S; g.setLineDash([40 * S, 30 * S]); g.lineDashOffset = u * 180 * S; g.beginPath(); g.moveTo(0, ry); g.lineTo(W, ry); g.stroke(); g.setLineDash([]);
   const list = ['motorcycle-red', 'sedan-blue', 'rickshaw-green', 'pickup-white', 'truck-orange', 'bus-yellow', 'excavator-yellow', 'suv-black', 'tractor-red', 'tanker-blue', 'van-teal', 'sedan-silver'];
