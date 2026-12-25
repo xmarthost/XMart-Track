@@ -1,0 +1,278 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1920px;height:1080px;overflow:hidden;font-family:Inter,Roboto,Arial,sans-serif;background:#0b1b2b}
+#stage{position:absolute;inset:0;overflow:hidden}
+.bg{position:absolute;inset:0}
+.bgdark{background:radial-gradient(1100px 700px at 85% 0%,#0f6f7c 0%,transparent 60%),radial-gradient(900px 700px at 0% 100%,#0a4a55 0%,transparent 60%),linear-gradient(160deg,#0b1b2b,#06121e)}
+.bglight{background:radial-gradient(1200px 700px at 100% 0%,#d5f0f2 0%,transparent 60%),linear-gradient(180deg,#f3f8fa,#e6f1f4)}
+.grid{position:absolute;inset:0;background-image:linear-gradient(rgba(110,225,235,.06) 2px,transparent 2px),linear-gradient(90deg,rgba(110,225,235,.06) 2px,transparent 2px);background-size:80px 80px}
+.scene{position:absolute;inset:0;opacity:0}
+.abs{position:absolute}
+.cap{position:absolute;left:0;right:0;top:62px;text-align:center;font-weight:800;font-size:58px;letter-spacing:-1px;color:#0b1b2b}
+.cap span{color:#007080}
+.win{position:absolute;left:210px;top:200px;width:1500px;height:840px;border-radius:22px;background:#f4f7f9;box-shadow:0 30px 90px rgba(11,27,43,.25),0 0 0 1px rgba(11,27,43,.08);overflow:hidden}
+.tbar{height:40px;background:#e3e9ee;display:flex;align-items:center;gap:9px;padding-left:18px}
+.tbar i{width:13px;height:13px;border-radius:50%;background:#c6d0d8;display:block}
+.tbar .url{margin-left:30px;background:#fff;border-radius:8px;height:26px;width:420px;font-size:15px;color:#4a5b6b;display:flex;align-items:center;padding-left:14px}
+.ahdr{height:68px;background:#fff;border-bottom:1px solid #e2e8f0;display:flex;align-items:center;gap:14px;padding:0 24px}
+.ahdr img{width:44px;height:44px;border-radius:10px}
+.ahdr b{font-size:25px;color:#0b1b2b}.ahdr b em{font-style:normal;color:#007080}
+.ahdr .r{margin-left:auto;display:flex;gap:14px;align-items:center;font-size:17px;color:#007080;font-weight:600}
+.ahdr .r div{border:1.5px solid #007080;border-radius:8px;padding:7px 14px}
+.side{position:absolute;left:0;top:108px;bottom:0;width:104px;background:#00525e}
+.side div{height:86px;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#bfe3e7;font-size:13px;font-weight:600;gap:6px}
+.side div i{display:block;width:30px;height:26px;border-radius:6px;background:rgba(191,227,231,.55)}
+.side div.on{background:#007080;color:#fff}.side div.on i{background:#fff}
+.banner{position:absolute;left:134px;top:132px;right:30px;height:120px;border-radius:18px;background:linear-gradient(110deg,#00323a,#007080);color:#fff;padding:24px 34px}
+.banner h2{font-size:34px}.banner p{font-size:18px;color:#bfe3e7;margin-top:6px}
+.btn{position:absolute;display:flex;align-items:center;justify-content:center;border-radius:12px;font-weight:700;font-size:21px}
+.tile{position:absolute;background:#fff;border-radius:16px;box-shadow:0 2px 8px rgba(0,0,0,.06);display:flex;align-items:center;gap:18px;padding:0 24px}
+.tile .ic{width:62px;height:62px;border-radius:50%;flex:none}
+.tile b{font-size:40px;color:#0b1b2b;display:block}.tile span{font-size:17px;color:#64748b}
+.dim{position:absolute;inset:0;background:rgba(11,27,43,.45)}
+.modal{position:absolute;background:#fff;border-radius:20px;box-shadow:0 30px 80px rgba(0,0,0,.35);overflow:hidden}
+.mt{font-size:30px;font-weight:800;color:#0b1b2b}
+.fl{position:absolute;font-size:16px;font-weight:600;color:#64748b}
+.fld{position:absolute;height:62px;border:2px solid #cbd5e1;border-radius:12px;font-size:24px;color:#0b1b2b;display:flex;align-items:center;padding:0 18px;background:#f8fafc}
+.fld.f{border-color:#007080;background:#fff;box-shadow:0 0 0 4px rgba(0,112,128,.15)}
+.caret{display:inline-block;width:2px;height:28px;background:#007080;margin-left:2px}
+.chk{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:50%;background:#16a34a;color:#fff;font-size:21px;font-weight:900}
+.toast{position:absolute;background:#0b1b2b;color:#fff;border-radius:40px;padding:14px 28px;font-size:22px;font-weight:700;display:flex;gap:12px;align-items:center}
+#ptr{position:absolute;left:0;top:0;width:54px;height:54px;z-index:100;pointer-events:none}
+#ring{position:absolute;z-index:99;width:90px;height:90px;border-radius:50%;border:5px solid #007080;opacity:0}
+.cmd{position:absolute;left:0;right:0;height:62px;border-radius:12px;background:#f1f5f9;display:flex;align-items:center;padding:0 20px;font-family:"Roboto Mono",Menlo,monospace;font-size:22px;color:#0b1b2b;gap:16px}
+.cmd .n{font-family:Inter;font-weight:800;color:#007080;width:30px}
+.cmd .st{margin-left:auto;font-family:Inter;font-size:17px;color:#64748b;display:flex;align-items:center;gap:10px}
+.phone{position:absolute;border-radius:58px;background:#0a0f1c;padding:14px;box-shadow:0 0 0 3px #2a4a55,0 40px 100px rgba(0,0,0,.45),0 0 120px rgba(0,112,128,.35)}
+.scr{position:relative;width:100%;height:100%;border-radius:46px;overflow:hidden;background:#f4f8fd}
+.row{position:absolute;left:14px;right:14px;height:84px;background:#fff;border-radius:18px;display:flex;align-items:center;gap:14px;padding:0 16px;box-shadow:0 1px 3px rgba(0,0,0,.05)}
+.row img{width:44px;height:44px;object-fit:contain}
+.row b{font-size:20px;color:#0b1b2b;display:block}.row span{font-size:15px;color:#64748b}
+.row .cnt{margin-left:auto;min-width:58px;height:40px;border-radius:20px;background:#e0f2f4;color:#00525e;font-weight:800;font-size:20px;display:flex;align-items:center;justify-content:center;gap:4px}
+.av{width:48px;height:48px;border-radius:50%;color:#fff;font-weight:800;font-size:19px;display:flex;align-items:center;justify-content:center;flex:none}
+.tg{position:absolute;width:74px;height:40px;border-radius:20px}
+.tg i{position:absolute;top:4px;width:32px;height:32px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.25)}
+.panel{position:absolute;background:#fff;border-radius:18px;box-shadow:0 2px 10px rgba(0,0,0,.06)}
+.panel h3{font-size:24px;color:#0b1b2b;padding:22px 26px 6px}
+.erow{position:absolute;left:24px;right:24px;height:62px;border-bottom:1px solid #eef2f5;display:flex;align-items:center;gap:14px;font-size:20px;color:#0b1b2b}
+.pill{border-radius:20px;padding:6px 14px;font-size:16px;font-weight:700}
+</style></head><body>
+<div id="stage">
+ <div class="bg bgdark" id="bgD"></div><div class="bg bglight" id="bgL"></div><div class="grid" id="grid"></div>
+ <div class="scene" id="s0"></div>
+ <div class="scene" id="s1"></div>
+ <div class="scene" id="s2"></div>
+ <div class="scene" id="s3"></div>
+ <div class="scene" id="s4"></div>
+ <div class="scene" id="s5"></div>
+ <div id="ring"></div>
+ <svg id="ptr" viewBox="0 0 54 54"><path d="M10 4 L10 40 L19 32 L25 46 L31 43 L25 30 L37 30 Z" fill="#fff" stroke="#0b1b2b" stroke-width="3" stroke-linejoin="round"/></svg>
+</div>
+<script>
+const LOGO='../../source/logo-full.png', V='../../source/v/';
+const cl=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
+const P=(t,a,b)=>cl((t-a)/(b-a));
+const E=x=>x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2;
+const EO=x=>1-Math.pow(1-x,3);
+const BK=x=>{const c=1.70158;return 1+(c+1)*Math.pow(x-1,3)+c*Math.pow(x-1,2)};
+const lerp=(a,b,x)=>a+(b-a)*x;
+const typed=(s,t,a,b)=>s.slice(0,Math.round(s.length*P(t,a,b)));
+const num=(v,t,a,b)=>Math.round(v*EO(P(t,a,b)));
+const $=id=>document.getElementById(id);
+// scene windows [start,end]
+const SC=[[0,4],[4,12],[12,20],[20,28],[28,34],[34,40.5]];
+const FADE=.35;
+// pointer path: [t,x,y]
+const PTR=[[4.0,1500,900],[7.9,1330,880],[8.4,1025,832],[9.6,1025,832],[10.1,1180,832],[11.8,1180,900],
+ [12.2,1300,920],[12.8,635,480],[13.5,700,640],[15.4,1100,880],[16.0,1305,832],[19.6,1420,900],
+ [20.1,1300,800],[20.8,1107,241],[21.6,1107,241],[22.6,1060,520],[23.6,960,378],[24.6,1180,700],[27.8,1300,860],
+ [28.1,1300,860],[29.4,1187,610],[30.2,1187,610],[30.6,1187,700],[31.5,1187,700],[32.4,1400,960],[33.8,1450,980]];
+const TAPS=[8.45,10.35,12.85,16.05,20.85,23.65,29.5,30.65];
+function ptrPos(t){
+ if(t<=PTR[0][0])return [PTR[0][1],PTR[0][2]];
+ for(let i=0;i<PTR.length-1;i++){const a=PTR[i],b=PTR[i+1];if(t>=a[0]&&t<=b[0]){const x=E(P(t,a[0],b[0]));return [lerp(a[1],b[1],x),lerp(a[2],b[2],x)]}}
+ const l=PTR[PTR.length-1];return [l[1],l[2]];
+}
+const capH=(main,t,t0)=>{const x=EO(P(t,t0,t0+.5));return `<div class="cap" style="opacity:${x};transform:translateY(${(1-x)*-20}px)">${main}</div>`};
+const winFrame=(url,active)=>`<div class="tbar"><i></i><i></i><i></i><div class="url">xmarttrack.site/${url}</div></div>
+<div class="ahdr"><img src="${LOGO}"><b>XMart <em>Track</em></b><div class="r"><div>Devices</div><div>Customer</div><div style="border:none;display:flex;align-items:center;gap:10px"><span class="av" style="width:38px;height:38px;font-size:16px;background:#007080">D</span>Dealer</div></div></div>
+<div class="side">${['Dashboard','Monitor','Reports','Geofences','Dealer','Alerts','SMS'].map(n=>`<div class="${n==active?'on':''}"><i></i>${n}</div>`).join('')}</div>`;
+
+// ---------- scene 0: hook ----------
+function s0(t){
+ const a=EO(P(t,.1,.7)), b=EO(P(t,1.0,1.6)), c=EO(P(t,2.2,2.8));
+ let icons='';
+ const ic=['sedan-green','truck-orange','pickup-green','suv-green','sedan-blue','motorcycle-blue','sedan-orange','sedan-red'];
+ for(let i=0;i<8;i++){const ang=i/8*Math.PI*2+t*.25, r=430+30*Math.sin(t*1.3+i);
+  const x=960+Math.cos(ang)*r*1.45, y=560+Math.sin(ang)*r*.75;const o=.18+.2*EO(P(t,.2+i*.08,.8+i*.08));
+  icons+=`<img class="abs" src="${V+ic[i]}.png" style="left:${x-40}px;top:${y-40}px;width:80px;height:80px;opacity:${o};object-fit:contain">`;}
+ return icons+`
+ <div class="abs" style="left:0;right:0;top:250px;text-align:center;color:#6ee1eb;font-weight:800;font-size:34px;letter-spacing:6px;opacity:${a}">FOR GPS TRACKER DEALERS & INSTALLERS</div>
+ <div class="abs" style="left:0;right:0;top:320px;text-align:center;color:#fff;font-weight:900;font-size:104px;letter-spacing:-3px;opacity:${a};transform:scale(${lerp(.85,1,a)})">Selling GPS trackers?</div>
+ <div class="abs" style="left:0;right:0;top:470px;text-align:center;color:#fff;font-weight:700;font-size:58px;opacity:${b};transform:translateY(${(1-b)*30}px)">Give your customers <span style="background:#007080;padding:2px 18px;border-radius:14px">YOUR own</span> tracking app.</div>
+ <div class="abs" style="left:0;right:0;top:640px;text-align:center;opacity:${c};transform:translateY(${(1-c)*30}px)"><span style="display:inline-block;border:3px solid #6ee1eb;color:#6ee1eb;border-radius:50px;padding:16px 40px;font-size:44px;font-weight:800">Apna tracking business — XMart Track ke saath.</span></div>`;
+}
+// ---------- scene 1: add customer ----------
+function s1(t){
+ const tiles=[['Customers',47+(t>8.7?1:0),'#007080'],['Vehicles',612,'#2563eb'],['Online',571,'#16a34a'],['Expiring',14,'#ea580c']];
+ let h=winFrame('dealer','Dealer')+`<div class="banner"><h2>Dealer portal</h2><p>Customers, vehicles and expiries in one place</p></div>
+  <div class="btn" style="left:1010px;top:166px;width:230px;height:52px;background:rgba(255,255,255,.18);color:#fff">+ New customer</div>
+  <div class="btn" style="left:1260px;top:166px;width:200px;height:52px;background:rgba(255,255,255,.18);color:#fff">+ Add vehicle</div>`;
+ tiles.forEach((d,i)=>{h+=`<div class="tile" style="left:${134+i*336}px;top:280px;width:316px;height:120px"><div class="ic" style="background:${d[2]}"></div><div><b>${d[1]}</b><span>${d[0]}</span></div></div>`});
+ for(let i=0;i<5;i++)h+=`<div class="tile" style="left:134px;top:${430+i*76}px;width:1336px;height:64px;gap:40px;font-size:19px;color:#334155"><b style="font-size:20px;width:220px">${['LEA-4521 Hilux','Corolla 22','City Bus 07','Shehzore 3','Bolan 11'][i]}</b><span>3523120900${62001+i*7}</span><span style="margin-left:auto" class="pill">Online</span></div>`;
+ let win=`<div class="win" style="opacity:1">${h}<div class="dim"></div></div>`;
+ // modal (stage coords)
+ const created=t>=8.7, mo=BK(P(t,4.3,4.8));
+ let m='';
+ if(!created){
+  const f=t<6.1?0:t<7.1?1:2;
+  m=`<div class="abs mt" style="left:40px;top:30px">New customer</div>
+  <div class="abs" style="left:40px;top:76px;font-size:18px;color:#64748b">Your customer logs in to the app with these details</div>
+  <div class="fl" style="left:40px;top:104px">Customer name</div><div class="fld ${f==0?'f':''}" style="left:40px;top:128px;width:540px">${typed('Ahmed Traders',t,4.9,5.9)}${f==0?'<i class="caret"></i>':''}</div>
+  <div class="fl" style="left:40px;top:200px">Login</div><div class="fld ${f==1?'f':''}" style="left:40px;top:224px;width:540px">${typed('ahmed.traders',t,6.2,7.0)}${f==1?'<i class="caret"></i>':''}</div>
+  <div class="fl" style="left:40px;top:296px">Password</div><div class="fld ${f==2?'f':''}" style="left:40px;top:320px;width:540px">${typed('AT-7k2m9',t,7.2,7.8)}${f==2&&t<8.3?'<i class="caret"></i>':''}</div>
+  <div class="abs" style="left:40px;top:396px;font-size:17px;color:#64748b">Phone (optional): 03XX-XXXXXXX</div>
+  <div class="btn" style="left:20px;top:432px;width:580px;height:64px;background:${t>8.4?'#00525e':'#007080'};color:#fff;transform:scale(${t>8.4&&t<8.6?.97:1})">Create customer</div>`;
+ }else{
+  const cp=t>=10.4, k=EO(P(t,8.7,9.1));
+  m=`<div style="opacity:${k}"><div class="abs mt" style="left:40px;top:30px">Customer created</div>
+  <div class="abs" style="left:40px;top:84px;width:540px;height:64px;border-radius:12px;background:#e8f6ec;display:flex;align-items:center;gap:14px;padding:0 18px;font-size:20px;color:#14532d"><span class="chk">✓</span>Send these details to Ahmed Traders</div>
+  <div class="fl" style="left:40px;top:168px">Login</div><div class="fld" style="left:40px;top:192px;width:540px">ahmed.traders</div>
+  <div class="fl" style="left:40px;top:264px">Password</div><div class="fld" style="left:40px;top:288px;width:540px">AT-7k2m9</div>
+  <div class="abs" style="left:40px;top:372px;font-size:18px;color:#64748b">App: XMart Track · Web: xmarttrack.site</div>
+  <div class="btn" style="left:20px;top:432px;width:580px;height:64px;background:${cp?'#16a34a':'#fff'};border:2px solid ${cp?'#16a34a':'#007080'};color:${cp?'#fff':'#007080'};transform:scale(${t>10.35&&t<10.55?.97:1})">${cp?'Copied ✓':'Copy login'}</div></div>`;
+ }
+ m=`<div class="modal" style="left:715px;top:368px;width:620px;height:520px;transform:scale(${lerp(.85,1,mo)});opacity:${cl(mo*1.2)}">${m}</div>`;
+ const tk=EO(P(t,10.5,10.9));
+ const toast=t>10.4?`<div class="toast" style="left:790px;top:${930+(1-tk)*30}px;opacity:${tk*(1-P(t,11.6,11.9))}"><span class="chk">✓</span>Login copied — paste it in a message</div>`:'';
+ const badge=EO(P(t,9.0,9.5));
+ return capH('New customer in <span>30 seconds</span>',t,4.15)+win+m+toast+
+  `<div class="abs" style="left:1420px;top:330px;background:#007080;color:#fff;border-radius:50%;width:150px;height:150px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:900;font-size:46px;box-shadow:0 10px 30px rgba(0,112,128,.4);transform:scale(${badge}) rotate(${(1-badge)*-30}deg)">${num(30,t,9.0,9.6)}s<span style="font-size:16px;font-weight:700">DONE</span></div>`;
+}
+// ---------- scene 2: add vehicle ----------
+function s2(t){
+ const step=t<15.6?(t<13.3?1:2):3;
+ let h=`<div class="win">${winFrame('dealer/add-vehicle','Dealer')}<div class="banner"><h2>Dealer portal</h2><p>Customers, vehicles and expiries in one place</p></div><div class="dim"></div></div>`;
+ const mo=BK(P(t,12.2,12.6));
+ let m=`<div class="abs mt" style="left:40px;top:26px">Add vehicle</div>
+ <div class="abs" style="left:300px;top:30px;display:flex;gap:10px">${['Model','Device & SIM','SMS setup'].map((s,i)=>`<div style="padding:8px 18px;border-radius:30px;font-size:17px;font-weight:700;background:${step>i+1?'#16a34a':step==i+1?'#007080':'#e2e8f0'};color:${step>=i+1?'#fff':'#64748b'}">${step>i+1?'✓ ':(i+1)+'. '}${s}</div>`).join('')}</div>`;
+ if(step<3){
+  const models=[['4G tracker','Car / bike, engine cut-off','#007080'],['H20P AI Dash Cam','2 cameras + AI alarms','#0b1b2b'],['2G tracker','Basic GPS tracker','#64748b']];
+  models.forEach((d,i)=>{const sel=i==0&&t>12.85;m+=`<div class="abs" style="left:${30+i*315}px;top:90px;width:295px;height:120px;border-radius:16px;border:3px solid ${sel?'#007080':'#e2e8f0'};background:${sel?'#e6f4f6':'#fff'};padding:18px">
+   <div style="width:44px;height:30px;border-radius:7px;background:${d[2]};margin-bottom:10px"></div><b style="font-size:21px;color:#0b1b2b">${d[0]}</b><div style="font-size:15px;color:#64748b;margin-top:4px">${d[1]}</div>${sel?'<span class="chk" style="position:absolute;right:14px;top:14px">✓</span>':''}</div>`});
+  const f=t<14.5?0:1;
+  m+=`<div class="fl" style="left:30px;top:232px">IMEI (15 digits)</div><div class="fld ${step==2&&f==0?'f':''}" style="left:30px;top:256px;width:925px">${typed('868120304455217',t,13.5,14.4)}${step==2&&f==0?'<i class="caret"></i>':''}</div>
+  <div class="fl" style="left:30px;top:332px">SIM number</div><div class="fld ${f==1?'f':''}" style="left:30px;top:356px;width:925px">${typed('03XX-XXXXXXX',t,14.6,15.2)}${f==1&&t<15.4?'<i class="caret"></i>':''}</div>
+  <div class="fl" style="left:30px;top:432px">Vehicle name</div><div class="fld" style="left:30px;top:456px;width:925px">${t>15.0?'LEA-4521 Hilux':''}</div>`;
+ }else{
+  const cmds=['APN,internet#','SERVER,1,xmarttrack.site,5023,0#','TIMER,10,300#','GMT,E,5,0#','RELAY,0#'];
+  const k=EO(P(t,15.6,16.0));
+  m+=`<div style="opacity:${k}"><div class="abs" style="left:30px;top:88px;font-size:19px;color:#475569">Ready commands for <b>4G tracker</b> · SIM 03XX-XXXXXXX</div>`;
+  cmds.forEach((c,i)=>{const sent=t>16.6+i*.55, sending=t>16.05&&!sent;const r=EO(P(t,15.7+i*.08,16.1+i*.08));
+   m+=`<div class="cmd" style="left:30px;right:30px;top:${118+i*66}px;height:56px;opacity:${r};transform:translateX(${(1-r)*40}px)"><span class="n">${i+1}</span>${c}<span class="st">${sent?'<span style="color:#16a34a;font-weight:700">Sent · Reply OK</span><span class="chk">✓</span>':sending?'Sending…':'Ready'}</span></div>`});
+  const all=t>19.0;
+  m+=`<div class="btn" style="left:${1305-460-150}px;top:${832-330-32}px;width:300px;height:64px;background:${all?'#16a34a':'#007080'};color:#fff">${all?'All set ✓':t>16.05?'Sending…':'Send all by SMS'}</div></div>`;
+ }
+ m=`<div class="modal" style="left:460px;top:330px;width:1000px;height:600px;transform:scale(${lerp(.85,1,mo)});opacity:${cl(mo*1.2)}">${m}</div>`;
+ return capH('Add trackers with <span>ready SMS setup</span>',t,12.15)+h+m;
+}
+// ---------- map (svg) ----------
+function mapSVG(w,h,t){
+ let s=`<svg width="${w}" height="${h}" style="position:absolute;left:0;top:0"><rect width="${w}" height="${h}" fill="#eef1ec"/>`;
+ s+=`<path d="M${w*.55},0 C${w*.7},${h*.2} ${w*.45},${h*.35} ${w},${h*.42} L${w},0Z" fill="#bfdcf0"/>`;
+ s+=`<rect x="${w*.08}" y="${h*.58}" width="${w*.3}" height="${h*.16}" rx="14" fill="#cfe8c4"/>`;
+ for(let i=0;i<7;i++)for(let j=0;j<10;j++){if((i*3+j)%4==0)s+=`<rect x="${i*60+8}" y="${j*90+20}" width="44" height="60" rx="6" fill="#e2e5df"/>`}
+ s+=`<path d="M0,${h*.3} L${w},${h*.36}" stroke="#fff" stroke-width="16"/><path d="M${w*.3},0 L${w*.36},${h}" stroke="#fff" stroke-width="14"/>
+ <path d="M0,${h*.78} C${w*.4},${h*.7} ${w*.6},${h*.86} ${w},${h*.8}" stroke="#ffd98a" stroke-width="18" fill="none"/><path d="M${w*.75},0 L${w*.7},${h}" stroke="#fff" stroke-width="12"/></svg>`;
+ return s;
+}
+// ---------- scene 3: dealer app ----------
+function s3(t){
+ const PX=760,PY=150,PW=400,PH=880; // phone
+ const custs=[['Ahmed Traders',12,'#007080'],['City School',8,'#2563eb'],['Rehman Logistics',23,'#ea580c'],['Karachi Cargo',17,'#7c3aed'],['Green Valley Farms',5,'#16a34a'],['Star Rent a Car',31,'#0b1b2b'],['Al-Noor Pharma',9,'#db2777']];
+ const sw=t>=23.7;
+ let sc=`<div class="abs" style="left:0;right:0;top:0;height:44px;background:#fff;font-size:15px;font-weight:700;display:flex;align-items:center;justify-content:space-between;padding:0 34px">9:41<span>4G ▮▮▮</span></div>
+ <div class="abs" style="left:0;right:0;top:44px;height:66px;background:#fff;display:flex;align-items:center;gap:10px;padding:0 16px;border-bottom:1px solid #e2e8f0;z-index:3">
+  <img src="${LOGO}" style="width:40px;height:40px;border-radius:9px"><b style="font-size:19px;color:#0b1b2b">${sw?'Ahmed Traders':'My vehicles'}</b>
+  <div style="margin-left:auto;width:46px;height:46px;border-radius:12px;background:${t>20.85&&!sw?'#007080':'#e0f2f4'};display:flex;align-items:center;justify-content:center"><svg width="26" height="26" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 14h7v7h-7zM6.5 10v6.5H14M14 6.5h3.5V14" stroke="${t>20.85&&!sw?'#fff':'#007080'}" stroke-width="2.4" fill="none"/></svg></div></div>`;
+ if(!sw){
+  const veh=[['LEA-4521 Hilux','Moving · 54 km/h','pickup-green'],['Corolla 22','Stopped · 12 min','sedan-blue'],['Shop Bike','Idle since 10:05','motorcycle-blue']];
+  sc+=`<div class="abs" style="left:14px;right:14px;top:122px;height:48px;border-radius:24px;background:#fff;font-size:16px;color:#94a3b8;display:flex;align-items:center;padding:0 18px">Search vehicle…</div>`;
+  veh.forEach((v,i)=>sc+=`<div class="row" style="top:${184+i*96}px"><img src="${V+v[2]}.png"><div><b>${v[0]}</b><span>${v[1]}</span></div></div>`);
+  // customer sheet
+  const k=EO(P(t,20.95,21.4));
+  if(t>20.9){
+   sc+=`<div class="abs" style="inset:0;background:rgba(11,27,43,${.35*k});z-index:4"></div><div class="abs" style="left:0;right:0;top:${lerp(PH,110,k)}px;bottom:0;background:#f4f8fd;border-radius:26px 26px 0 0;z-index:5">
+   <div style="padding:20px 20px 8px;font-size:22px;font-weight:800;color:#0b1b2b">My customers <span style="color:#007080">${num(48,t,21.2,22.2)}</span></div>`;
+   custs.forEach((c,i)=>{const r=EO(P(t,21.3+i*.1,21.7+i*.1));const hit=i==0&&t>23.65;
+    sc+=`<div class="row" style="top:${62+i*92}px;opacity:${r};transform:translateY(${(1-r)*30}px);${hit?'background:#e0f2f4;box-shadow:0 0 0 3px #007080':''}"><div class="av" style="background:${c[2]}">${c[0].split(' ').map(w=>w[0]).join('').slice(0,2)}</div><div><b>${c[0]}</b><span>03XX-XXXXXXX</span></div><div class="cnt">${num(c[1],t,21.5+i*.1,22.6+i*.1)}<svg width="16" height="16" viewBox="0 0 24 24"><path d="M5 11l2-5h10l2 5v7h-2v2h-2v-2H9v2H7v-2H5z" fill="#00525e"/></svg></div></div>`});
+   sc+=`</div>`;
+  }
+ }else{
+  sc+=`<div class="abs" style="left:0;right:0;top:110px;bottom:0;overflow:hidden">${mapSVG(PW-28,PH-138,t)}`;
+  const cars=[['sedan-green',[[40,260],[340,300]],0],['truck-orange',[[120,40],[150,560]],.2],['pickup-green',[[330,30],[300,680]],.4],['sedan-blue',[[30,560],[340,520]],.1],['suv-green',[[200,620],[220,620]],0]];
+  cars.forEach((c,i)=>{const x=P(t,24.0+c[2],28);const px=lerp(c[1][0][0],c[1][1][0],x),py=lerp(c[1][0][1],c[1][1][1],x);
+   sc+=`<img class="abs" src="${V+c[0]}.png" style="left:${px-26}px;top:${py-26}px;width:52px;height:52px;object-fit:contain;filter:drop-shadow(0 3px 4px rgba(0,0,0,.3))">`});
+  sc+=`<div class="abs" style="left:14px;right:14px;bottom:20px;height:70px;border-radius:18px;background:#fff;box-shadow:0 4px 14px rgba(0,0,0,.15);display:flex;align-items:center;justify-content:space-around;font-size:15px;color:#64748b;text-align:center">
+   <div><b style="font-size:24px;color:#16a34a;display:block">${num(9,t,24,25)}</b>Moving</div><div><b style="font-size:24px;color:#2563eb;display:block">${num(2,t,24,25)}</b>Stopped</div><div><b style="font-size:24px;color:#ea580c;display:block">1</b>Idle</div><div><b style="font-size:24px;color:#0b1b2b;display:block">12</b>Total</div></div></div>`;
+  const b=EO(P(t,23.8,24.2))*(1-P(t,26.6,27));
+  sc+=`<div class="abs" style="left:16px;right:16px;top:${122+(1-b)*-40}px;height:60px;border-radius:16px;background:#0b1b2b;color:#fff;display:flex;align-items:center;gap:12px;padding:0 16px;font-size:18px;font-weight:700;opacity:${b};z-index:6"><span class="chk">✓</span>Switched to Ahmed Traders</div>`;
+ }
+ const ph=`<div class="phone" style="left:${PX}px;top:${PY}px;width:${PW}px;height:${PH}px"><div class="scr">${sc}</div></div>`;
+ // side notes
+ const l=EO(P(t,20.4,21)), r2=EO(P(t,24.3,24.9));
+ const side=`<div class="abs" style="left:170px;top:420px;width:500px;opacity:${l};transform:translateX(${(1-l)*-40}px)"><div style="font-size:30px;font-weight:800;color:#0b1b2b">All your customers</div><div style="font-size:22px;color:#475569;margin-top:10px;line-height:1.4">Vehicle count for each one, search by name or phone.</div></div>
+ <div class="abs" style="left:1260px;top:420px;width:500px;opacity:${r2};transform:translateX(${(1-r2)*40}px)"><div style="font-size:30px;font-weight:800;color:#0b1b2b">One tap — you're in</div><div style="font-size:22px;color:#475569;margin-top:10px;line-height:1.4">See their live map, alerts and reports exactly as they do.</div></div>`;
+ return `<div class="cap" style="top:46px;opacity:${EO(P(t,20.15,20.6))}">Open any customer's account in <span>one tap</span></div>`+side+ph;
+}
+// ---------- scene 4: control panel ----------
+function s4(t){
+ let h=`<div class="win">${winFrame('dealer/dashboard','Dashboard')}</div>`;
+ const tiles=[['Customers',48,'#007080'],['Vehicles',612,'#2563eb'],['Online now',571,'#16a34a'],['Expiring in 7 days',14,'#ea580c']];
+ let c='';
+ tiles.forEach((d,i)=>{const r=EO(P(t,28.2+i*.1,28.7+i*.1));c+=`<div class="tile" style="left:${344+i*336}px;top:340px;width:316px;height:130px;opacity:${r};transform:translateY(${(1-r)*25}px)"><div class="ic" style="background:${d[2]}"></div><div><b>${num(d[1],t,28.3+i*.1,29.6+i*.1)}</b><span>${d[0]}</span></div></div>`});
+ // alerts panel
+ const on1=t>29.5, on2=t>30.65;
+ const tg=(on,x,y,t0)=>{const k=on?EO(P(t,t0,t0+.2)):0;return `<div class="tg" style="left:${x}px;top:${y}px;background:${on?'#16a34a':'#cbd5e1'}"><i style="left:${4+k*34}px"></i></div>`};
+ c+=`<div class="panel" style="left:344px;top:500px;width:900px;height:290px"><h3>Alerts for all my customers</h3></div>
+ <div class="abs" style="left:374px;top:570px;width:840px;height:80px;border-bottom:1px solid #eef2f5;display:flex;align-items:center;gap:18px;font-size:22px;color:#0b1b2b"><div style="width:52px;height:40px;border-radius:12px 12px 12px 2px;background:#94a3b8"></div><div><b>SMS alerts</b><div style="font-size:16px;color:#64748b">Ignition, overspeed, power cut, geofence</div></div><span class="pill" style="margin-left:auto;margin-right:110px;background:${on1?'#dcfce7':'#f1f5f9'};color:${on1?'#15803d':'#64748b'}">${on1?'ON':'OFF'}</span></div>
+ <div class="abs" style="left:374px;top:660px;width:840px;height:80px;display:flex;align-items:center;gap:18px;font-size:22px;color:#0b1b2b"><div style="width:52px;height:40px;border-radius:12px 12px 12px 2px;background:#22c55e"></div><div><b>WhatsApp alerts</b><div style="font-size:16px;color:#64748b">Same alerts as a chat message</div></div><span class="pill" style="margin-left:auto;margin-right:110px;background:${on2?'#dcfce7':'#f1f5f9'};color:${on2?'#15803d':'#64748b'}">${on2?'ON':'OFF'}</span></div>
+ ${tg(on1,1150,590,29.5)}${tg(on2,1150,680,30.65)}`;
+ // expiry list
+ c+=`<div class="panel" style="left:1270px;top:500px;width:410px;height:520px"><h3>Expiring in 7 days</h3></div>`;
+ [['Corolla 22','Ahmed Traders','2 days'],['City Bus 07','City School','3 days'],['Shehzore 3','Rehman Logistics','5 days'],['Bolan 11','Karachi Cargo','6 days'],['Hilux 09','Star Rent a Car','7 days']].forEach((e,i)=>{const r=EO(P(t,28.8+i*.12,29.2+i*.12));
+  c+=`<div class="erow" style="left:1294px;right:auto;width:362px;top:${566+i*84}px;height:78px;opacity:${r}"><div><b style="font-size:19px">${e[0]}</b><div style="font-size:15px;color:#64748b">${e[1]}</div></div><span class="pill" style="margin-left:auto;background:#ffedd5;color:#c2410c">${e[2]}</span></div>`});
+ const rn=t>32.2?EO(P(t,32.2,32.6)):0;
+ c+=`<div class="btn" style="left:344px;top:820px;width:900px;height:70px;background:#007080;color:#fff;font-size:22px;opacity:${EO(P(t,29,29.5))}">Renew ${num(14,t,29.2,30)} subscriptions ${rn?'· Reminder sent ✓':''}</div>
+ <div class="abs" style="left:344px;top:910px;width:900px;height:110px;border-radius:18px;background:#e0f2f4;display:flex;align-items:center;justify-content:space-around;font-size:18px;color:#00525e;text-align:center;opacity:${EO(P(t,29.4,29.9))}">
+  <div><b style="font-size:30px;display:block">${num(1284,t,29.5,31)}</b>Alerts sent today</div><div><b style="font-size:30px;display:block">${num(36,t,29.6,31)}</b>Dash cams</div><div><b style="font-size:30px;display:block">${num(93,t,29.7,31)}%</b>Online</div></div>`;
+ return capH('Control alerts, renewals and <span>your whole network</span>',t,28.15)+h+c;
+}
+// ---------- scene 5: end card ----------
+function s5(t){
+ const a=BK(P(t,34.2,34.9)), b=EO(P(t,34.9,35.5)), c=EO(P(t,35.5,36.1)), d=EO(P(t,36.1,36.7));
+ return `<div class="abs" style="left:760px;top:90px;width:400px;height:400px;transform:scale(${a});border-radius:70px;box-shadow:0 0 120px rgba(110,225,235,${.25+.1*Math.sin(t*3)})"><img src="${LOGO}" style="width:400px;height:400px"></div>
+ <div class="abs" style="left:0;right:0;top:530px;text-align:center;color:#fff;font-weight:900;font-size:84px;letter-spacing:-2px;opacity:${b};transform:translateY(${(1-b)*30}px)">Become an XMart Track dealer</div>
+ <div class="abs" style="left:0;right:0;top:660px;text-align:center;opacity:${c};transform:scale(${lerp(.9,1,c)})"><span style="display:inline-block;background:#007080;color:#fff;font-weight:800;font-size:62px;padding:14px 50px;border-radius:20px;box-shadow:0 10px 40px rgba(0,112,128,.5)">xmarttrack.site</span></div>
+ <div class="abs" style="left:0;right:0;top:810px;text-align:center;color:#cfe7ea;font-size:40px;font-weight:600;opacity:${d}">Web • Android • iPhone</div>
+ <div class="abs" style="left:0;right:0;top:880px;text-align:center;color:#6ee1eb;font-size:30px;font-weight:600;opacity:${d}">Android & iPhone app "XMart Track"</div>`;
+}
+const FN=[s0,s1,s2,s3,s4,s5];
+function render(t){
+ let dark=0;
+ SC.forEach((w,i)=>{const el=$('s'+i);const o=Math.min(P(t,w[0]-FADE/2,w[0]+FADE/2)+(i==0?1:0),1-P(t,w[1]-FADE/2,w[1]+FADE/2));
+  if(o<=0){el.style.opacity=0;el.innerHTML='';return}
+  el.style.opacity=o;el.style.transform=`scale(${lerp(1.03,1,cl(o))})`;el.innerHTML=FN[i](t);if(i==0||i==5)dark=Math.max(dark,o)});
+ $('bgL').style.opacity=1-dark;$('grid').style.opacity=dark;
+ // pointer visible 4.1–33.8
+ const pv=Math.min(P(t,4.1,4.4),1-P(t,33.4,33.8)), sh=t>3.8&&t<34;
+ const [x,y]=ptrPos(t);let pr=1;
+ let ring=0,rs=1;TAPS.forEach(tp=>{const k=P(t,tp,tp+.45);if(t>=tp-.1&&t<tp+.45){if(t<tp+.12)pr=.82;if(t>=tp){ring=1-k;rs=.3+k}}});
+ $('ptr').style.display=sh?'block':'none';$('ptr').style.opacity=pv;
+ $('ptr').style.transform=`translate(${x-10}px,${y-4}px) scale(${pr})`;
+ $('ring').style.opacity=ring*pv;$('ring').style.left=(x-45)+'px';$('ring').style.top=(y-45)+'px';$('ring').style.transform=`scale(${rs})`;
+}
+render(0);
+</script></body></html>

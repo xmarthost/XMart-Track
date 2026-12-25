@@ -1,0 +1,443 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+*{margin:0;padding:0}
+html,body{width:1080px;height:1920px;overflow:hidden;background:#0b1b2b}
+canvas{display:block}
+</style></head>
+<body>
+<canvas id="c" width="1080" height="1920"></canvas>
+<script>
+// XMart Track promo 2 — "Car stolen? Stop it from your phone." 1080x1920, 30 s.
+// render(t) draws the frame for time t (seconds). Deterministic: everything depends on t only.
+const W=1080,H=1920,DUR=30;
+const cv=document.getElementById('c'),X0=cv.getContext('2d');let X=X0;
+const OC=document.createElement('canvas');OC.width=W;OC.height=H;const OX=OC.getContext('2d');
+const F='Inter, Roboto, "Noto Sans", "Noto Color Emoji", sans-serif';
+const TEAL='#007080',TEALD='#00525e',NAVY='#0b1b2b',MINT='#5fe0d0';
+const IMG={};
+for(const n of ['sedan-green','sedan-blue','sedan-red','logo','icon']){const i=new Image();i.src='assets/'+n+'.png';IMG[n]=i}
+
+// ---------- helpers ----------
+const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
+const seg=(t,a,b)=>clamp((t-a)/(b-a));
+const eo=x=>1-Math.pow(1-x,3);              // ease out
+const eio=x=>x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2;
+const back=x=>{const c=1.7;return 1+(c+1)*Math.pow(x-1,3)+c*Math.pow(x-1,2)};
+const lerp=(a,b,k)=>a+(b-a)*k;
+function rr(x,y,w,h,r){X.beginPath();X.moveTo(x+r,y);X.arcTo(x+w,y,x+w,y+h,r);X.arcTo(x+w,y+h,x,y+h,r);X.arcTo(x,y+h,x,y,r);X.arcTo(x,y,x+w,y,r);X.closePath()}
+function font(sz,wt=700){X.font=`${wt} ${sz}px ${F}`}
+function txt(s,x,y,sz,col,wt=700,al='left'){font(sz,wt);X.fillStyle=col;X.textAlign=al;X.textBaseline='alphabetic';X.fillText(s,x,y)}
+function wrap(s,maxW){const words=s.split(' ');const out=[];let cur='';for(const w of words){const tr=cur?cur+' '+w:w;if(X.measureText(tr).width>maxW&&cur){out.push(cur);cur=w}else cur=tr}if(cur)out.push(cur);return out}
+function rnd(i){const x=Math.sin(i*127.1+311.7)*43758.5453;return x-Math.floor(x)}
+function shadow(b,c='rgba(0,0,0,.35)',oy=10){X.shadowColor=c;X.shadowBlur=b;X.shadowOffsetY=oy}
+function noShadow(){X.shadowColor='transparent';X.shadowBlur=0;X.shadowOffsetY=0}
+
+// big caption block in the safe area (y 210..440)
+function caption(lines,t0,t,opts={}){
+  const k=eo(seg(t,t0,t0+.45));if(k<=0)return;
+  X.save();X.globalAlpha=k;X.translate(0,(1-k)*30);
+  let y=opts.y||300;
+  lines.forEach((L,i)=>{
+    const kk=eo(seg(t,t0+(L.d||0),t0+(L.d||0)+.45));
+    X.globalAlpha=kk;
+    font(L.sz||76,L.wt||800);X.textAlign='center';
+    shadow(24,'rgba(0,0,0,.55)',4);
+    X.fillStyle=L.c||'#fff';X.fillText(L.s,W/2,y+(1-kk)*20);noShadow();
+    y+=(L.gap||(L.sz||76)*1.18);
+  });
+  X.restore();
+}
+
+// ---------- SCENE 1: 2:40 AM, the theft ----------
+function carSide(x,y,s,lights,doorOpen){
+  X.save();X.translate(x,y);X.scale(s,s);
+  // shadow
+  X.fillStyle='rgba(0,0,0,.45)';X.beginPath();X.ellipse(0,8,230,18,0,0,7);X.fill();
+  // body
+  const g=X.createLinearGradient(0,-120,0,0);g.addColorStop(0,'#5b6b80');g.addColorStop(1,'#2c3748');
+  X.fillStyle=g;X.beginPath();
+  X.moveTo(-220,-20);X.lineTo(-215,-70);X.quadraticCurveTo(-200,-88,-150,-92);X.lineTo(-95,-95);
+  X.quadraticCurveTo(-60,-150,10,-152);X.lineTo(70,-150);X.quadraticCurveTo(120,-140,150,-95);
+  X.lineTo(205,-85);X.quadraticCurveTo(228,-78,228,-45);X.lineTo(225,-20);X.closePath();X.fill();
+  // windows
+  X.fillStyle='#1a2433';X.beginPath();X.moveTo(-80,-98);X.quadraticCurveTo(-52,-140,5,-142);X.lineTo(5,-98);X.closePath();X.fill();
+  X.beginPath();X.moveTo(18,-142);X.lineTo(66,-140);X.quadraticCurveTo(105,-130,130,-98);X.lineTo(18,-98);X.closePath();X.fill();
+  // moon reflection on glass
+  X.fillStyle='rgba(180,210,255,.12)';X.beginPath();X.moveTo(-40,-130);X.lineTo(-20,-138);X.lineTo(-50,-100);X.lineTo(-70,-100);X.closePath();X.fill();
+  // door (opens = skew to left)
+  X.save();
+  X.strokeStyle='rgba(0,0,0,.35)';X.lineWidth=3;
+  if(doorOpen>0){
+    X.fillStyle='#0a0f18';X.fillRect(-88,-96,92,76);
+    X.translate(-88,0);X.transform(1-0.55*doorOpen,0.18*doorOpen,0,1,0,0);X.translate(88,0);
+    X.fillStyle='#4a586c';rr(-88,-98,92,80,6);X.fill();X.stroke();
+    X.fillStyle='#1a2433';X.beginPath();X.moveTo(-80,-98);X.quadraticCurveTo(-52,-140,5,-142);X.lineTo(5,-98);X.closePath();X.fill();
+  }else{X.beginPath();X.moveTo(-88,-98);X.lineTo(-88,-22);X.moveTo(5,-98);X.lineTo(5,-22);X.stroke()}
+  X.restore();
+  // handle
+  X.fillStyle='#8a98ab';rr(-30,-75,26,6,3);X.fill();
+  // lights
+  X.fillStyle=lights?'#fff6c8':'#9aa6b6';rr(208,-72,20,16,5);X.fill();
+  X.fillStyle=lights?'#ff3b3b':'#6b2a2a';rr(-221,-68,12,18,4);X.fill();
+  if(lights){
+    const lg=X.createRadialGradient(225,-64,5,420,-30,300);lg.addColorStop(0,'rgba(255,245,200,.75)');lg.addColorStop(1,'rgba(255,245,200,0)');
+    X.fillStyle=lg;X.beginPath();X.moveTo(225,-70);X.lineTo(620,-150);X.lineTo(620,60);X.closePath();X.fill();
+    const rg=X.createRadialGradient(-218,-60,2,-218,-60,90);rg.addColorStop(0,'rgba(255,40,40,.6)');rg.addColorStop(1,'rgba(255,40,40,0)');X.fillStyle=rg;X.fillRect(-320,-160,200,200);
+  }
+  // wheels
+  for(const wx of [-140,140]){X.fillStyle='#0b0f16';X.beginPath();X.arc(wx,-10,40,0,7);X.fill();X.fillStyle='#6f7b8c';X.beginPath();X.arc(wx,-10,18,0,7);X.fill()}
+  X.restore();
+}
+function thief(x,y,s,a,walk){
+  X.save();X.globalAlpha=a;X.translate(x,y);X.scale(s,s);X.fillStyle='#03060b';
+  const sw=Math.sin(walk)*18;
+  // legs
+  X.lineCap='round';X.strokeStyle='#03060b';X.lineWidth=26;
+  X.beginPath();X.moveTo(0,-120);X.lineTo(sw,-10);X.moveTo(0,-120);X.lineTo(-sw,-10);X.stroke();
+  // body (hoodie)
+  X.beginPath();X.moveTo(-34,-250);X.quadraticCurveTo(0,-275,34,-250);X.lineTo(40,-115);X.lineTo(-40,-115);X.closePath();X.fill();
+  X.lineWidth=20;X.beginPath();X.moveTo(22,-235);X.lineTo(40+sw*.4,-150);X.moveTo(-22,-235);X.lineTo(-38-sw*.4,-150);X.stroke();
+  // hood/head
+  X.beginPath();X.arc(0,-285,32,0,7);X.fill();
+  X.restore();
+}
+function scene1(t){
+  const z=1.12+0.04*t;
+  X.save();X.translate(W/2,1250);X.scale(z,z);X.translate(-W/2,-1250);
+  // sky
+  const g=X.createLinearGradient(0,0,0,H);g.addColorStop(0,'#030812');g.addColorStop(.6,'#0b1b2b');g.addColorStop(1,'#08121e');
+  X.fillStyle=g;X.fillRect(-100,-100,W+200,H+200);
+  for(let i=0;i<90;i++){const a=.25+.6*Math.abs(Math.sin(t*1.3+i));X.fillStyle=`rgba(220,235,255,${a*rnd(i+5)})`;X.fillRect(rnd(i)*W,rnd(i+99)*1000,2+rnd(i+3)*2,2+rnd(i+3)*2)}
+  // moon
+  X.fillStyle='rgba(230,238,255,.9)';X.beginPath();X.arc(880,700,56,0,7);X.fill();
+  X.fillStyle='#071222';X.beginPath();X.arc(858,686,52,0,7);X.fill();
+  // far skyline
+  X.fillStyle='#0d2033';for(let i=0;i<14;i++){const bw=60+rnd(i+40)*70,bh=120+rnd(i+60)*220;X.fillRect(i*85-20,1180-bh,bw,bh+20)}
+  // house
+  X.fillStyle='#142a40';X.fillRect(80,860,520,500);
+  X.fillStyle='#0f2234';X.beginPath();X.moveTo(50,870);X.lineTo(340,690);X.lineTo(630,870);X.closePath();X.fill();
+  X.fillStyle='#1d3a55';X.fillRect(270,1120,110,240);           // door
+  X.fillStyle='#24476a';X.fillRect(130,960,120,110);X.fillRect(440,960,120,110);
+  X.fillStyle='rgba(255,210,120,.18)';X.fillRect(440,960,120,110);// dim window
+  X.fillStyle='#0b1b2b';X.fillRect(188,960,4,110);X.fillRect(130,1013,120,4);X.fillRect(498,960,4,110);X.fillRect(440,1013,120,4);
+  // street lamp
+  X.fillStyle='#1a2b3d';X.fillRect(980,900,14,460);X.fillRect(900,895,94,12);
+  const lg=X.createRadialGradient(905,915,5,905,1200,420);lg.addColorStop(0,'rgba(255,200,120,.30)');lg.addColorStop(1,'rgba(255,200,120,0)');
+  X.fillStyle=lg;X.beginPath();X.moveTo(890,910);X.lineTo(640,1360);X.lineTo(1150,1360);X.closePath();X.fill();
+  X.fillStyle='#ffd58a';X.beginPath();X.arc(905,912,10,0,7);X.fill();
+  // ground / road
+  X.fillStyle='#0a1622';X.fillRect(-100,1355,W+200,600);
+  X.fillStyle='#14263a';X.fillRect(-100,1355,W+200,14);
+  X.fillStyle='rgba(255,255,255,.12)';for(let i=0;i<8;i++)X.fillRect(i*170-40,1560,100,10);
+  // car + thief
+  const lights=t>2.35;
+  const cx=640+ (t>2.6? 60*Math.pow(seg(t,2.6,3.2),2):0);
+  // thief walks from left to the driver door
+  const wk=eo(seg(t,0,1.5));const tx=lerp(-80,470,wk);
+  const open=eo(seg(t,1.55,2.0))*(1-seg(t,2.2,2.45));
+  const thA=1-seg(t,2.05,2.3);
+  if(t<2.3) thief(tx,1360,0.95,thA,t*9);
+  carSide(cx,1352,1.15,lights,open);
+  X.restore();
+  // heartbeat red vignette
+  const hb=Math.pow(Math.max(0,Math.sin(t*Math.PI*2*0.9)),8);
+  const v=X.createRadialGradient(W/2,H/2,500,W/2,H/2,1200);v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(1,`rgba(170,0,20,${.18+.32*hb})`);
+  X.fillStyle=v;X.fillRect(0,0,W,H);
+  // clock + caption
+  const k=eo(seg(t,0.1,0.5));
+  X.save();X.globalAlpha=k;
+  rr(W/2-210,215,420,120,60);X.fillStyle='rgba(255,40,60,.16)';X.fill();X.strokeStyle='rgba(255,90,100,.7)';X.lineWidth=3;X.stroke();
+  font(84,800);X.textAlign='center';X.fillStyle='#ff5a68';X.fillText('2:40 AM',W/2,305);
+  X.restore();
+  caption([{s:'Your car is moving.',sz:78,d:0.5}],0.4,t,{y:440});
+}
+
+// ---------- phone frame ----------
+function phoneFrame(x,y,w,h,glow){
+  shadow(80,'rgba(0,0,0,.6)',30);rr(x,y,w,h,76);X.fillStyle='#0a0f1c';X.fill();noShadow();
+  X.lineWidth=4;X.strokeStyle='#2a4a55';X.stroke();
+  if(glow>0){X.save();X.globalAlpha=glow;shadow(120,'rgba(95,224,208,.45)',0);rr(x,y,w,h,76);X.strokeStyle='rgba(95,224,208,.4)';X.stroke();noShadow();X.restore()}
+}
+
+// ---------- SCENE 2: alerts on the bedside phone ----------
+function notifCard(x,y,w,a,kind,t){
+  X.save();X.globalAlpha=a;
+  if(kind==='push'){
+    const h=196;shadow(30,'rgba(0,0,0,.4)',8);rr(x,y,w,h,34);X.fillStyle='rgba(245,248,252,.96)';X.fill();noShadow();
+    if(IMG.icon.complete){X.save();rr(x+26,y+24,52,52,12);X.clip();X.drawImage(IMG.icon,x+26,y+24,52,52);X.restore()}
+    txt('XMART TRACK',x+94,y+60,24,'#475569',700);txt('now',x+w-28,y+60,24,'#64748b',500,'right');
+    txt('🚨 Vehicle moving while ACC is OFF',x+28,y+118,32,'#0f172a',800);
+    txt('Civic 19 · 34 km/h · Model Town, Lahore',x+28,y+164,28,'#334155',500);
+    X.restore();return h;
+  }
+  const green=kind==='chat';
+  const lines=['XMart Track Alert','🚗 Vehicle: Civic 19','⚠️ Alert: Moving, ACC OFF','🕑 Time: 24-12-2026 02:41 AM','📍 Main Blvd, Model Town, Lahore','🗺️ Map: xmarttrack.site/l/8F2K'];
+  const h=green?318:318;
+  // header label
+  txt(green?'💬  Chat alert':'✉️  SMS · XMART',x+8,y+30,24,'rgba(255,255,255,.8)',700);
+  const by=y+44;
+  shadow(26,'rgba(0,0,0,.4)',8);rr(x,by,w,h-44,30);X.fillStyle=green?'#d9fdd3':'#e9edf2';X.fill();noShadow();
+  // tail
+  X.fillStyle=green?'#d9fdd3':'#e9edf2';X.beginPath();X.moveTo(x+4,by+10);X.lineTo(x-14,by);X.lineTo(x+30,by);X.closePath();X.fill();
+  lines.forEach((L,i)=>{txt(L,x+28,by+46+i*40,i===0?28:26,i===0?(green?'#0b6b3a':'#0f172a'):'#1e293b',i===0?800:500)});
+  txt('02:41',x+w-24,by+h-58,20,'#64748b',500,'right');
+  X.restore();return h;
+}
+function scene2(t){
+  const lt=t-3;
+  // dark bedroom
+  const g=X.createLinearGradient(0,0,0,H);g.addColorStop(0,'#040a14');g.addColorStop(1,'#0b1b2b');X.fillStyle=g;X.fillRect(0,0,W,H);
+  // lamp silhouette & table
+  X.fillStyle='#0e2236';X.beginPath();X.moveTo(40,700);X.lineTo(150,700);X.lineTo(180,860);X.lineTo(10,860);X.closePath();X.fill();X.fillRect(88,860,14,500);
+  X.fillStyle='#1b2c3e';X.fillRect(0,1700,W,40);X.fillStyle='#132233';X.fillRect(0,1740,W,180);
+  // phone light up + buzz
+  const on=eo(seg(lt,0.25,0.6));
+  const buzz=(lt>0.3&&lt<1.0)?Math.sin(lt*90)*6*(1-seg(lt,0.3,1.0)):0;
+  const buzz2=(lt>1.8&&lt<2.3)?Math.sin(lt*90)*4:0, buzz3=(lt>3.0&&lt<3.5)?Math.sin(lt*90)*4:0;
+  const px=170+buzz+buzz2+buzz3,py=470,pw=740,ph=1330;
+  // glow on room
+  const rg=X.createRadialGradient(W/2,1100,100,W/2,1100,900);rg.addColorStop(0,`rgba(95,224,208,${.22*on})`);rg.addColorStop(1,'rgba(0,0,0,0)');X.fillStyle=rg;X.fillRect(0,0,W,H);
+  phoneFrame(px,py,pw,ph,on);
+  X.save();rr(px+18,py+18,pw-36,ph-36,60);X.clip();
+  const sg=X.createLinearGradient(0,py,0,py+ph);sg.addColorStop(0,'#0b2a3d');sg.addColorStop(1,'#04121c');
+  X.fillStyle='#000';X.fillRect(px,py,pw,ph);X.globalAlpha=on;X.fillStyle=sg;X.fillRect(px,py,pw,ph);
+  // lock screen clock
+  txt('2:41',px+pw/2,py+190,120,'#fff',300,'center');
+  txt('Thursday, 24 December',px+pw/2,py+240,28,'rgba(255,255,255,.75)',500,'center');
+  X.globalAlpha=1;
+  let y=py+290;const x=px+44,w=pw-88;
+  const items=[['push',0.45],['sms',1.75],['chat',2.95]];
+  for(const [k,t0] of items){
+    const a=eo(seg(lt,t0,t0+0.4));if(a<=0)break;
+    X.save();X.translate(0,(1-back(seg(lt,t0,t0+0.45)))*-60);
+    const h=notifCard(x,y,w,a,k,lt);X.restore();
+    y+=h+22;
+  }
+  X.restore();
+  // heartbeat vignette fading out
+  const hb=Math.pow(Math.max(0,Math.sin(t*Math.PI*2*0.9)),8)*(1-seg(lt,1,4));
+  const v=X.createRadialGradient(W/2,H/2,500,W/2,H/2,1200);v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(1,`rgba(170,0,20,${.15+.3*hb})`);X.fillStyle=v;X.fillRect(0,0,W,H);
+  caption([{s:'App + SMS + WhatsApp',sz:76},{s:'alerts — instantly.',sz:60,c:MINT,wt:700}],3.25,t,{y:300});
+}
+
+// ---------- map + car motion (scenes 3 & 4) ----------
+const PATH=[[450,1500],[650,1500],[650,1100],[1050,1100],[1050,700],[1450,700],[1450,300],[1450,-200]];
+const SEGL=[];let PL=0;for(let i=1;i<PATH.length;i++){const d=Math.hypot(PATH[i][0]-PATH[i-1][0],PATH[i][1]-PATH[i-1][1]);SEGL.push(d);PL+=d}
+const VMAX=185,T_GO=8.3,T_FULL=9.0,T_BRK=18.7,T_STOP=20.4;
+function vel(t){if(t<T_GO)return 0;if(t<T_FULL)return VMAX*(t-T_GO)/(T_FULL-T_GO);if(t<T_BRK)return VMAX;if(t<T_STOP){const k=(t-T_BRK)/(T_STOP-T_BRK);return VMAX*(1-k)*(1-k)}return 0}
+function dist(t){let s=0;const n=400,a=T_GO,b=Math.min(t,T_STOP);if(b<=a)return 0;const h=(b-a)/n;for(let i=0;i<n;i++)s+=vel(a+(i+.5)*h)*h;return s}
+function posAt(s){let acc=0;for(let i=0;i<SEGL.length;i++){if(s<=acc+SEGL[i]||i===SEGL.length-1){const k=clamp((s-acc)/SEGL[i]);const p=PATH[i],q=PATH[i+1];return {x:lerp(p[0],q[0],k),y:lerp(p[1],q[1],k),a:Math.atan2(q[1]-p[1],q[0]-p[0]),i,k}}acc+=SEGL[i]}}
+const GF={x:450,y:1500,r:270};
+function drawWorld(t,s){
+  // base
+  X.fillStyle='#eef1ea';X.fillRect(-400,-800,2600,3400);
+  // water (river) top-left
+  X.fillStyle='#aad3e6';X.beginPath();X.moveTo(-400,120);X.bezierCurveTo(200,60,500,300,900,200);X.bezierCurveTo(1100,150,1200,-100,1250,-800);X.lineTo(-400,-800);X.closePath();X.fill();
+  // park
+  X.fillStyle='#cde8c4';rr(680,1130,340,340,24);X.fill();
+  X.fillStyle='#b5dcaa';for(let i=0;i<9;i++){X.beginPath();X.arc(720+rnd(i+7)*260,1170+rnd(i+17)*260,16+rnd(i)*14,0,7);X.fill()}
+  // blocks with buildings
+  const xs=[-400,250,650,1050,1450,1850,2300],ys=[-800,-200,300,700,1100,1500,1900,2400];
+  let n=0;
+  for(let i=0;i<xs.length-1;i++)for(let j=0;j<ys.length-1;j++){
+    const x0=xs[i]+40,y0=ys[j]+40,x1=xs[i+1]-40,y1=ys[j+1]-40;n++;
+    if(i===2&&j===4)continue;
+    for(let b=0;b<6;b++){const bx=x0+rnd(n*9+b)*(x1-x0-120),by=y0+rnd(n*13+b)*(y1-y0-110);X.fillStyle=b%2?'#e2e4dc':'#e7e3da';rr(bx,by,70+rnd(n+b)*70,60+rnd(n*2+b)*60,8);X.fill()}
+  }
+  // roads
+  X.lineCap='round';
+  const road=(x1,y1,x2,y2,w)=>{X.strokeStyle='#d4d8de';X.lineWidth=w+8;X.beginPath();X.moveTo(x1,y1);X.lineTo(x2,y2);X.stroke();X.strokeStyle='#ffffff';X.lineWidth=w;X.stroke()};
+  for(const x of [250,650,1050,1450,1850])road(x,-800,x,2400,x===1050?54:40);
+  for(const y of [-200,300,700,1100,1500,1900])road(-400,y,2300,y,y===700?54:40);
+  X.strokeStyle='#f6d58e';X.lineWidth=6;X.beginPath();X.moveTo(1050,-800);X.lineTo(1050,2400);X.moveTo(-400,700);X.lineTo(2300,700);X.stroke();
+  // road names
+  X.save();txt('Main Blvd',820,688,26,'#7b8794',600,'center');X.translate(1040,400);X.rotate(-Math.PI/2);txt('Canal Rd',0,0,26,'#7b8794',600,'center');X.restore();
+  txt('Model Town Park',850,1310,26,'#4d7a45',700,'center');
+  // home geofence
+  const exited=Math.hypot(posAt(s).x-GF.x,posAt(s).y-GF.y)>GF.r;
+  const pulse=(t*0.8)%1;
+  X.fillStyle=exited?'rgba(239,68,68,.10)':'rgba(0,112,128,.12)';X.beginPath();X.arc(GF.x,GF.y,GF.r,0,7);X.fill();
+  X.setLineDash([18,12]);X.lineWidth=5;X.strokeStyle=exited?'#ef4444':TEAL;X.stroke();X.setLineDash([]);
+  if(!exited){X.strokeStyle=`rgba(0,112,128,${.5*(1-pulse)})`;X.lineWidth=4;X.beginPath();X.arc(GF.x,GF.y,GF.r*(0.3+0.7*pulse),0,7);X.stroke()}
+  // home pin
+  X.fillStyle=exited?'#ef4444':TEAL;rr(GF.x-74,GF.y-210,148,52,26);X.fill();txt('🏠 Home',GF.x,GF.y-174,26,'#fff',800,'center');
+  // trail
+  if(s>1){
+    X.lineJoin='round';X.lineCap='round';
+    const pts=[PATH[0]];const p=posAt(s);for(let i=1;i<=p.i;i++)pts.push(PATH[i]);pts.push([p.x,p.y]);
+    for(const [w,c] of [[26,'rgba(0,112,128,.25)'],[13,TEAL]]){X.strokeStyle=c;X.lineWidth=w;X.beginPath();pts.forEach((q,i)=>i?X.lineTo(q[0],q[1]):X.moveTo(q[0],q[1]));X.stroke()}
+  }
+}
+function drawCar(t,s){
+  const p=posAt(s);const stopped=t>=T_STOP;
+  // pulse ring
+  const pr=(t*1.2)%1;X.strokeStyle=stopped?`rgba(239,68,68,${.8*(1-pr)})`:`rgba(22,163,74,${.7*(1-pr)})`;X.lineWidth=5;X.beginPath();X.arc(p.x,p.y,40+70*pr,0,7);X.stroke();
+  X.save();X.translate(p.x,p.y);X.rotate(p.a+Math.PI/2);
+  const im=stopped?IMG['sedan-blue']:IMG['sedan-green'];
+  shadow(14,'rgba(0,0,0,.35)',4);if(im.complete)X.drawImage(im,-56,-56,112,112);noShadow();X.restore();
+}
+function chip(x,y,label,bg,sz=24){font(sz,800);const w=X.measureText(label).width+40;rr(x,y,w,sz+22,(sz+22)/2);X.fillStyle=bg;X.fill();txt(label,x+20,y+sz+5,sz,'#fff',800);return w}
+function tapRing(x,y,t,t0){const k=seg(t,t0-0.25,t0+0.5);if(k<=0||k>=1)return;
+  const a=k<.33?k/.33:1-(k-.33)/.67;X.fillStyle=`rgba(255,255,255,${.55*a})`;X.beginPath();X.arc(x,y,44,0,7);X.fill();
+  if(t>t0){const r=seg(t,t0,t0+0.5);X.strokeStyle=`rgba(255,255,255,${1-r})`;X.lineWidth=6;X.beginPath();X.arc(x,y,44+60*r,0,7);X.stroke()}}
+
+function sceneMap(t){
+  const g=X.createLinearGradient(0,0,0,H);
+  const relief=seg(t,19,21.5);
+  g.addColorStop(0,'#071424');g.addColorStop(1,relief>0?`rgb(${lerp(11,0,relief)|0},${lerp(27,82,relief)|0},${lerp(43,94,relief)|0})`:NAVY);
+  X.fillStyle=g;X.fillRect(0,0,W,H);
+  const px=130,py=480,pw=820,ph=1360;
+  phoneFrame(px,py,pw,ph,1);
+  const sx=px+18,sy=py+18,sw=pw-36,sh=ph-36;
+  X.save();rr(sx,sy,sw,sh,60);X.clip();
+  const s=dist(t);const p=posAt(s);
+  // map with camera following the car
+  const Z=0.6;const mapTop=sy+150;
+  let cx=clamp(p.x,300,1600),cy=p.y;
+  const k0=eio(seg(t,8.2,9.5));cx=lerp(700,cx,k0);cy=lerp(1300,cy,k0);
+  const anchor=lerp(1300,1010,eio(seg(t,14.9,15.8)));
+  X.save();X.translate(sx+sw/2,anchor);X.scale(Z,Z);X.translate(-cx,-cy);
+  drawWorld(t,s);drawCar(t,s);X.restore();
+  // app header
+  X.fillStyle='#fff';X.fillRect(sx,sy,sw,150);
+  txt('2:42',sx+60,sy+44,24,'#111',700);txt('●●● 4G  ▮',sx+sw-60,sy+44,22,'#111',700,'right');
+  txt('‹',sx+34,sy+124,54,'#0f172a',500);
+  if(IMG.icon.complete){X.save();rr(sx+80,sy+76,56,56,14);X.clip();X.drawImage(IMG.icon,sx+80,sy+76,56,56);X.restore()}
+  txt('Civic 19',sx+152,sy+118,36,'#0f172a',800);
+  const stopped=t>=T_STOP;
+  const v=Math.round(vel(t)*0.25+(vel(t)>0?Math.sin(t*3)*2:0));
+  chip(sx+sw-210,sy+82,stopped?'Stopped':(t<T_GO?'Parked':'Moving'),stopped?'#2563eb':(t<T_GO?'#2563eb':'#16a34a'),24);
+  X.fillStyle='#e2e8f0';X.fillRect(sx,sy+149,sw,2);
+  // info card (live)
+  const ix=sx+24,iy=sy+174,iw=sw-48;
+  shadow(20,'rgba(0,0,0,.15)',6);rr(ix,iy,iw,120,26);X.fillStyle='#fff';X.fill();noShadow();
+  txt(String(Math.max(0,v)),ix+34,iy+80,56,'#0f172a',800);font(56,800);const vw=X.measureText(String(Math.max(0,v))).width;
+  txt('km/h',ix+44+vw,iy+80,26,'#64748b',600);
+  txt('Updated',ix+iw-34,iy+50,22,'#64748b',600,'right');
+  const live=(Math.floor(t*2)%2===0);
+  if(!stopped){X.fillStyle=live?'#16a34a':'#86efac';}else X.fillStyle='rgba(0,0,0,0)';X.beginPath();X.arc(ix+iw-230,iy+85,9,0,7);X.fill();
+  txt(stopped?'Engine OFF · 02:43':'1 s ago · Live',ix+iw-34,iy+92,28,stopped?'#dc2626':'#0f172a',800,'right');
+  // geofence exit banner
+  const tex=10.65;
+  const bk=eo(seg(t,tex,tex+0.4))*(1-seg(t,14.6,15.0));
+  if(bk>0){X.save();X.globalAlpha=bk;X.translate(0,(1-bk)*-40);
+    shadow(24,'rgba(0,0,0,.3)',8);rr(ix,iy+140,iw,110,26);X.fillStyle='#fff1f2';X.fill();noShadow();X.lineWidth=3;X.strokeStyle='#fca5a5';X.stroke();
+    txt('⚠️ Geofence exit — Home',ix+30,iy+190,32,'#b91c1c',800);txt('Civic 19 left "Home" at 02:41 AM',ix+30,iy+230,25,'#475569',500);
+    X.restore()}
+  // ----- scene 4 UI: bottom sheet, dialog, command reply -----
+  const sh0=eo(seg(t,15.1,15.6));
+  if(sh0>0){
+    const by=sy+sh-520+(1-sh0)*520;
+    shadow(30,'rgba(0,0,0,.25)',-6);rr(sx,by,sw,560,40);X.fillStyle='#fff';X.fill();noShadow();
+    X.fillStyle='#cbd5e1';rr(sx+sw/2-40,by+16,80,8,4);X.fill();
+    txt('Commands',sx+40,by+74,28,'#475569',700);
+    const pressed=(t>15.95&&t<16.2)?0.96:1;
+    X.save();X.translate(sx+40+(sw-80)/2,by+170);X.scale(pressed,pressed);
+    rr(-(sw-80)/2,-58,sw-80,116,28);X.fillStyle=stopped||t>18.5?'#991b1b':'#dc2626';X.fill();
+    txt('⏻  Engine Cut-off',0,14,38,'#fff',800,'center');X.restore();
+    rr(sx+40,by+244,(sw-100)/2,64,22);X.fillStyle='#f1f5f9';X.fill();txt('Resume engine',sx+40+(sw-100)/4,by+286,24,'#334155',700,'center');
+    rr(sx+60+(sw-100)/2,by+244,(sw-100)/2,64,22);X.fillStyle='#f1f5f9';X.fill();txt('📋 Command log',sx+60+3*(sw-100)/4,by+286,24,'#334155',700,'center');
+    tapRing(sx+sw/2,by+170,t,16.0);
+  }
+  // confirmation dialog 16.3 – 17.45
+  const dk=eo(seg(t,16.3,16.6))*(1-seg(t,17.35,17.6));
+  if(dk>0){
+    X.fillStyle=`rgba(2,6,23,${.55*dk})`;X.fillRect(sx,sy,sw,sh);
+    X.save();X.globalAlpha=dk;const s2=0.9+0.1*back(seg(t,16.3,16.65));X.translate(sx+sw/2,sy+640);X.scale(s2,s2);
+    shadow(40,'rgba(0,0,0,.4)',10);rr(-320,-200,640,400,36);X.fillStyle='#fff';X.fill();noShadow();
+    X.fillStyle='#fee2e2';X.beginPath();X.arc(0,-120,46,0,7);X.fill();txt('⏻',0,-102,48,'#dc2626',800,'center');
+    txt('Stop the engine',0,-22,40,'#0f172a',800,'center');txt('of Civic 19?',0,28,40,'#0f172a',800,'center');
+    txt('The tracker cuts the fuel/ignition.',0,78,24,'#64748b',500,'center');
+    rr(-290,110,270,70,22);X.fillStyle='#f1f5f9';X.fill();txt('Cancel',-155,155,28,'#334155',700,'center');
+    const pr=(t>17.1&&t<17.3)?0.95:1;X.save();X.translate(155,145);X.scale(pr,pr);rr(-135,-35,270,70,22);X.fillStyle='#dc2626';X.fill();txt('Stop engine',0,10,28,'#fff',800,'center');X.restore();
+    X.restore();
+    tapRing(sx+sw/2+155,sy+640+145,t,17.15);
+  }
+  // command toast: sent… → reply
+  const ck=eo(seg(t,17.5,17.9));
+  if(ck>0){
+    const ty=sy+310+(1-ck)*-30;X.save();X.globalAlpha=ck;
+    const replied=t>=18.6;
+    shadow(24,'rgba(0,0,0,.25)',8);rr(ix,ty,iw,140,26);X.fillStyle=replied?'#ecfdf5':'#fff';X.fill();noShadow();
+    X.lineWidth=3;X.strokeStyle=replied?'#6ee7b7':'#e2e8f0';X.stroke();
+    if(!replied){
+      X.save();X.translate(ix+60,ty+70);X.rotate(t*8);X.strokeStyle=TEAL;X.lineWidth=7;X.lineCap='round';X.beginPath();X.arc(0,0,22,0,4.5);X.stroke();X.restore();
+      txt('Command sent…',ix+110,ty+62,32,'#0f172a',800);txt('Engine Cut-off · waiting for reply',ix+110,ty+104,24,'#64748b',500);
+    }else{
+      const pk=back(seg(t,18.6,18.95));X.save();X.translate(ix+60,ty+70);X.scale(pk,pk);X.fillStyle='#16a34a';X.beginPath();X.arc(0,0,28,0,7);X.fill();
+      X.strokeStyle='#fff';X.lineWidth=7;X.lineCap='round';X.beginPath();X.moveTo(-12,0);X.lineTo(-3,10);X.lineTo(14,-10);X.stroke();X.restore();
+      txt('Reply: Engine stopped ✅',ix+110,ty+62,32,'#065f46',800);txt('Command log · 02:42 AM · Delivered',ix+110,ty+104,24,'#047857',600);
+    }
+    X.restore();
+  }
+  // red flash at engine stop
+  const fl=seg(t,18.6,18.75)*(1-seg(t,18.75,19.3));if(fl>0){X.fillStyle=`rgba(220,38,38,${.18*fl})`;X.fillRect(sx,sy,sw,sh)}
+  X.restore();
+  // captions
+  if(t<15.0) caption([{s:'Live location,',sz:78},{s:'every second.',sz:78,c:MINT}],8.35,t,{y:290});
+  else{
+    caption([{s:'One tap. Engine OFF.',sz:78}],15.1,t,{y:290});
+    caption([{s:'Chor gaari le kar nahi ja sakta.',sz:50,c:MINT,wt:700}],18.9,t,{y:380});
+  }
+}
+
+// ---------- SCENE 5: feature strip ----------
+const FEAT=[['🛡️','Geofence auto cut-off','Leaves the area? Engine stops itself.'],['📳','Tow / vibration alert','Know if someone lifts or shakes it.'],['🔌','Power cut alert','Tracker wire cut? You hear first.'],['📋','Command log','Every command with its reply.']];
+function scene5(t){
+  const lt=t-22;
+  const g=X.createLinearGradient(0,0,0,H);g.addColorStop(0,'#003f49');g.addColorStop(1,'#00252c');X.fillStyle=g;X.fillRect(0,0,W,H);
+  X.strokeStyle='rgba(110,225,235,.06)';X.lineWidth=2;for(let i=0;i<W;i+=90){X.beginPath();X.moveTo(i,0);X.lineTo(i,H);X.stroke()}for(let j=0;j<H;j+=90){X.beginPath();X.moveTo(0,j);X.lineTo(W,j);X.stroke()}
+  caption([{s:'Full anti-theft',sz:80},{s:'protection',sz:80,c:MINT}],22.05,t,{y:290});
+  FEAT.forEach((f,i)=>{
+    const t0=0.35+i*0.42;const k=seg(lt,t0,t0+0.5);if(k<=0)return;const e=back(k);
+    const y=530+i*250,x=110,w=860,h=215;
+    X.save();X.globalAlpha=clamp(k*2);X.translate((1-e)*(i%2?260:-260),0);
+    shadow(30,'rgba(0,0,0,.35)',10);rr(x,y,w,h,40);X.fillStyle='#fff';X.fill();noShadow();
+    rr(x+30,y+37,140,140,34);X.fillStyle='#e0f2f1';X.fill();
+    txt(f[0],x+100,y+135,72,'#000',400,'center');
+    txt(f[1],x+205,y+98,42,'#0f172a',800);
+    txt(f[2],x+205,y+152,29,'#475569',500);
+    X.restore();
+  });
+}
+
+// ---------- SCENE 6: end card ----------
+function scene6(t){
+  const lt=t-26;
+  const g=X.createRadialGradient(W/2,820,50,W/2,900,1300);g.addColorStop(0,'#0a8a98');g.addColorStop(.5,TEALD);g.addColorStop(1,'#04232a');X.fillStyle=g;X.fillRect(0,0,W,H);
+  // soft rings
+  for(let i=0;i<3;i++){const r=(lt*0.5+i/3)%1;X.strokeStyle=`rgba(255,255,255,${.12*(1-r)})`;X.lineWidth=3;X.beginPath();X.arc(W/2,640,220+500*r,0,7);X.stroke()}
+  const lk=back(seg(lt,0.15,0.7));
+  X.save();X.translate(W/2,640);X.scale(lk,lk);shadow(50,'rgba(0,0,0,.35)',16);rr(-190,-190,380,380,80);X.fillStyle='#fff';X.fill();noShadow();
+  if(IMG.logo.complete){X.save();rr(-190,-190,380,380,80);X.clip();X.drawImage(IMG.logo,-180,-180,360,360);X.restore()}
+  X.restore();
+  const a1=eo(seg(lt,0.5,0.95));X.save();X.globalAlpha=a1;txt('XMart Track',W/2,960+(1-a1)*20,80,'#fff',800,'center');X.restore();
+  const a2=eo(seg(lt,0.8,1.25));X.save();X.globalAlpha=a2;txt('Protect your car 24/7',W/2,1080+(1-a2)*20,62,MINT,800,'center');X.restore();
+  const a3=back(seg(lt,1.2,1.65));
+  if(a3>0){X.save();X.translate(W/2,1220);X.scale(a3,a3);rr(-300,-60,600,120,60);X.fillStyle='#fff';X.fill();txt('xmarttrack.site',0,20,54,TEALD,800,'center');X.restore()}
+  const a4=eo(seg(lt,1.6,2.0));X.save();X.globalAlpha=a4;
+  rr(W/2-290,1340,580,96,48);X.strokeStyle='rgba(255,255,255,.7)';X.lineWidth=3;X.stroke();
+  txt('📱 Android & iPhone app',W/2,1403,40,'#fff',700,'center');
+  txt('Live tracking · Alerts · Engine cut-off',W/2,1515,32,'rgba(255,255,255,.8)',500,'center');
+  X.restore();
+}
+
+// ---------- timeline ----------
+const SC=[[0,3,scene1],[3,8,scene2],[8,22,sceneMap],[22,26,scene5],[26,30.1,scene6]];
+function render(t){
+  X.save();X.clearRect(0,0,W,H);
+  let cur=SC.findIndex(s=>t>=s[0]&&t<s[1]);if(cur<0)cur=SC.length-1;
+  const [a,,fn]=SC[cur];const fadeD=0.35;
+  if(cur>0&&t<a+fadeD){SC[cur-1][2](t);X=OX;X.clearRect(0,0,W,H);X.save();fn(t);X.restore();X=X0;X.globalAlpha=seg(t,a,a+fadeD);X.drawImage(OC,0,0);X.globalAlpha=1}
+  else fn(t);
+  // white flash at the scene 1 → 2 cut (alert)
+  if(t>=3&&t<3.25){X.fillStyle=`rgba(255,255,255,${.5*(1-seg(t,3,3.25))})`;X.fillRect(0,0,W,H)}
+  // fade in/out
+  const f=Math.min(seg(t,0,0.3),1-seg(t,29.4,30));if(f<1){X.fillStyle=`rgba(0,0,0,${1-f})`;X.fillRect(0,0,W,H)}
+  X.restore();
+}
+document.fonts&&document.fonts.load('800 40px Inter');
+render(0.5);
+</script>
+</body></html>
