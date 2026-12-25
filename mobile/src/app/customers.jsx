@@ -5,7 +5,7 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { api, apiJson } from '../api/server';
 import { useApp } from '../state/AppState';
 import { colors } from '../state/status';
-import { isAdmin } from '../state/role';
+import { canCreateDealers, isAdmin } from '../state/role';
 import { Button, Card, SwitchRow, ui, useContentStyle } from '../components/ui';
 import IconBadge from '../components/IconBadge';
 import { expiryColor, expiryText } from '../components/ExpiryPicker';
@@ -25,6 +25,7 @@ export default function Customers() {
   const contentStyle = useContentStyle();
   const { user, devices, setSelectedId } = useApp();
   const admin = isAdmin(user);
+  const makesDealers = canCreateDealers(user);
   const [data, setData] = useState(null);
   const params = useLocalSearchParams();
   // the Business tab opens this screen on a given list (tab=customers|dealers|vehicles, filter=soon|expired|…)
@@ -196,7 +197,7 @@ export default function Customers() {
             <IconBadge icon="add-circle-outline" color="blue" size={42} />
             <Text style={styles.actionText}>Add a tracker</Text>
           </Pressable>
-          {admin && (
+          {makesDealers && (
             <Pressable style={styles.action} onPress={() => router.push('/customer?new=1&dealer=1')}>
               <IconBadge icon="storefront" color="purple" size={42} />
               <Text style={styles.actionText}>New dealer</Text>
@@ -221,7 +222,7 @@ export default function Customers() {
         {[
           ['vehicles', `Vehicles (${vehicles.length})`],
           ['customers', `Customers (${customers.length})`],
-          ...(admin ? [['dealers', `Dealers (${dealers.length})`]] : []),
+          ...(makesDealers ? [['dealers', `Dealers (${dealers.length})`]] : []),
         ].map(([key, label]) => (
           <Pressable key={key} style={[styles.tab, tab === key && styles.tabActive]} onPress={() => setTab(key)}>
             <Text style={[styles.tabText, tab === key && { color: '#FFF' }]} numberOfLines={1}>{label}</Text>

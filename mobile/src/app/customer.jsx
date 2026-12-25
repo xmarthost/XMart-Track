@@ -5,7 +5,7 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { api, apiJson } from '../api/server';
 import { useApp } from '../state/AppState';
 import { colors } from '../state/status';
-import { APP_FEATURES, isAdmin, isDealer } from '../state/role';
+import { APP_FEATURES, canCreateDealers, canGiveSubCustomers, isAdmin, isDealer } from '../state/role';
 import { COMMAND_CATEGORIES } from '../state/trackerCommands';
 import { Button, Card, Chips, Field, SwitchRow, ui, useContentStyle } from '../components/ui';
 import LoginShare, { makePassword } from '../components/LoginShare';
@@ -19,6 +19,8 @@ export default function Customer() {
   const { id, new: isNew, dealer: newDealer } = useLocalSearchParams();
   const { user, devices } = useApp();
   const admin = isAdmin(user);
+  const makesDealers = canCreateDealers(user);
+  const [quota, setQuota] = useState(null); // my own vehicle limit and how many are used
   const [account, setAccount] = useState(null);
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -42,7 +44,7 @@ export default function Customer() {
         disabled: false,
         limitCommands: false,
         // dealers: their own vehicles and customers; customers: vehicles come from the dealer / link code
-        deviceLimit: newDealer ? -1 : 0,
+        deviceLimit: newDealer ? 500 : 0,
         userLimit: newDealer ? 100 : 0,
         attributes: {},
       });
@@ -62,9 +64,11 @@ export default function Customer() {
   }, [admin]);
 
   useEffect(() => {
-    if (!isNew) return;
     api('api/xmart/dealer')
-      .then((data) => setParents(data.customers || []))
+      .then((data) => {
+        setParents(data.customers || []);
+        setQuota(data.quota || null);
+      })
       .catch(() => setParents([]));
   }, [isNew]);
 
@@ -76,8 +80,18 @@ export default function Customer() {
     else delete attributes[key];
     setAccount({ ...account, attributes });
   };
-  const dealerAccount = isDealer(account) || Boolean(newDealer && isNew);
+  // a customer who only has sub-customers is still a customer here
+  const dealerAccount = (isDealer(account) && !account.attributes?.['xm.subParent']) || Boolean(newDealer && isNew);
   const set = (changes) => setAccount({ ...account, ...changes });
+  const setDealer = (on) => {
+    const attributes = { ...(account.attributes || {}) };
+    delete attributes['xm.subParent'];
+    if (!on) {
+      delete attributes['xm.rights.subDealers'];
+      delete attributes['xm.rights.subCustomers'];
+    }
+    setAccount({ ...account, attributes, userLimit: on ? -1 : 0, deviceLimit: on ? (account.deviceLimit > 0 ? account.deviceLimit : 500) : 0 });
+  };
   // rights kept on the customer's account (user attributes xm.rights.*), see state/role.js
   const rightsAttr = account.attributes || {};
   const listOf = (key) => new Set(String(rightsAttr[key] || '').split(',').filter(Boolean));
@@ -247,13 +261,13 @@ export default function Customer() {
             </Text>
           </>
         )}
-        {admin && (
+        {makesDealers && (
           <>
             <Text style={[ui.label, { marginTop: 14 }]}>Customer type *</Text>
             <Chips
               options={[{ value: 'customer', label: 'Common user' }, { value: 'dealer', label: 'Dealer' }]}
-              value={account.userLimit !== 0 ? 'dealer' : 'customer'}
-              onChange={(type) => set(type === 'dealer' ? { userLimit: account.userLimit || 100, deviceLimit: -1 } : { userLimit: 0 })}
+              value={dealerAccount ? 'dealer' : 'customer'}
+              onChange={(type) => setDealer(type === 'dealer')}
             />
           </>
         )}
@@ -320,24 +334,46 @@ export default function Customer() {
             ))}
           </>
         )}
-        {admin && (
-          <>
-            <SwitchRow
-              label="Dealer (can create customer accounts)"
-              value={account.userLimit !== 0}
-              onValueChange={(on) => set({ userLimit: on ? 100 : 0, deviceLimit: on ? -1 : account.deviceLimit })}
-            />
-            {account.userLimit !== 0 && (
-              <Field
-                label="Customer accounts this dealer can create (-1 = no limit)"
-                value={String(account.userLimit)}
-                onChangeText={(v) => set({ userLimit: Number(v.replace(/[^0-9-]/g, '')) || 0 })}
-                keyboardType="numbers-and-punctuation"
-              />
-            )}
-          </>
+        {makesDealers && !dealerAccount && (
+          <SwitchRow label="Dealer (can create customer accounts)" value={false} onValueChange={(on) => setDealer(on)} />
         )}
       </Card>
+
+      {dealerAccount && makesDealers && (
+        <Card
+          title="Dealer package"
+          subtitle="This dealer can make customers, sub-customers and sub-dealers freely. All vehicles of the dealer and of everyone under them count towards the vehicle limit."
+        >
+          <Field
+            label="Vehicle limit (total, -1 = no limit)"
+            value={String(account.deviceLimit ?? -1)}
+            onChangeText={(v) => set({ deviceLimit: Number(v.replace(/[^0-9-]/g, '')) || 0 })}
+            keyboardType="numbers-and-punctuation"
+            placeholder="500"
+          />
+          {quota && quota.limit > 0 && !admin ? (
+            <Text style={ui.help}>{`Your own package: ${quota.used} of ${quota.limit} vehicles used.`}</Text>
+          ) : null}
+          <Field
+            label="Customer accounts this dealer can create (-1 = no limit)"
+            value={String(account.userLimit)}
+            onChangeText={(v) => set({ userLimit: Number(v.replace(/[^0-9-]/g, '')) || -1 })}
+            keyboardType="numbers-and-punctuation"
+          />
+          <SwitchRow
+            label="Can create sub-dealers"
+            value={Boolean(rightsAttr['xm.rights.subDealers'])}
+            onValueChange={(on) => setRight('xm.rights.subDealers', on ? true : undefined)}
+          />
+          {canGiveSubCustomers(user) && (
+            <SwitchRow
+              label="Customers can have sub-customers"
+              value={rightsAttr['xm.rights.subCustomers'] !== false}
+              onValueChange={(on) => setRight('xm.rights.subCustomers', on ? undefined : false)}
+            />
+          )}
+        </Card>
+      )}
 
       <Button title={isNew ? 'Create account' : 'Save'} icon="check" loading={saving} onPress={save} />
 

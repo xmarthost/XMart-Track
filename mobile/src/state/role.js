@@ -2,6 +2,10 @@
 export const isAdmin = (user) => Boolean(user?.administrator);
 export const isDealer = (user) => Boolean(user && !user.administrator && Number(user.userLimit || 0) !== 0);
 export const isManager = (user) => isAdmin(user) || isDealer(user);
+// dealer chain: may this account make dealers (sub-dealers) / let its customers have sub-customers
+export const canCreateDealers = (user) => isAdmin(user) || Boolean(user?.attributes?.['xm.rights.subDealers']);
+export const canGiveSubCustomers = (user) =>
+  isAdmin(user) || (isManager(user) && user?.attributes?.['xm.rights.subCustomers'] !== false);
 export const roleName = (user) => (isAdmin(user) ? 'Administrator' : isDealer(user) ? 'Dealer' : 'Customer');
 
 // What a customer may see and do; set by their dealer (customer screen → Rights). Dealers and the

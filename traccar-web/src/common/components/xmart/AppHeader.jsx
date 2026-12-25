@@ -25,6 +25,8 @@ import LogoutIcon from '@mui/icons-material/Logout';
 import NotificationsIcon from '@mui/icons-material/Notifications';
 import AdminPanelSettingsIcon from '@mui/icons-material/AdminPanelSettings';
 import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown';
+import AddBoxIcon from '@mui/icons-material/AddBox';
+import IndeterminateCheckBoxIcon from '@mui/icons-material/IndeterminateCheckBox';
 import { useLocalization, useTranslation } from '../LocalizationProvider';
 import { useAdministrator, useManager, useRestriction } from '../../util/permissions';
 import { devicesActions, sessionActions } from '../../../store';
@@ -180,6 +182,42 @@ export const ALL_CUSTOMERS = ALL;
 export const CustomerSelector = () => {
   const { classes } = useStyles();
   const { customer, customers, load, selectCustomer, onlineOf, options } = useCustomerScope();
+  // tree like the app: + / − opens the accounts under an account (sub-dealers, sub-customers); every level is
+  // already loaded, so a branch opens at once
+  const [open, setOpen] = useState(() => new Set());
+  const children = useMemo(() => {
+    const ids = new Set((customers || []).map((c) => c.id));
+    const result = {};
+    (customers || []).forEach((c) => {
+      const parent = c.parentId != null && ids.has(c.parentId) ? c.parentId : 0;
+      (result[parent] = result[parent] || []).push(c);
+    });
+    Object.values(result).forEach((items) => items.sort((a, b) => a.name.localeCompare(b.name)));
+    return result;
+  }, [customers]);
+  const treeRows = useMemo(() => {
+    const out = [options[0]];
+    const walk = (parent, depth, seen) => {
+      (children[parent] || []).forEach((c) => {
+        if (seen.has(c.id)) return;
+        const kids = (children[c.id] || []).length;
+        out.push({ ...c, depth, kids });
+        if (kids && open.has(c.id)) walk(c.id, depth + 1, new Set([...seen, c.id]));
+      });
+    };
+    walk(0, 0, new Set());
+    return out;
+  }, [children, open, options]);
+  const toggle = (event, id) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setOpen((previous) => {
+      const next = new Set(previous);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
 
   return (
     <Autocomplete
@@ -195,6 +233,7 @@ export const CustomerSelector = () => {
       getOptionKey={(option) => option.id}
       filterOptions={(items, { inputValue }) => {
         const q = inputValue.trim().toLowerCase();
+        if (!q) return treeRows;
         const qd = digitsOf(q).replace(/^92/, '').replace(/^0/, '');
         return items.filter(
           (c) =>
@@ -204,7 +243,25 @@ export const CustomerSelector = () => {
         );
       }}
       renderOption={({ key, ...props }, option) => (
-        <li key={key} {...props}>
+        <li key={key} {...props} style={{ paddingLeft: 8 + (option.depth || 0) * 20 }}>
+          {option.depth != null && (
+            <Box
+              component="span"
+              sx={{ width: 26, flexShrink: 0, display: 'flex', alignItems: 'center' }}
+              onMouseDown={(event) => {
+                event.preventDefault();
+                event.stopPropagation();
+              }}
+              onClick={(event) => option.kids && toggle(event, option.id)}
+            >
+              {option.kids > 0 &&
+                (open.has(option.id) ? (
+                  <IndeterminateCheckBoxIcon fontSize="small" color="primary" />
+                ) : (
+                  <AddBoxIcon fontSize="small" color="primary" />
+                ))}
+            </Box>
+          )}
           <Box sx={{ minWidth: 0 }}>
             <Typography variant="body2" fontWeight={option.id === ALL ? 700 : 500} noWrap>
               {option.name}

@@ -6,7 +6,7 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { api, getBase } from '../../api/server';
 import { useApp } from '../../state/AppState';
 import { colors } from '../../state/status';
-import { isAdmin } from '../../state/role';
+import { canCreateDealers, isAdmin } from '../../state/role';
 import { loadPrefs, savePrefs } from '../../state/snapshot';
 import { useContentStyle } from '../../components/ui';
 import IconBadge from '../../components/IconBadge';
@@ -79,7 +79,7 @@ export default function Business() {
   const web = (path) => Linking.openURL(`${getBase()}/${path}`);
   const list = [
     ['people', 'Customers', 'All customer accounts, enter any account', () => router.push('/customers?tab=customers')],
-    ...(admin ? [['storefront', 'Dealers', 'Dealer accounts and their customers', () => router.push('/customers?tab=dealers')]] : []),
+    ...(canCreateDealers(user) ? [['storefront', 'Dealers', 'Dealer accounts and their customers', () => router.push('/customers?tab=dealers')]] : []),
     ['directions-car', 'All Vehicles', 'Every tracker, its customer and expiry', () => router.push('/customers?tab=vehicles')],
     ['event-busy', 'Expired & Renewals', 'Vehicles to renew', () => router.push('/customers?tab=vehicles&filter=expired')],
     ['dashboard', 'Fleet Overview', 'Moving, stopped and offline at a glance', () => router.push('/overview')],
@@ -89,8 +89,10 @@ export default function Business() {
       ? [
           ['sms', 'WhatsApp & SMS Alerts', 'Which alerts customers receive', () => router.push('/alert-settings')],
           ['edit-note', 'Message Templates', 'SMS & WhatsApp texts', () => router.push('/sms-messages')],
-          ['add-business', 'New Dealer', 'Create a dealer account', () => router.push('/customer?new=1&dealer=1')],
         ]
+      : []),
+    ...(canCreateDealers(user)
+      ? [['add-business', 'New Dealer', 'Create a dealer account', () => router.push('/customer?new=1&dealer=1')]]
       : []),
     ['lock-reset', 'Reset a Customer Password', 'Open the customer, then change the password', () => router.push('/customers?tab=customers')],
     ['security', 'Change My Password', 'Account & Security', () => router.push('/account')],

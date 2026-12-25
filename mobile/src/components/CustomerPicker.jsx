@@ -37,8 +37,45 @@ export default function CustomerPicker({ visible, onClose }) {
       return state !== 'offline' && state !== 'inactive';
     }).length;
 
+  // tree like WanWay: an account with accounts under it (sub-dealers, sub-customers) has a + / − button;
+  // every level comes in the one list loaded in the background, so opening a branch never waits
+  const [open, setOpen] = useState(() => new Set());
+  const tree = useMemo(() => {
+    const list = accounts?.customers || [];
+    const ids = new Set(list.map((c) => c.id));
+    const children = {};
+    list.forEach((c) => {
+      const parent = c.parentId != null && ids.has(c.parentId) ? c.parentId : 0;
+      (children[parent] = children[parent] || []).push(c);
+    });
+    const order = (a, b) => (b.deviceIds.length > 0) - (a.deviceIds.length > 0) || a.name.localeCompare(b.name);
+    Object.values(children).forEach((items) => items.sort(order));
+    return children;
+  }, [accounts]);
+  const toggle = (id) =>
+    setOpen((previous) => {
+      const next = new Set(previous);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  const treeRows = useMemo(() => {
+    const out = [];
+    const walk = (parent, depth, seen) => {
+      (tree[parent] || []).forEach((c) => {
+        if (seen.has(c.id)) return;
+        const kids = (tree[c.id] || []).length;
+        out.push({ ...c, depth, kids });
+        if (kids && open.has(c.id)) walk(c.id, depth + 1, new Set([...seen, c.id]));
+      });
+    };
+    walk(0, 0, new Set());
+    return out;
+  }, [tree, open]);
+
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
+    if (!q) return treeRows;
     const qd = digits(q).replace(/^92/, '').replace(/^0/, '');
     const qp = plain(q);
     return (accounts?.customers || [])
@@ -53,7 +90,7 @@ export default function CustomerPicker({ visible, onClose }) {
         });
       })
       .sort((a, b) => (b.deviceIds.length > 0) - (a.deviceIds.length > 0) || a.name.localeCompare(b.name));
-  }, [accounts, query, fleet]);
+  }, [accounts, query, fleet, treeRows]);
 
   const enter = async (account) => {
     if (account.id === user.id && fleetMode == null) {
@@ -73,8 +110,17 @@ export default function CustomerPicker({ visible, onClose }) {
     }
   };
 
-  const Row = ({ icon, color, title, sub, ids, active, onPress, id }) => (
-    <Pressable style={[styles.row, active && styles.rowActive]} onPress={onPress} disabled={busy != null}>
+  const Row = ({ icon, color, title, sub, ids, active, onPress, id, depth = 0, kids = 0, expanded, onToggle }) => (
+    <Pressable style={[styles.row, active && styles.rowActive, { paddingLeft: 6 + depth * 18 }]} onPress={onPress} disabled={busy != null}>
+      {onToggle !== undefined && (
+        kids ? (
+          <Pressable onPress={onToggle} hitSlop={10} style={styles.toggle}>
+            <MaterialIcons name={expanded ? 'indeterminate-check-box' : 'add-box'} size={24} color="#2563EB" />
+          </Pressable>
+        ) : (
+          <View style={styles.toggle} />
+        )
+      )}
       <View style={[styles.icon, { backgroundColor: `${color}1A` }]}>
         <MaterialIcons name={icon} size={22} color={color} />
       </View>
@@ -166,6 +212,10 @@ export default function CustomerPicker({ visible, onClose }) {
                 ids={item.deviceIds}
                 active={item.id === user.id}
                 onPress={() => enter(item)}
+                depth={query ? 0 : item.depth}
+                kids={query ? 0 : item.kids}
+                expanded={open.has(item.id)}
+                onToggle={query ? undefined : () => toggle(item.id)}
               />
             )}
           />
@@ -185,6 +235,7 @@ const styles = StyleSheet.create({
   section: { marginTop: 10, marginBottom: 4, fontSize: 12, fontWeight: '800', color: colors.muted, textTransform: 'uppercase' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, paddingHorizontal: 6, borderRadius: 12 },
   rowActive: { backgroundColor: `${colors.teal}14` },
+  toggle: { width: 26, alignItems: 'center', marginRight: -4 },
   icon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   title: { fontSize: 15.5, fontWeight: '700', color: colors.text },
   count: { fontSize: 14, fontWeight: '600', color: colors.muted },

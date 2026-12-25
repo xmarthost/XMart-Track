@@ -4,10 +4,12 @@ import { useNavigate } from 'react-router-dom';
 import {
   Alert,
   Button,
+  Checkbox,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
+  FormControlLabel,
   InputAdornment,
   MenuItem,
   TextField,
@@ -53,6 +55,10 @@ const blank = {
   superior: 0,
   type: 'customer',
   enabled: true,
+  deviceLimit: '500',
+  userLimit: '-1',
+  subDealers: false,
+  subCustomers: true,
   contact: '',
   phone: '',
   realEmail: '',
@@ -68,7 +74,8 @@ const CustomerDialog = ({ open, onClose, onSaved, accountId = null }) => {
   const me = useSelector((state) => state.session.user);
   const [values, setValues] = useState(blank);
   const [account, setAccount] = useState(null); // the stored account when editing
-  const [dealers, setDealers] = useState([]);
+  const [dealers, setDealers] = useState([]); // accounts a new account can be put under
+  const [quota, setQuota] = useState(null); // my own vehicle limit and rights
   const [show, setShow] = useState(false);
   const [created, setCreated] = useState(null);
   const [copied, setCopied] = useState(null);
@@ -90,7 +97,12 @@ const CustomerDialog = ({ open, onClose, onSaved, accountId = null }) => {
             email: user.email || '',
             phone: user.phone || '',
             enabled: !user.disabled,
-            type: (user.userLimit || 0) !== 0 ? 'dealer' : 'customer',
+            type:
+              (user.userLimit || 0) !== 0 && !attributes['xm.subParent'] ? 'dealer' : 'customer',
+            deviceLimit: String(user.deviceLimit ?? -1),
+            userLimit: String(user.userLimit || -1),
+            subDealers: Boolean(attributes['xm.rights.subDealers']),
+            subCustomers: attributes['xm.rights.subCustomers'] !== false,
             ...Object.fromEntries(
               Object.entries(INFO).map(([key, attr]) => [key, attributes[attr] || '']),
             ),
@@ -101,13 +113,18 @@ const CustomerDialog = ({ open, onClose, onSaved, accountId = null }) => {
       setAccount(null);
       setValues(blank);
     }
-    if (admin) {
-      fetchOrThrow('api/xmart/dealer')
-        .then((r) => r.json())
-        .then((data) => setDealers((data.customers || []).filter((c) => c.dealer)))
-        .catch(() => setDealers([]));
-    }
+    fetchOrThrow('api/xmart/dealer')
+      .then((r) => r.json())
+      .then((data) => {
+        setDealers(data.customers || []);
+        setQuota(data.quota || null);
+      })
+      .catch(() => setDealers([]));
   }, [open, accountId, editing, admin]);
+
+  // dealer chain: who may make dealers / give sub-customers (the administrator always)
+  const makesDealers = admin || Boolean(me?.attributes?.['xm.rights.subDealers']);
+  const givesSubCustomers = admin || quota?.canGiveSubCustomers !== false;
 
   const mismatch = values.confirm && values.password !== values.confirm;
   const passwordNeeded = !editing || values.password.length > 0;
@@ -132,9 +149,22 @@ const CustomerDialog = ({ open, onClose, onSaved, accountId = null }) => {
       disabled: !values.enabled,
       attributes,
     };
-    if (admin || !editing) {
-      body.userLimit = dealer ? account?.userLimit || 100 : 0;
-      if (dealer) body.deviceLimit = -1;
+    if (makesDealers && dealer) {
+      delete attributes['xm.subParent'];
+      body.userLimit = Number(values.userLimit) || -1;
+      body.deviceLimit = Number(values.deviceLimit) || -1;
+      if (values.subDealers) attributes['xm.rights.subDealers'] = true;
+      else delete attributes['xm.rights.subDealers'];
+      if (!values.subCustomers && givesSubCustomers) attributes['xm.rights.subCustomers'] = false;
+      else delete attributes['xm.rights.subCustomers'];
+    } else if (makesDealers && account?.userLimit && !attributes['xm.subParent']) {
+      // a dealer made a common user again
+      body.userLimit = 0;
+      body.deviceLimit = 0;
+      delete attributes['xm.rights.subDealers'];
+      delete attributes['xm.rights.subCustomers'];
+    } else if (!editing) {
+      body.userLimit = 0;
     }
     if (values.password) body.password = values.password;
     if (!editing) body.expirationTime = null; // accounts never expire; each vehicle has its expiry
@@ -144,11 +174,12 @@ const CustomerDialog = ({ open, onClose, onSaved, accountId = null }) => {
       body: JSON.stringify(body),
     });
     const user = await response.json();
-    if (!editing && admin && values.superior) {
-      await fetchOrThrow('api/permissions', {
+    if (!editing && values.superior) {
+      // under the chosen dealer / customer: they (and everyone above them) see it and can enter it
+      await fetchOrThrow('api/xmart/dealer/sub-customer', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId: Number(values.superior), managedUserId: user.id }),
+        body: JSON.stringify({ parentId: Number(values.superior), userId: user.id }),
       });
     }
     onSaved?.(user);
@@ -275,21 +306,70 @@ const CustomerDialog = ({ open, onClose, onSaved, accountId = null }) => {
               helperText={mismatch ? 'The two passwords are not the same' : ' '}
             />
           )}
-          {admin && !editing && (
+          {!editing && (
             <TextField select label="Superior *" value={values.superior} onChange={set('superior')}>
               <MenuItem value={0}>{me?.name || 'Me'}</MenuItem>
-              {dealers.map((d) => (
-                <MenuItem key={d.id} value={d.id}>
-                  {d.name}
-                </MenuItem>
-              ))}
+              {dealers
+                .slice()
+                .sort((a, b) => a.name.localeCompare(b.name))
+                .map((d) => (
+                  <MenuItem key={d.id} value={d.id}>
+                    {`${d.name}${d.dealer ? ' (dealer)' : ''}`}
+                  </MenuItem>
+                ))}
             </TextField>
           )}
-          {admin && (
+          {makesDealers && (
             <TextField select label="Customer type *" value={values.type} onChange={set('type')}>
               <MenuItem value="customer">Common user</MenuItem>
-              <MenuItem value="dealer">Dealer (can create customers)</MenuItem>
+              <MenuItem value="dealer">Dealer (can create customers and sub-dealers)</MenuItem>
             </TextField>
+          )}
+          {makesDealers && values.type === 'dealer' && (
+            <>
+              <Typography variant="subtitle2" color="textSecondary" sx={{ mt: 1 }}>
+                Dealer package
+              </Typography>
+              <TextField
+                label="Vehicle limit (total, -1 = no limit)"
+                value={values.deviceLimit}
+                onChange={(e) =>
+                  setValues({ ...values, deviceLimit: e.target.value.replace(/[^0-9-]/g, '') })
+                }
+                helperText={
+                  quota && quota.limit > 0 && !admin
+                    ? `All vehicles of this dealer and everyone under them count. Your own package: ${quota.used} of ${quota.limit} used.`
+                    : 'All vehicles of this dealer and everyone under them (sub-dealers, customers, sub-customers) count.'
+                }
+              />
+              <TextField
+                label="Customer accounts this dealer can create (-1 = no limit)"
+                value={values.userLimit}
+                onChange={(e) =>
+                  setValues({ ...values, userLimit: e.target.value.replace(/[^0-9-]/g, '') })
+                }
+              />
+              <FormControlLabel
+                control={
+                  <Checkbox
+                    checked={values.subDealers}
+                    onChange={(e) => setValues({ ...values, subDealers: e.target.checked })}
+                  />
+                }
+                label="Can create sub-dealers"
+              />
+              {givesSubCustomers && (
+                <FormControlLabel
+                  control={
+                    <Checkbox
+                      checked={values.subCustomers}
+                      onChange={(e) => setValues({ ...values, subCustomers: e.target.checked })}
+                    />
+                  }
+                  label="Customers can have sub-customers"
+                />
+              )}
+            </>
           )}
           <TextField
             select

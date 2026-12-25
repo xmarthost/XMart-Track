@@ -17,11 +17,14 @@
 package org.traccar.api.resource;
 
 import org.traccar.api.BaseResource;
+import org.traccar.api.security.XmartHierarchy;
 import org.traccar.helper.LogAction;
 import org.traccar.model.BaseModel;
 import org.traccar.model.Device;
 import org.traccar.model.LinkedDevice;
+import org.traccar.model.ManagedUser;
 import org.traccar.model.Permission;
+import org.traccar.model.User;
 import org.traccar.model.UserRestrictions;
 import org.traccar.session.cache.CacheManager;
 import org.traccar.storage.StorageException;
@@ -128,6 +131,16 @@ public class PermissionsResource extends BaseResource {
             actionLogger.link(request, getUserId(),
                     permission.getOwnerClass(), permission.getOwnerId(),
                     permission.getPropertyClass(), permission.getPropertyId());
+            // XMart: every account above also gets the vehicle / the account (dealer chain)
+            if (permission.getOwnerClass().equals(User.class)) {
+                if (permission.getPropertyClass().equals(Device.class)) {
+                    XmartHierarchy.linkDevice(
+                            storage, cacheManager, permission.getOwnerId(), permission.getPropertyId());
+                } else if (permission.getPropertyClass().equals(ManagedUser.class)) {
+                    XmartHierarchy.linkAccount(
+                            storage, cacheManager, permission.getOwnerId(), permission.getPropertyId());
+                }
+            }
         }
         return Response.noContent().build();
     }

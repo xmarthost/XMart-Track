@@ -14,6 +14,7 @@
 package org.traccar.api.resource;
 
 import org.traccar.api.BaseResource;
+import org.traccar.api.security.XmartHierarchy;
 import org.traccar.model.Device;
 import org.traccar.model.ManagedUser;
 import org.traccar.model.ObjectOperation;
@@ -58,7 +59,8 @@ public class XmartDealerResource extends BaseResource {
 
     public record CustomerInfo(
             long id, String name, String email, String phone, boolean disabled, boolean dealer,
-            List<Long> deviceIds, boolean smsOff, List<Long> parentIds) {
+            List<Long> deviceIds, boolean smsOff, List<Long> parentIds, Long parentId, int deviceLimit,
+            boolean subDealers, boolean subCustomers) {
     }
 
     public record VehicleInfo(
@@ -71,15 +73,21 @@ public class XmartDealerResource extends BaseResource {
      * dealer; smsOff: the dealer switched SMS off for all of their customers.
      */
     public record Summary(List<CustomerInfo> customers, List<VehicleInfo> vehicles,
-                          boolean smsEnabled, boolean smsBlocked, boolean smsOff) {
+                          boolean smsEnabled, boolean smsBlocked, boolean smsOff, Quota quota) {
+    }
+
+    /**
+     * The signed-in dealer's own rights and vehicle limit: limit (0 or less = no limit) counts the vehicles of
+     * the dealer's whole chain (used); canCreateDealers / canGiveSubCustomers: what the dealer may give.
+     */
+    public record Quota(int limit, int used, boolean canCreateDealers, boolean canGiveSubCustomers) {
     }
 
     public record SmsSwitch(boolean enabled) {
     }
 
-    /** parentId: the customer who manages the new sub-customer (userId) */
     /** A customer who has sub-customers: can manage accounts, but is still a customer. */
-    public static final String KEY_SUB_PARENT = "xm.subParent";
+    public static final String KEY_SUB_PARENT = XmartHierarchy.KEY_SUB_PARENT;
 
     public record TransferRequest(long userId, List<Long> deviceIds, List<String> imeis) {
     }
@@ -265,11 +273,13 @@ public class XmartDealerResource extends BaseResource {
                         && (u.getUserLimit() == 0 || u.getBoolean(KEY_SUB_PARENT)))
                 .map(User::getId).collect(Collectors.toSet());
 
+        // the accounts above the target keep the vehicle (they see their whole chain)
+        Set<Long> above = XmartHierarchy.ancestors(storage, target);
         List<Long> moved = new ArrayList<>();
         for (long deviceId : wanted) {
             for (Permission permission : storage.getPermissions(User.class, 0, Device.class, deviceId)) {
                 long owner = permission.getOwnerId();
-                if (owner != target && customers.contains(owner)) {
+                if (owner != target && customers.contains(owner) && !above.contains(owner)) {
                     storage.removePermission(permission);
                     cacheManager.invalidatePermission(true, User.class, owner, Device.class, deviceId, false);
                 }
@@ -278,6 +288,9 @@ public class XmartDealerResource extends BaseResource {
                     && storage.getPermissions(User.class, target, Device.class, deviceId).isEmpty()) {
                 storage.addPermission(new Permission(User.class, target, Device.class, deviceId));
                 cacheManager.invalidatePermission(true, User.class, target, Device.class, deviceId, true);
+            }
+            if (target != userId) {
+                XmartHierarchy.linkDevice(storage, cacheManager, target, deviceId);
             }
             moved.add(deviceId);
         }
@@ -310,6 +323,10 @@ public class XmartDealerResource extends BaseResource {
         if (parent == null || parent.getAdministrator()) {
             throw new IllegalArgumentException("Customer not found");
         }
+        if (!admin && parent.getUserLimit() == 0
+                && !XmartHierarchy.canCreateSubCustomers(permissionsService.getUser(userId))) {
+            throw new SecurityException("You cannot give sub-customers");
+        }
         if (parent.getUserLimit() == 0) {
             // the customer may now manage accounts (their sub-customers)
             // marked so the dealer still lists them as a customer (not as a dealer)
@@ -325,6 +342,10 @@ public class XmartDealerResource extends BaseResource {
             cacheManager.invalidatePermission(
                     true, User.class, parent.getId(), ManagedUser.class, request.userId(), true);
         }
+        XmartHierarchy.linkAccount(storage, cacheManager, parent.getId(), request.userId());
+        for (long deviceId : XmartHierarchy.chainDevices(storage, request.userId())) {
+            XmartHierarchy.linkDevice(storage, cacheManager, request.userId(), deviceId);
+        }
         return Response.noContent().build();
     }
 
@@ -333,6 +354,9 @@ public class XmartDealerResource extends BaseResource {
         long userId = getUserId();
         permissionsService.checkManager(userId);
         boolean admin = permissionsService.getUser(userId).getAdministrator();
+        if (!admin) {
+            XmartHierarchy.sync(storage, cacheManager, userId);
+        }
 
         List<User> users = admin
                 ? storage.getObjects(User.class, new Request(new Columns.All()))
@@ -358,6 +382,12 @@ public class XmartDealerResource extends BaseResource {
                 }
             }
         }
+        // the direct parent (tree): of the accounts above, the one deepest in the chain
+        Map<Long, Long> parentOf = new LinkedHashMap<>();
+        parents.forEach((child, managers) -> managers.stream()
+                .max((a, b) -> Integer.compare(
+                        parents.getOrDefault(a, List.of()).size(), parents.getOrDefault(b, List.of()).size()))
+                .ifPresent(parent -> parentOf.put(child, parent)));
         List<CustomerInfo> customers = new ArrayList<>();
         for (User user : users) {
             if (user.getId() == userId || user.getAdministrator()) {
@@ -375,7 +405,9 @@ public class XmartDealerResource extends BaseResource {
                     user.getId(), user.getName(), user.getEmail(), user.getPhone(), user.getDisabled(),
                     user.getUserLimit() != 0 && !user.getBoolean(KEY_SUB_PARENT), deviceIds,
                     user.getBoolean(XmartAlertSms.KEY_NO_SMS),
-                    parents.getOrDefault(user.getId(), List.of())));
+                    parents.getOrDefault(user.getId(), List.of()), parentOf.get(user.getId()),
+                    user.getDeviceLimit(), user.getBoolean(XmartHierarchy.KEY_SUB_DEALERS),
+                    XmartHierarchy.canCreateSubCustomers(user)));
         }
 
         List<VehicleInfo> vehicles = new ArrayList<>();
@@ -389,8 +421,10 @@ public class XmartDealerResource extends BaseResource {
         Server server = cacheManager.getServer();
         boolean smsEnabled = server == null || !server.hasAttribute(XmartSmsManager.KEY_ENABLED)
                 || server.getBoolean(XmartSmsManager.KEY_ENABLED);
+        Quota quota = new Quota(admin ? 0 : self.getDeviceLimit(), admin ? devices.size() : visible.size(),
+                XmartHierarchy.canCreateDealers(self), XmartHierarchy.canCreateSubCustomers(self));
         return new Summary(customers, vehicles, smsEnabled,
-                self.getBoolean(XmartAlertSms.KEY_NO_SMS), self.getBoolean(XmartAlertSms.KEY_DEALER_SMS_OFF));
+                self.getBoolean(XmartAlertSms.KEY_NO_SMS), self.getBoolean(XmartAlertSms.KEY_DEALER_SMS_OFF), quota);
     }
 
 }

@@ -14,6 +14,7 @@
 package org.traccar.api.resource;
 
 import org.traccar.api.BaseResource;
+import org.traccar.api.security.XmartHierarchy;
 import org.traccar.helper.LogAction;
 import org.traccar.model.Device;
 import org.traccar.model.ManagedUser;
@@ -182,6 +183,12 @@ public class XmartLinkResource extends BaseResource {
                 linkToUser(dealerId, deviceId);
             }
         }
+        // and every account above in the dealer chain
+        for (long ancestor : XmartHierarchy.ancestors(storage, customerId)) {
+            if (storage.getPermissions(User.class, ancestor, Device.class, deviceId).isEmpty()) {
+                linkToUser(ancestor, deviceId);
+            }
+        }
     }
 
     // a customer who links a dealer's tracker becomes that dealer's customer (shown in the dealer portal)
@@ -193,6 +200,7 @@ public class XmartLinkResource extends BaseResource {
                 storage.addPermission(new Permission(User.class, dealerId, ManagedUser.class, customerId));
                 cacheManager.invalidatePermission(true, User.class, dealerId, ManagedUser.class, customerId, true);
                 actionLogger.link(request, customerId, User.class, dealerId, ManagedUser.class, customerId);
+                XmartHierarchy.linkAccount(storage, cacheManager, dealerId, customerId);
             }
         }
     }
@@ -252,6 +260,10 @@ public class XmartLinkResource extends BaseResource {
         }
         if (user.getDeviceLimit() > 0 && deviceCount(userId) >= user.getDeviceLimit()) {
             throw error(Response.Status.FORBIDDEN, "Your account has reached its vehicle limit.");
+        }
+        String full = XmartHierarchy.limitReached(storage, userId);
+        if (full != null) {
+            throw error(Response.Status.FORBIDDEN, "The vehicle limit of " + full + " is reached.");
         }
         joinDealers(userId, device.getId());
         linkToUser(userId, device.getId());

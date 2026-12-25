@@ -34,12 +34,16 @@ const withSource = (config) =>
   ]);
 
 // the service uses Firebase messaging classes directly (expo-notifications keeps them to itself)
+// expo-notifications comes prebuilt (local maven repo in its package), not as a gradle project
+const notificationsVersion = () => require('expo-notifications/package.json').version;
+
 const withFirebase = (config) =>
   withAppBuildGradle(config, (cfg) => {
     if (!cfg.modResults.contents.includes('firebase-messaging')) {
       cfg.modResults.contents = cfg.modResults.contents.replace(
         /dependencies\s*\{/,
-        "dependencies {\n    implementation 'com.google.firebase:firebase-messaging:25.0.1'\n    implementation project(':expo-notifications')",
+        "dependencies {\n    implementation 'com.google.firebase:firebase-messaging:25.0.1'\n" +
+          `    implementation 'host.exp.exponent:expo.modules.notifications:${notificationsVersion()}'`,
       );
     }
     return cfg;

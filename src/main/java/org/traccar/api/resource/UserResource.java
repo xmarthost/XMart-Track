@@ -17,6 +17,7 @@ package org.traccar.api.resource;
 
 import com.warrenstrange.googleauth.GoogleAuthenticator;
 import org.traccar.api.BaseObjectResource;
+import org.traccar.api.security.XmartHierarchy;
 import org.traccar.config.Config;
 import org.traccar.config.Keys;
 import org.traccar.helper.LogAction;
@@ -136,6 +137,8 @@ public class UserResource extends BaseObjectResource<User> {
         if (currentUser != null && currentUser.getUserLimit() != 0) {
             storage.addPermission(new Permission(User.class, getUserId(), ManagedUser.class, entity.getId()));
             actionLogger.link(request, getUserId(), User.class, getUserId(), ManagedUser.class, entity.getId());
+            // XMart: the dealers above the creator manage the new account too
+            XmartHierarchy.linkAccount(storage, cacheManager, getUserId(), entity.getId());
         }
         return Response.ok(entity).build();
     }

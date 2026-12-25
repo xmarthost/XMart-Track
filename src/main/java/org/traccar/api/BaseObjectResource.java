@@ -17,11 +17,11 @@
 package org.traccar.api;
 
 import org.traccar.api.security.ServiceAccountUser;
+import org.traccar.api.security.XmartHierarchy;
 import org.traccar.helper.LogAction;
 import org.traccar.model.BaseModel;
 import org.traccar.model.Device;
 import org.traccar.model.Group;
-import org.traccar.model.ManagedUser;
 import org.traccar.model.ObjectOperation;
 import org.traccar.model.Permission;
 import org.traccar.model.User;
@@ -50,7 +50,7 @@ import java.util.stream.Collectors;
 public abstract class BaseObjectResource<T extends BaseModel> extends BaseResource {
 
     @Inject
-    private CacheManager cacheManager;
+    protected CacheManager cacheManager;
 
     @Inject
     private ConnectionManager connectionManager;
@@ -100,21 +100,13 @@ public abstract class BaseObjectResource<T extends BaseModel> extends BaseResour
             cacheManager.invalidatePermission(true, User.class, getUserId(), baseClass, entity.getId(), true);
             connectionManager.invalidatePermission(true, User.class, getUserId(), baseClass, entity.getId(), true);
             actionLogger.link(request, getUserId(), User.class, getUserId(), baseClass, entity.getId());
-            // XMart: a tracker a customer adds is also linked to the customer's dealer(s)
+            // XMart: a tracker an account adds is also on every account above it (dealer chain)
             if (entity instanceof Device) {
-                for (Permission managed : storage.getPermissions(User.class, 0, ManagedUser.class, getUserId())) {
-                    long dealerId = managed.getOwnerId();
-                    User dealer = storage.getObject(User.class, new Request(
-                            new Columns.Include("administrator", "userLimit"), new Condition.Equals("id", dealerId)));
-                    if (dealerId != getUserId() && dealer != null && !dealer.getAdministrator()
-                            && dealer.getUserLimit() != 0) {
-                        storage.addPermission(new Permission(User.class, dealerId, Device.class, entity.getId()));
-                        cacheManager.invalidatePermission(
-                                true, User.class, dealerId, Device.class, entity.getId(), true);
-                        connectionManager.invalidatePermission(
-                                true, User.class, dealerId, Device.class, entity.getId(), true);
-                    }
+                for (long ancestor : XmartHierarchy.ancestors(storage, getUserId())) {
+                    connectionManager.invalidatePermission(
+                            true, User.class, ancestor, Device.class, entity.getId(), true);
                 }
+                XmartHierarchy.linkDevice(storage, cacheManager, getUserId(), entity.getId());
             }
         }
 

@@ -117,6 +117,13 @@ public class PermissionsService {
                             new Condition.Permission(User.class, userId, Device.class))).size();
                     denied = deviceCount >= getUser(userId).getDeviceLimit();
                 }
+                // XMart: a dealer's vehicle limit counts every vehicle of their chain (sub-dealers, customers)
+                if (!denied && addition) {
+                    String full = XmartHierarchy.limitReached(storage, userId);
+                    if (full != null) {
+                        throw new SecurityException("Vehicle limit reached for " + full);
+                    }
+                }
             } else if (clazz.equals(Command.class)) {
                 denied = getServer().getLimitCommands() || getUser(userId).getLimitCommands();
             }
@@ -193,9 +200,44 @@ public class PermissionsService {
 
     public void checkUserUpdate(long userId, User before, User after) throws StorageException, SecurityException {
         if (before.getAdministrator() != after.getAdministrator()
-                || before.getUserLimit() != after.getUserLimit()
                 || !Objects.equals(before.getLogin(), after.getLogin())) {
             checkAdmin(userId);
+        }
+        // XMart: a dealer may make an account under them a dealer (right xm.rights.subDealers) or a customer
+        // with sub-customers (xm.rights.subCustomers); only the administrator otherwise
+        if (before.getUserLimit() != after.getUserLimit()
+                || before.getBoolean(XmartHierarchy.KEY_SUB_PARENT)
+                != after.getBoolean(XmartHierarchy.KEY_SUB_PARENT)) {
+            User caller = getUser(userId);
+            if (!caller.getAdministrator()) {
+                if (userId == after.getId()) {
+                    throw new SecurityException("Administrator access required");
+                }
+                checkManager(userId);
+                if (after.getId() > 0) {
+                    checkUser(userId, after.getId());
+                }
+                if (XmartHierarchy.isDealer(after) && !XmartHierarchy.canCreateDealers(caller)) {
+                    throw new SecurityException("You cannot create dealer accounts");
+                }
+                if (after.getUserLimit() != 0 && !XmartHierarchy.isDealer(after)
+                        && !XmartHierarchy.canCreateSubCustomers(caller)) {
+                    throw new SecurityException("You cannot give sub-customers");
+                }
+            }
+        }
+        // nobody gives a right they do not have themselves
+        if (userId > 0 && !getUser(userId).getAdministrator()) {
+            User caller = getUser(userId);
+            if (after.getBoolean(XmartHierarchy.KEY_SUB_DEALERS)
+                    && !before.getBoolean(XmartHierarchy.KEY_SUB_DEALERS)
+                    && !XmartHierarchy.canCreateDealers(caller)) {
+                throw new SecurityException("You cannot let this account create dealers");
+            }
+            if (XmartHierarchy.canCreateSubCustomers(after) && !XmartHierarchy.canCreateSubCustomers(before)
+                    && after.getId() > 0 && !XmartHierarchy.canCreateSubCustomers(caller)) {
+                throw new SecurityException("You cannot let this account give sub-customers");
+            }
         }
         // XMart: a dealer decides whether their customer may add trackers (device limit) and sets the
         // customer's rights (user attributes xm.rights.*); a customer cannot change either on their own

@@ -271,3 +271,12 @@ git clone https://github.com/xmarthost/XMart-Track.git && cd XMart-Track && git 
 4. Bump `VERSION`, add a row to `docs/VERSIONS.md`, commit with a plain-words title, push to
    `xmart-web-ui`, and give the owner the server update command from section 3.
 5. Never paste or commit keys, passwords, tokens or customer data.
+
+### Dealer chain and vehicle package (v2.31.0)
+- `XmartHierarchy` (server): every account above an account manages it and has its vehicles (ManagedUser / Device
+  permissions are copied up the chain; older accounts are filled in when a dealer opens the portal, at most every 10 min).
+- Dealer rights (user attributes): `xm.rights.subDealers` (may create dealers), `xm.rights.subCustomers`
+  (false = customers may not get sub-customers). Nobody can give a right they do not have.
+- Vehicle limit of a dealer (`deviceLimit` > 0) counts the vehicles of the dealer and everyone under them;
+  adding a tracker anywhere in the chain is refused when any dealer above is full.
+- `GET api/xmart/dealer` gives each account `parentId` (tree) and `quota` {limit, used} for the signed-in dealer.
