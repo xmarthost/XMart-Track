@@ -49,6 +49,31 @@ safe('versions') do
   end
 end
 
+# only by hand (submit = true): an older version still waiting for review is taken back from review and
+# renamed to VERSION (Apple allows one version in preparation), so the new build can go instead
+if ENV['ENSURE_VERSION'].to_s != '' && versions.none? { |v| v.version_string == ENV['ENSURE_VERSION'] }
+  safe('replace waiting version') do
+    waiting = app.get_in_progress_review_submissions(platform: 'IOS')
+    waiting.each do |sub|
+      next unless sub.state == 'WAITING_FOR_REVIEW'
+      sub.cancel_submission
+      puts "Took the waiting submission back from App Review (#{sub.id})."
+    end
+    old = nil
+    24.times do
+      versions = app.get_app_store_versions(includes: 'build')
+      old = versions.find { |v| %w[PREPARE_FOR_SUBMISSION DEVELOPER_REJECTED REJECTED].include?(v.app_store_state) }
+      break if old || waiting.empty?
+      sleep 5
+    end
+    if old && old.version_string != ENV['ENSURE_VERSION']
+      old.update(attributes: { version_string: ENV['ENSURE_VERSION'] })
+      puts "Renamed version #{old.version_string} to #{ENV['ENSURE_VERSION']}."
+      versions = app.get_app_store_versions(includes: 'build')
+    end
+  end
+end
+
 # only by hand (submit = true): make the App Store version for VERSION when it does not exist yet
 if ENV['ENSURE_VERSION'].to_s != '' && versions.none? { |v| v.version_string == ENV['ENSURE_VERSION'] }
   safe('new version') do
@@ -59,7 +84,8 @@ if ENV['ENSURE_VERSION'].to_s != '' && versions.none? { |v| v.version_string == 
 end
 
 editable = versions.find do |v|
-  %w[PREPARE_FOR_SUBMISSION READY_FOR_REVIEW DEVELOPER_REJECTED REJECTED METADATA_REJECTED INVALID_BINARY].include?(v.app_store_state)
+  %w[PREPARE_FOR_SUBMISSION READY_FOR_REVIEW DEVELOPER_REJECTED REJECTED METADATA_REJECTED INVALID_BINARY].include?(v.app_store_state) &&
+    (ENV['ENSURE_VERSION'].to_s == '' || v.version_string == ENV['ENSURE_VERSION'])
 end
 
 shown = editable || versions.first
