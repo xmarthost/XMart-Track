@@ -13,13 +13,19 @@ name: iOS App Store upload
 # provisioning profile in the cloud by itself, so no certificate files are kept in GitHub.
 on:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: 'Mac machine (pick Intel when Apple-chip machines are busy on GitHub)'
+        type: choice
+        options: [macos-latest, macos-15-intel]
+        default: macos-latest
 
 permissions:
   contents: read
 
 jobs:
   upload:
-    runs-on: macos-latest
+    runs-on: ${{ inputs.runner || 'macos-latest' }}
     timeout-minutes: 90
     defaults:
       run:
