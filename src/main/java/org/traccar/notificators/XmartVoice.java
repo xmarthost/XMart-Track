@@ -197,7 +197,7 @@ public final class XmartVoice {
     /** the Urdu test sentence for the Voice Alerts screen (online voices) */
     public static String sample(String type, String vehicle) {
         String kind = type == null || type.isEmpty() ? "overspeed" : type;
-        return texts(kind, vehicle, 95, 80, "Office", Position.ALARM_POWER_CUT).get("ur");
+        return texts(kind, vehicle, 95, 80, "Home", Position.ALARM_POWER_CUT).get("ur");
     }
 
     static Map<String, String> texts(
@@ -210,7 +210,7 @@ public final class XmartVoice {
         switch (kind) {
             case "overspeed" -> {
                 result.put("ur", String.format(Locale.US,
-                        "توجہ فرمائیں! گاڑی، %s، اس وقت %d کلومیٹر فی گھنٹہ کی رفتار سے چل رہی ہے%s۔"
+                        "توجہ فرمائیں! گاڑی، %s، ابھی %d کلومیٹر فی گھنٹہ کی رفتار سے چل رہی ہے%s۔"
                         + " براہِ کرم رفتار کم کیجیے۔", ur, speed,
                         limit > 0 ? String.format(Locale.US, "، جبکہ مقررہ حد %d کلومیٹر فی گھنٹہ ہے", limit) : ""));
                 result.put("hi", String.format(Locale.US,
@@ -224,21 +224,23 @@ public final class XmartVoice {
             }
             case "geofenceEnter" -> {
                 result.put("ur", "توجہ فرمائیں! گاڑی، " + ur + "، "
-                        + (hasPlace ? spoken(geofence, "ur") : "مقررہ علاقے") + " کی حدود میں داخل ہو چکی ہے۔");
+                        + "جیو فینس" + (hasPlace ? "، " + spoken(geofence, "ur") + "،" : "")
+                        + " میں داخل ہو چکی ہے۔");
                 result.put("hi", "तवज्जो फ़रमाइए! गाड़ी, " + hi + ", "
-                        + (hasPlace ? spoken(geofence, "hi") : "मुक़र्ररा इलाक़े")
-                        + " की हुदूद में दाख़िल हो चुकी है।");
-                result.put("en", "Attention please. Vehicle " + en + " has entered "
-                        + (hasPlace ? spoken(geofence, "en") : "the geofence") + ".");
+                        + "जियो फ़ेंस" + (hasPlace ? ", " + spoken(geofence, "hi") + "," : "")
+                        + " में दाख़िल हो चुकी है।");
+                result.put("en", "Attention please. Vehicle " + en + " has entered the geofence"
+                        + (hasPlace ? ", " + spoken(geofence, "en") : "") + ".");
             }
             case "geofenceExit" -> {
                 result.put("ur", "توجہ فرمائیں! گاڑی، " + ur + "، "
-                        + (hasPlace ? spoken(geofence, "ur") : "مقررہ علاقے") + " کی حدود سے باہر نکل چکی ہے۔");
+                        + "جیو فینس" + (hasPlace ? "، " + spoken(geofence, "ur") + "،" : "")
+                        + " سے باہر نکل چکی ہے۔");
                 result.put("hi", "तवज्जो फ़रमाइए! गाड़ी, " + hi + ", "
-                        + (hasPlace ? spoken(geofence, "hi") : "मुक़र्ररा इलाक़े")
-                        + " की हुदूद से बाहर निकल चुकी है।");
-                result.put("en", "Attention please. Vehicle " + en + " has left "
-                        + (hasPlace ? spoken(geofence, "en") : "the geofence") + ".");
+                        + "जियो फ़ेंस" + (hasPlace ? ", " + spoken(geofence, "hi") + "," : "")
+                        + " से बाहर निकल चुकी है।");
+                result.put("en", "Attention please. Vehicle " + en + " has left the geofence"
+                        + (hasPlace ? ", " + spoken(geofence, "en") : "") + ".");
             }
             case "ignitionOn" -> {
                 result.put("ur", "اطلاع: گاڑی، " + ur + "، کا انجن اسٹارٹ کر دیا گیا ہے۔");

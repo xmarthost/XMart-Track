@@ -13,12 +13,21 @@ const TYPES_KEY = 'xm.voice';
 const LANG_LABEL = { ur: 'Urdu', hi: 'Hindi', en: 'English' };
 const PROVIDERS = [
   { value: 'off', label: 'Off (phone voice)' },
+  { value: 'elevenlabs', label: 'ElevenLabs AI' },
+  { value: 'uplift', label: 'Uplift AI (Pakistan)' },
   { value: 'google', label: 'Google' },
   { value: 'azure', label: 'Microsoft' },
 ];
+const WHERE = {
+  elevenlabs: 'elevenlabs.io → Developers → API keys. Shows the Urdu voices of the ElevenLabs voice library (AI, very natural).',
+  uplift: 'upliftai.org → API keys (sk_api_…). Pakistani AI Urdu voices made for Urdu.',
+  google: 'Google Cloud Console → enable Text-to-Speech API → Credentials → API key.',
+  azure: 'Azure portal → create a Speech resource → Keys and Endpoint (key and region).',
+};
 const GENDER = { female: 'Female', male: 'Male' };
 // a readable name: "ur-PK-UzmaNeural" → "Uzma (Pakistan)", "ur-IN-Chirp3-HD-Charon" → "Charon HD (India)"
-const voiceLabel = (name) => {
+const voiceLabel = (name, label) => {
+  if (label) return label;
   const parts = String(name).split('-');
   const country = parts[1] === 'PK' ? 'Pakistan' : parts[1] === 'IN' ? 'India' : parts[1];
   const rest = parts.slice(2).join(' ').replace(/Neural$/, '').replace(/^Chirp3 HD (.*)$/, '$1 HD');
@@ -284,11 +293,12 @@ export default function VoiceAlerts() {
 
       <Card
         title="Online Urdu voices (best quality)"
-        subtitle="Natural Urdu voices, male and female, like station announcements. The server makes the sound once and every phone plays the same voice. Needs an API key from Google Cloud (Text-to-Speech) or Microsoft Azure (Speech); both have a free monthly amount."
+        subtitle="AI Urdu voices, male and female, that sound like a real announcer. The server makes the sound once and every phone plays the same voice. Needs an API key of the service (paid by use; most have a free monthly amount)."
       >
         <Chips options={PROVIDERS} value={cloud.provider} onChange={(value) => setCloud({ ...cloud, provider: value, voice: '' })} />
         {cloud.provider !== 'off' ? (
           <>
+            <Text style={[ui.help, { marginTop: 8 }]}>{`Key: ${WHERE[cloud.provider] || ''}`}</Text>
             <TextInput
               style={[ui.input, { marginTop: 10 }]}
               placeholder={cloud.hasKey ? 'API key saved (type a new one to change it)' : 'API key'}
@@ -331,8 +341,8 @@ export default function VoiceAlerts() {
               >
                 <MaterialIcons name={cloud.voice === v.name ? 'radio-button-checked' : 'radio-button-unchecked'} size={22} color={colors.teal} />
                 <View style={{ flex: 1, marginLeft: 10 }}>
-                  <Text style={{ color: colors.text, fontWeight: '600' }}>{voiceLabel(v.name)}</Text>
-                  <Text style={ui.help}>{`${GENDER[v.gender] || v.gender || ''} • ${v.name}`}</Text>
+                  <Text style={{ color: colors.text, fontWeight: '600' }}>{voiceLabel(v.name, v.label)}</Text>
+                  <Text style={ui.help}>{GENDER[v.gender] || v.gender || 'Urdu'}</Text>
                 </View>
                 <MaterialIcons name="play-circle-outline" size={26} color={colors.teal} />
               </Pressable>
@@ -344,7 +354,7 @@ export default function VoiceAlerts() {
           </View>
         ) : null}
         {cloudMessage ? <Text style={[ui.help, { marginTop: 6 }]}>{cloudMessage}</Text> : null}
-        {cloudOn ? <Text style={[ui.help, { marginTop: 6 }]}>{`In use: ${voiceLabel(cloud.voice)}. Phones without internet at that moment use their own voice.`}</Text> : null}
+        {cloudOn ? <Text style={[ui.help, { marginTop: 6 }]}>{`In use: ${voiceLabel(cloud.voice, cloudVoices.find((v) => v.name === cloud.voice)?.label)}. Phones without internet at that moment use their own voice.`}</Text> : null}
       </Card>
 
       <Card title="Language">

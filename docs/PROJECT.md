@@ -295,4 +295,6 @@ git clone https://github.com/xmarthost/XMart-Track.git && cd XMart-Track && git 
 - The server lists the service's Urdu voices (Google `ur-IN-…`, Microsoft `ur-PK-UzmaNeural` female, `ur-PK-AsadNeural`
   male, plus India voices), makes each alert sentence as an MP3 once (`media/voice-cache/`) and sends its link
   (`xmSpeakUrl`, `api/xmart/voice/audio/<sha256>`) with the voice message; the phone plays it, otherwise it uses its own voice.
+- v2.36.0 adds AI voices: ElevenLabs (`api.elevenlabs.io`, model `eleven_v3`, library voices filtered `language=ur`, added to
+  the account when chosen) and Uplift AI (`api.upliftai.org/v1/synthesis/text-to-speech`, voices v_30s70t3a, v_meklc281, v_8eelc901).
 - Vehicle numbers: letters one by one, digits one by one, pause only at a dash/space (XmartVoice.spoken, voiceText.js).

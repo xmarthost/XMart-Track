@@ -47,28 +47,28 @@ export const spoken = (name, language) => {
 };
 
 // the same lines the server sends (XmartVoice.java), announcement style
-export const sampleText = (type, vehicle = 'LEA-4521', place = 'Office') => {
+export const sampleText = (type, vehicle = 'LEA-4521', place = 'Home') => {
   const ur = spoken(vehicle, 'ur');
   const hi = spoken(vehicle, 'hi');
   const en = spoken(vehicle, 'en');
   switch (type) {
     case 'overspeed':
       return {
-        ur: `توجہ فرمائیں! گاڑی، ${ur}، اس وقت 95 کلومیٹر فی گھنٹہ کی رفتار سے چل رہی ہے، جبکہ مقررہ حد 80 کلومیٹر فی گھنٹہ ہے۔ براہِ کرم رفتار کم کیجیے۔`,
+        ur: `توجہ فرمائیں! گاڑی، ${ur}، ابھی 95 کلومیٹر فی گھنٹہ کی رفتار سے چل رہی ہے، جبکہ مقررہ حد 80 کلومیٹر فی گھنٹہ ہے۔ براہِ کرم رفتار کم کیجیے۔`,
         hi: `तवज्जो फ़रमाइए! गाड़ी, ${hi}, इस वक़्त 95 किलोमीटर फ़ी घंटा की रफ़्तार से चल रही है, जबकि मुक़र्ररा हद 80 किलोमीटर फ़ी घंटा है। बराए करम रफ़्तार कम कीजिए।`,
         en: `Attention please. Vehicle, ${en}, is now driving at 95 kilometres per hour, while the limit is 80. Please slow down.`,
       };
     case 'geofenceEnter':
       return {
-        ur: `توجہ فرمائیں! گاڑی، ${ur}، ${place} کی حدود میں داخل ہو چکی ہے۔`,
-        hi: `तवज्जो फ़रमाइए! गाड़ी, ${hi}, ${place} की हुदूद में दाख़िल हो चुकी है।`,
-        en: `Attention please. Vehicle ${en} has entered ${place}.`,
+        ur: `توجہ فرمائیں! گاڑی، ${ur}، جیو فینس، ${place}، میں داخل ہو چکی ہے۔`,
+        hi: `तवज्जो फ़रमाइए! गाड़ी, ${hi}, जियो फ़ेंस, ${place}, में दाख़िल हो चुकी है।`,
+        en: `Attention please. Vehicle ${en} has entered the geofence, ${place}.`,
       };
     case 'geofenceExit':
       return {
-        ur: `توجہ فرمائیں! گاڑی، ${ur}، ${place} کی حدود سے باہر نکل چکی ہے۔`,
-        hi: `तवज्जो फ़रमाइए! गाड़ी, ${hi}, ${place} की हुदूद से बाहर निकल चुकी है।`,
-        en: `Attention please. Vehicle ${en} has left ${place}.`,
+        ur: `توجہ فرمائیں! گاڑی، ${ur}، جیو فینس، ${place}، سے باہر نکل چکی ہے۔`,
+        hi: `तवज्जो फ़रमाइए! गाड़ी, ${hi}, जियो फ़ेंस, ${place}, से बाहर निकल चुकी है।`,
+        en: `Attention please. Vehicle ${en} has left the geofence, ${place}.`,
       };
     case 'ignitionOn':
       return {

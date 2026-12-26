@@ -59,13 +59,23 @@ public class XmartCloudVoice {
 
     public record Settings(String provider, String key, String region, String voice) {
         public boolean enabled() {
-            return ("google".equals(provider) || "azure".equals(provider))
+            return ("google".equals(provider) || "azure".equals(provider) || "elevenlabs".equals(provider)
+                    || "uplift".equals(provider))
                     && key != null && !key.isEmpty() && voice != null && !voice.isEmpty();
         }
     }
 
-    public record Voice(String name, String language, String gender) {
+    public record Voice(String name, String language, String gender, String label) {
     }
+
+    private static final String ELEVEN = "https://api.elevenlabs.io";
+    private static final String UPLIFT = "https://api.upliftai.org";
+
+    /** Uplift AI's Pakistani Urdu voices (Orator) */
+    private static final List<Voice> UPLIFT_VOICES = List.of(
+            new Voice("v_30s70t3a", "ur-PK", "female", "Uplift News (Urdu, news reader)"),
+            new Voice("v_meklc281", "ur-PK", "female", "Uplift Urdu (conversational)"),
+            new Voice("v_8eelc901", "ur-PK", "male", "Uplift Info (Urdu, clear)"));
 
     private final ObjectMapper mapper = new ObjectMapper();
     private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
@@ -102,8 +112,16 @@ public class XmartCloudVoice {
         if (!value.provider().equals(settings.provider()) && (value.key() == null || value.key().isBlank())) {
             key = "";
         }
-        settings = new Settings(value.provider(), key, value.region() != null ? value.region().trim() : "",
-                value.voice() != null ? value.voice().trim() : "");
+        String voice = value.voice() != null ? value.voice().trim() : "";
+        if ("elevenlabs".equals(value.provider()) && voice.startsWith("shared:") && !key.isEmpty()) {
+            try {
+                // a library voice is added to the account once, then its own id is kept
+                voice = elevenVoiceId(new Settings(value.provider(), key, "", voice), voice);
+            } catch (IOException | InterruptedException e) {
+                LOGGER.warn("ElevenLabs voice could not be added: {}", e.getMessage());
+            }
+        }
+        settings = new Settings(value.provider(), key, value.region() != null ? value.region().trim() : "", voice);
         Files.createDirectories(settingsFile.getParent());
         mapper.writeValue(settingsFile.toFile(), settings);
         try {
@@ -145,8 +163,12 @@ public class XmartCloudVoice {
             return name;
         }
         try {
-            byte[] audio = "google".equals(current.provider())
-                    ? google(current, voice, text) : azure(current, voice, text);
+            byte[] audio = switch (current.provider()) {
+                case "google" -> google(current, voice, text);
+                case "elevenlabs" -> elevenLabs(current, voice, text);
+                case "uplift" -> uplift(current, voice, text);
+                default -> azure(current, voice, text);
+            };
             Files.createDirectories(cache);
             Path part = cache.resolve(name + ".part");
             Files.write(part, audio);
@@ -212,6 +234,81 @@ public class XmartCloudVoice {
         return send(request).body();
     }
 
+    private byte[] uplift(Settings current, String voice, String text) throws IOException, InterruptedException {
+        ObjectNode body = mapper.createObjectNode();
+        body.put("voiceId", voice).put("text", text).put("outputFormat", "MP3_22050_128");
+        HttpRequest request = HttpRequest.newBuilder(URI.create(UPLIFT + "/v1/synthesis/text-to-speech"))
+                .timeout(Duration.ofSeconds(20))
+                .header("Authorization", "Bearer " + current.key())
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(body)))
+                .build();
+        return send(request).body();
+    }
+
+    /**
+     * ElevenLabs: a voice from the public library ("shared:owner:id") is added to the account once (then its own
+     * id is used); the eleven_v3 model speaks Urdu.
+     */
+    private String elevenVoiceId(Settings current, String voice) throws IOException, InterruptedException {
+        if (!voice.startsWith("shared:")) {
+            return voice;
+        }
+        String[] parts = voice.split(":", 4);
+        ObjectNode body = mapper.createObjectNode();
+        body.put("new_name", parts.length > 3 ? parts[3] : "Urdu voice");
+        HttpRequest request = HttpRequest.newBuilder(URI.create(
+                ELEVEN + "/v1/voices/add/" + parts[1] + "/" + parts[2]))
+                .timeout(Duration.ofSeconds(15))
+                .header("xi-api-key", current.key())
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(body)))
+                .build();
+        try {
+            return mapper.readTree(send(request).body()).path("voice_id").asText(parts[2]);
+        } catch (IOException e) {
+            return parts[2]; // already in the account
+        }
+    }
+
+    private byte[] elevenLabs(Settings current, String voice, String text) throws IOException, InterruptedException {
+        ObjectNode body = mapper.createObjectNode();
+        body.put("text", text).put("model_id", "eleven_v3");
+        HttpRequest request = HttpRequest.newBuilder(URI.create(ELEVEN + "/v1/text-to-speech/"
+                + URLEncoder.encode(elevenVoiceId(current, voice), StandardCharsets.UTF_8)
+                + "?output_format=mp3_44100_128"))
+                .timeout(Duration.ofSeconds(30))
+                .header("xi-api-key", current.key())
+                .header("Content-Type", "application/json")
+                .header("Accept", "audio/mpeg")
+                .POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(body)))
+                .build();
+        return send(request).body();
+    }
+
+    /** the account's own voices, then the Urdu voices of the ElevenLabs library (most used first) */
+    private List<Voice> elevenLabsVoices(Settings current) throws IOException, InterruptedException {
+        List<Voice> result = new ArrayList<>();
+        HttpRequest own = HttpRequest.newBuilder(URI.create(ELEVEN + "/v1/voices"))
+                .timeout(Duration.ofSeconds(15)).header("xi-api-key", current.key()).GET().build();
+        for (JsonNode voice : mapper.readTree(send(own).body()).path("voices")) {
+            result.add(new Voice(voice.path("voice_id").asText(), "mine",
+                    voice.path("labels").path("gender").asText(""),
+                    voice.path("name").asText() + " (your account)"));
+        }
+        HttpRequest shared = HttpRequest.newBuilder(URI.create(
+                ELEVEN + "/v1/shared-voices?language=ur&page_size=40&sort=usage_character_count_1y"))
+                .timeout(Duration.ofSeconds(15)).header("xi-api-key", current.key()).GET().build();
+        for (JsonNode voice : mapper.readTree(send(shared).body()).path("voices")) {
+            String name = voice.path("name").asText();
+            String accent = voice.path("accent").asText("");
+            result.add(new Voice("shared:" + voice.path("public_owner_id").asText() + ":"
+                    + voice.path("voice_id").asText() + ":" + name, "ur",
+                    voice.path("gender").asText(""), name + (accent.isEmpty() ? "" : " (" + accent + ")")));
+        }
+        return result;
+    }
+
     /** every Urdu voice the chosen service offers (asked from the service with the saved key) */
     public List<Voice> voices() throws IOException, InterruptedException {
         Settings current = getSettings();
@@ -228,7 +325,7 @@ public class XmartCloudVoice {
                 String language = voice.path("languageCodes").path(0).asText();
                 if (language.startsWith("ur")) {
                     result.add(new Voice(voice.path("name").asText(), language,
-                            voice.path("ssmlGender").asText().toLowerCase(Locale.ROOT)));
+                            voice.path("ssmlGender").asText().toLowerCase(Locale.ROOT), null));
                 }
             }
         } else if ("azure".equals(current.provider())) {
@@ -240,9 +337,14 @@ public class XmartCloudVoice {
                 String language = voice.path("Locale").asText();
                 if (language.startsWith("ur")) {
                     result.add(new Voice(voice.path("ShortName").asText(), language,
-                            voice.path("Gender").asText().toLowerCase(Locale.ROOT)));
+                            voice.path("Gender").asText().toLowerCase(Locale.ROOT), null));
                 }
             }
+        } else if ("uplift".equals(current.provider())) {
+            result.addAll(UPLIFT_VOICES);
+            return result;
+        } else if ("elevenlabs".equals(current.provider())) {
+            return elevenLabsVoices(current);
         }
         result.sort((a, b) -> a.name().compareTo(b.name()));
         return result;

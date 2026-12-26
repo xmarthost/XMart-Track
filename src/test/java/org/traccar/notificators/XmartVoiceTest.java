@@ -25,9 +25,9 @@ public class XmartVoiceTest {
         assertTrue(texts.get("en").contains("95 kilometres per hour"));
 
         Event enter = new Event(Event.TYPE_GEOFENCE_ENTER, 1);
-        assertTrue(XmartVoice.texts(enter, "LEA-4521", null, "Office").get("ur").contains("Office کی حدود میں داخل"));
+        assertTrue(XmartVoice.texts(enter, "LEA-4521", null, "Office").get("ur").contains("جیو فینس، Office، میں داخل"));
         String line = XmartVoice.texts(event, "LEA-4521", position, null).get("ur");
-        assertTrue(line.contains("گاڑی، ایل ای اے، چار پانچ دو ایک، اس وقت"), line);
+        assertTrue(line.contains("گاڑی، ایل ای اے، چار پانچ دو ایک، ابھی"), line);
         assertFalse(line.contains("-"));
 
         Event alarm = new Event(Event.TYPE_ALARM, 1);
