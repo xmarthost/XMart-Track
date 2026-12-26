@@ -1,0 +1,5 @@
+- Engine stop / resume right from the vehicle's More screen, with the tracker's reply shown there
+- Spoken voice alerts on iPhone while the app is open (overspeed, geofence, engine, alarms)
+- Business counters ready as soon as the app opens
+- Cleaner buttons for dash cam vehicles and a tidier playback screen
+- Small fixes and improvements

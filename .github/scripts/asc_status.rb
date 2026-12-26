@@ -49,6 +49,15 @@ safe('versions') do
   end
 end
 
+# only by hand (submit = true): make the App Store version for VERSION when it does not exist yet
+if ENV['ENSURE_VERSION'].to_s != '' && versions.none? { |v| v.version_string == ENV['ENSURE_VERSION'] }
+  safe('new version') do
+    app.ensure_version!(ENV['ENSURE_VERSION'], platform: 'IOS')
+    versions = app.get_app_store_versions(includes: 'build')
+    puts "Made App Store version #{ENV['ENSURE_VERSION']}."
+  end
+end
+
 editable = versions.find do |v|
   %w[PREPARE_FOR_SUBMISSION READY_FOR_REVIEW DEVELOPER_REJECTED REJECTED METADATA_REJECTED INVALID_BINARY].include?(v.app_store_state)
 end
@@ -125,6 +134,16 @@ if editable
       else
         editable.select_build(build_id: pick.id)
         puts "  Attached build #{pick.app_version} (#{pick.version})."
+      end
+    end
+  end
+
+  if ENV['WHATS_NEW_FILE'].to_s != ''
+    safe("what's new") do
+      text = File.read(ENV['WHATS_NEW_FILE']).strip
+      editable.get_app_store_version_localizations.each do |loc|
+        loc.update(attributes: { whats_new: text })
+        puts "  What's New saved for #{loc.locale} (#{text.length} chars)."
       end
     end
   end

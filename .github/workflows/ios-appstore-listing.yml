@@ -101,7 +101,9 @@ jobs:
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-        run: ATTACH_BUILD=1 SUBMIT=1 ASC_KEY_PATH="$RUNNER_TEMP/asc/key.p8" ruby .github/scripts/asc_status.rb
+        run: >-
+          ENSURE_VERSION="$(cat VERSION)" WHATS_NEW_FILE=docs/appstore/deliver/metadata/en-GB/release_notes.txt
+          NOTES_FILE=docs/appstore/review-notes.txt ATTACH_BUILD=1 SUBMIT=1 ASC_KEY_PATH="$RUNNER_TEMP/asc/key.p8" ruby .github/scripts/asc_status.rb
 
       - name: Remove the key
         if: always()
