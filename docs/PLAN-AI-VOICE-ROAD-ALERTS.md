@@ -1,4 +1,24 @@
-# Plan: AI voice road alerts for Pakistan (draft, 2026-12-26)
+# Plan: AI voice road alerts for Pakistan (draft, 2026-12-26, research added)
+
+## 0. Research result (data without users pressing buttons)
+
+- No official public list of Safe City camera points exists (PSCA Punjab, Islamabad ICT, Sindh). Only news
+  and unofficial "e-challan" sites name roads / junctions, and they conflict.
+- Coverage is very dense: Lahore ~8,000+ cameras (unofficial), Faisalabad ~1,430, e-challan in 24 Punjab
+  districts, PSCA adding ~10,000 cameras in 98 tehsils (Sept 2026), Islamabad 2,000+, Karachi 100+ e-challan
+  cameras. So in these cities the main roads are camera roads almost everywhere.
+- Google Maps: no API gives camera points; copying / scraping Google or other apps' data breaks their terms and
+  can get the app removed from the stores. Not used.
+- Legal sources: SCDB.info (licensed worldwide camera database, Pakistan listed, quality to be tested),
+  OpenStreetMap (`highway=speed_camera`, `maxspeed`, toll booths, level crossings, ODbL licence with
+  attribution; Pakistan count still to be checked), official request to PSCA / ICT / Sindh Safe City
+  (Right to Information request or partnership), named junctions from news geocoded as "Safe City zones".
+- Speed limits: motorway 120 cars / 110 heavy (100/90 during the 2026 fuel-saving period, status disputed:
+  admin setting), national highways 100 (80 during the cut), city roads 40-80 by road type. Per road: OSM
+  `maxspeed` where present, else default by road type (OSM road types are well mapped in Pakistan).
+- Traffic: Google Maps has live traffic in Pakistan (Routes API, paid, traffic-aware); TomTom traffic
+  coverage for Pakistan not confirmed.
+
 
 Nothing built yet. This is the plan the owner asked for; build starts only when the owner says so.
 
