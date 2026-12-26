@@ -233,12 +233,10 @@ export default function VehicleSheet({ device, position, onClose, onHeight, vari
       icon: 'history',
       onPress: () => router.push(`/device/${device.id}/playback`),
     },
-    {
-      key: 'commands',
-      label: 'Commands',
-      icon: 'code',
-      onPress: () => router.push(`/device/${device.id}/commands`),
-    },
+    // dash cams have Video in front: six buttons did not fit on small phones, commands are in More
+    ...(hasVideo
+      ? []
+      : [{ key: 'commands', label: 'Commands', icon: 'code', onPress: () => router.push(`/device/${device.id}/commands`) }]),
     {
       key: 'navigate',
       label: 'Navigate',
