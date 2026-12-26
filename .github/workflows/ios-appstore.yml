@@ -15,9 +15,9 @@ on:
   workflow_dispatch:
     inputs:
       runner:
-        description: 'Mac machine (pick Intel when Apple-chip machines are busy on GitHub)'
+        description: 'Mac machine (another Apple-chip label when one is busy; Intel does not build Expo 58)'
         type: choice
-        options: [macos-latest, macos-15-intel]
+        options: [macos-latest, macos-26, macos-15, macos-15-intel]
         default: macos-latest
 
 permissions:
