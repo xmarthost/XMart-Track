@@ -128,6 +128,21 @@ if editable
       end
     end
   end
+
+  # only by hand (submit = true): send the version with its build to App Review, released after approval
+  if ENV['SUBMIT'] == '1'
+    editable = app.get_app_store_versions(includes: 'build').find { |v| v.id == editable.id } || editable
+    abort '  No build attached: cannot submit.' unless editable.build
+    editable.update(attributes: { release_type: 'AFTER_APPROVAL' })
+    submission = app.get_ready_review_submission(platform: 'IOS') ||
+                 app.create_review_submission(platform: 'IOS')
+    unless submission.items&.any?
+      submission.add_app_store_version_to_review_items(app_store_version_id: editable.id)
+    end
+    submission.submit_for_review
+    puts "  Submitted #{editable.version_string} (build #{editable.build.version}) for App Review."
+  end
 else
   puts 'No version is being prepared (nothing in "Prepare for Submission").'
+  abort '  Nothing to submit.' if ENV['SUBMIT'] == '1'
 end
