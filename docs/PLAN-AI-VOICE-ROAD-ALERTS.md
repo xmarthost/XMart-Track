@@ -32,6 +32,19 @@ Nothing built yet. This is the plan the owner asked for; build starts only when 
 - Kite Maps (GPL-3.0) gets cameras from the same Overpass plus Waze's live map read like a browser (unofficial,
   not allowed by Waze's terms). Not used: XMart is a store app; GPL code would also force our app to GPL.
 
+## 0c. Speed camera data sites checked (2026-12-26)
+
+| Site | Pakistan | Cost / licence | Note |
+|------|----------|----------------|------|
+| SCDB.info | listed (count unknown) | EUR 9.95 / 12 months personal; app use needs a licence | best candidate, test the CSV |
+| speedcams.world | 14 cameras | free, ODbL | copy of OpenStreetMap |
+| mapatlas.eu speed camera map | not shown | free, CC BY 4.0 | built on driver reports / OSM |
+| iGO TEAM (igotrucknavigation) | none | Telegram files, Europe / UK / Turkey only | iGO devices only |
+| Lufop.net | none (Europe) | free files | Europe |
+| PocketGPSWorld | not confirmed | paid | UK first |
+| Radarbot, Blitzer.de / POIbase | in-app only | own apps, no data licence | not usable |
+| HERE Safety Cameras | Pakistan not confirmed | paid enterprise | ask HERE sales |
+
 ## 1. Features
 
 | # | Feature | What the voice says (example) | Data source |
