@@ -1,9 +1,10 @@
-import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Linking, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import Constants from 'expo-constants';
 import { MaterialIcons } from '@expo/vector-icons';
-import { getBase, logout } from '../../api/server';
+import { api, apiJson, getBase, logout } from '../../api/server';
 import { unregisterPush } from '../../state/push';
 import { clearSnapshot } from '../../state/snapshot';
 import { useApp } from '../../state/AppState';
@@ -16,6 +17,22 @@ export default function Me() {
   const manager = isManager(user);
   const rights = rightsOf(user);
   const admin = isAdmin(user);
+  // administrator only: public Register in the app on / off (server setting)
+  const [server, setServer] = useState(null);
+  const [savingServer, setSavingServer] = useState(false);
+  useEffect(() => {
+    if (admin) api('api/server').then(setServer).catch(() => {});
+  }, [admin]);
+  const setRegistration = async (on) => {
+    setSavingServer(true);
+    try {
+      setServer(await apiJson('api/server', 'PUT', { ...server, registration: on }));
+    } catch {
+      // keep the old value
+    } finally {
+      setSavingServer(false);
+    }
+  };
   // professional titles: customers use this app too
   // dealers and the administrator manage customers, vehicles, renewals and SMS from the Business tab
   const items = [
@@ -55,6 +72,19 @@ export default function Me() {
             </Pressable>
           ))}
         </View>
+        {admin && server ? (
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>Administrator</Text>
+            <View style={styles.item}>
+              <MaterialIcons name="person-add" size={22} color={colors.teal} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.itemText}>Public sign-up in the app</Text>
+                <Text style={styles.itemHint}>{server.registration ? 'Register is shown on the login screen' : 'Off: only you and your dealers create accounts'}</Text>
+              </View>
+              <Switch value={Boolean(server.registration)} onValueChange={setRegistration} disabled={savingServer} trackColor={{ true: colors.teal }} />
+            </View>
+          </View>
+        ) : null}
         <View style={styles.card}>
           <Pressable
             style={styles.item}
@@ -88,4 +118,6 @@ const styles = StyleSheet.create({
   card: { margin: 12, marginBottom: 0, borderRadius: 16, backgroundColor: colors.card, overflow: 'hidden' },
   item: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 16, paddingVertical: 15, borderBottomWidth: 1, borderBottomColor: colors.background },
   itemText: { flex: 1, fontSize: 16, fontWeight: '500', color: colors.text },
+  itemHint: { fontSize: 12, color: colors.muted, marginTop: 2 },
+  cardTitle: { fontSize: 13, fontWeight: '800', color: colors.muted, paddingHorizontal: 16, paddingTop: 12 },
 });

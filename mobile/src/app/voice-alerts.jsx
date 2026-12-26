@@ -72,8 +72,6 @@ export default function VoiceAlerts() {
   const [cloudKey, setCloudKey] = useState('');
   const [cloudVoices, setCloudVoices] = useState([]);
   const [cloudMessage, setCloudMessage] = useState('');
-  const [speedAll, setSpeedAll] = useState('');
-  const [generalMessage, setGeneralMessage] = useState('');
 
   useEffect(() => {
     api('api/server')
@@ -81,7 +79,6 @@ export default function VoiceAlerts() {
         setServer(data);
         const a = data.attributes || {};
         setDefaults(a['xm.voice.default'] === undefined ? ALL_TYPES : listOf(a['xm.voice.default']));
-        setSpeedAll(a.speedLimit ? String(Math.round(a.speedLimit * 1.852)) : '');
         setAllOff(Boolean(a['xm.voice.off']));
         setLanguage(a['xm.voice.language'] === 'en' ? 'en' : 'ur');
         setChosen(a['xm.voice.name'] || '');
@@ -137,24 +134,6 @@ export default function VoiceAlerts() {
     } finally {
       setBusy(false);
     }
-  };
-
-  // administrator: speed limit for every vehicle and public sign-up in the app (server settings)
-  const saveGeneral = async (changes, done) => {
-    setGeneralMessage('');
-    try {
-      setServer(await apiJson('api/server', 'PUT', { ...server, ...changes }));
-      setGeneralMessage(done);
-    } catch (error) {
-      setGeneralMessage(`Not saved: ${error?.message || 'try again'}`);
-    }
-  };
-  const saveSpeedAll = () => {
-    const kmh = Number(speedAll || 0);
-    const attributes = { ...(server.attributes || {}) };
-    if (kmh > 0) attributes.speedLimit = Math.round((kmh / 1.852) * 100) / 100;
-    else delete attributes.speedLimit;
-    saveGeneral({ attributes }, kmh > 0 ? `Speed limit ${kmh} km/h saved for all vehicles.` : 'Speed limit for all vehicles removed.');
   };
 
   const saveCloud = async (changes) => {
@@ -311,27 +290,6 @@ export default function VoiceAlerts() {
             </Pressable>
           </View>
         ))}
-      </Card>
-
-      <Card title="For all vehicles and accounts">
-        <Field
-          label="Speed limit for all vehicles (km/h)"
-          value={speedAll}
-          onChangeText={(v) => setSpeedAll(v.replace(/[^\d]/g, ''))}
-          keyboardType="number-pad"
-          placeholder="e.g. 80 (empty = no limit)"
-          help="Overspeed alert and voice for every vehicle. A vehicle's own limit (vehicle settings) comes first."
-        />
-        <View style={{ marginTop: 8 }}>
-          <Button title="Save speed limit" onPress={saveSpeedAll} disabled={!server} />
-        </View>
-        <SwitchRow
-          label="Anyone can create an account in the app (Register)"
-          value={Boolean(server?.registration)}
-          onValueChange={(on) => saveGeneral({ registration: on }, on ? 'Register is shown on the app login screen.' : 'Register is hidden: only you and your dealers create accounts.')}
-          disabled={!server}
-        />
-        {generalMessage ? <Text style={[ui.help, { marginTop: 6 }]}>{generalMessage}</Text> : null}
       </Card>
 
       <Card

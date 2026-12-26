@@ -165,6 +165,10 @@ export default function Diagnostics() {
     </View>
   );
 
+  // logs are for the administrator only
+  if (!user?.administrator) {
+    return <Text style={{ padding: 24, color: colors.muted, textAlign: 'center' }}>Only the administrator can see diagnostics.</Text>;
+  }
   return (
     <FlatList
       style={{ flex: 1, backgroundColor: colors.background }}

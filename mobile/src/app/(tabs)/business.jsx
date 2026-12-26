@@ -7,7 +7,7 @@ import { api, getBase } from '../../api/server';
 import { useApp } from '../../state/AppState';
 import { colors } from '../../state/status';
 import { canCreateDealers, isAdmin } from '../../state/role';
-import { loadPrefs, savePrefs } from '../../state/snapshot';
+import { loadPrefs, savePrefs, loadBusinessCache, saveBusinessCache } from '../../state/snapshot';
 import { useContentStyle } from '../../components/ui';
 import IconBadge from '../../components/IconBadge';
 
@@ -28,12 +28,20 @@ export default function Business() {
 
   const load = useCallback(async () => {
     try {
-      setData(await api('api/xmart/dealer', { timeout: 30000 }));
+      const summary = await api('api/xmart/dealer', { timeout: 30000 });
+      setData(summary);
+      saveBusinessCache(user?.id, summary);
       setError(null);
     } catch (e) {
       setError(String(e.message || e));
     }
-  }, []);
+  }, [user?.id]);
+  // the last counters at once (saved last time, or loaded when the app opened), then fresh ones
+  useEffect(() => {
+    loadBusinessCache(user?.id).then((cached) => {
+      if (cached) setData((current) => current || cached);
+    });
+  }, [user?.id]);
   useFocusEffect(
     useCallback(() => {
       load();

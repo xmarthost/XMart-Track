@@ -5,7 +5,8 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { colors } from '../../state/status';
 import { useApp } from '../../state/AppState';
 import { isManager } from '../../state/role';
-import { loadPrefs } from '../../state/snapshot';
+import { loadPrefs, saveBusinessCache } from '../../state/snapshot';
+import { api } from '../../api/server';
 
 export default function TabsLayout() {
   const { user } = useApp();
@@ -16,6 +17,10 @@ export default function TabsLayout() {
   useEffect(() => {
     if (!business || opened.current) return;
     opened.current = true;
+    // load the Business counters in the background when the app opens, so the tab shows them at once
+    api('api/xmart/dealer', { timeout: 30000 })
+      .then((summary) => saveBusinessCache(user?.id, summary))
+      .catch(() => {});
     loadPrefs().then((p) => {
       if (p.homeTab === 'business') router.navigate('/(tabs)/business');
     });

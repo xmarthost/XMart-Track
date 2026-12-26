@@ -81,7 +81,7 @@ function Welcome() {
           ))}
         </View>
       </Animated.View>
-      <Text style={[styles.footer, { bottom: footerBottom }]}>{`Version ${Constants.expoConfig?.version || ''}  •  xmarttrack.site`}</Text>
+      <Text style={[styles.footer, { bottom: footerBottom }]}>{`Version ${Constants.expoConfig?.version || ''}  •  xmarttrack.com`}</Text>
     </View>
   );
 }

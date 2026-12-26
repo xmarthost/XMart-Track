@@ -34,6 +34,7 @@ export async function clearSnapshot() {
   try {
     await FileSystem.deleteAsync(FILE, { idempotent: true });
     await FileSystem.deleteAsync(ACCOUNTS_FILE, { idempotent: true });
+    await FileSystem.deleteAsync(BUSINESS_FILE, { idempotent: true });
   } catch {
     // nothing saved
   }
@@ -56,6 +57,31 @@ export async function saveAccountsCache(userId, accounts, fleet) {
   try {
     if (!FileSystem.documentDirectory || !userId) return;
     await FileSystem.writeAsStringAsync(ACCOUNTS_FILE, JSON.stringify({ savedAt: Date.now(), userId, accounts, fleet }));
+  } catch {
+    // only a speed-up
+  }
+}
+
+// the Business tab's summary (counters, customers, vehicles), shown at once next time
+const BUSINESS_FILE = `${FileSystem.documentDirectory || ''}business.json`;
+
+export async function loadBusinessCache(userId) {
+  try {
+    if (!FileSystem.documentDirectory) return null;
+    const info = await FileSystem.getInfoAsync(BUSINESS_FILE);
+    if (!info.exists) return null;
+    const data = JSON.parse(await FileSystem.readAsStringAsync(BUSINESS_FILE));
+    if (data?.userId !== userId || Date.now() - (data.savedAt || 0) > MAX_AGE_MS) return null;
+    return data.summary;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveBusinessCache(userId, summary) {
+  try {
+    if (!FileSystem.documentDirectory || !userId) return;
+    await FileSystem.writeAsStringAsync(BUSINESS_FILE, JSON.stringify({ savedAt: Date.now(), userId, summary }));
   } catch {
     // only a speed-up
   }

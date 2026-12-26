@@ -487,7 +487,7 @@ const Stat = ({ icon, text, color }) => (
 
 const styles = StyleSheet.create({
   panel: { backgroundColor: colors.card, paddingHorizontal: 14, paddingTop: 12, paddingBottom: 6, borderTopLeftRadius: 18, borderTopRightRadius: 18, marginTop: -14 },
-  name: { fontSize: 20, fontWeight: '800', color: '#0F3D6E' },
+  name: { fontSize: 20, fontWeight: '800', color: '#0F3D6E', marginTop: 10 },
   infoRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 6 },
   info: { color: '#1677FF', fontWeight: '600', marginRight: 10, fontSize: 14 },
   muted: { color: colors.muted, fontWeight: '500' },

@@ -1,7 +1,8 @@
-import { useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { apiJson } from '../../../api/server';
+import { api, apiJson } from '../../../api/server';
+import { lastLogId, logsUrl, replyFor } from '../../../state/commandLog';
 import { router, useLocalSearchParams } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useApp } from '../../../state/AppState';
@@ -25,11 +26,51 @@ export default function More() {
   const [speedText, setSpeedText] = useState('');
   const [speedMessage, setSpeedMessage] = useState('');
   const [speedSaved, setSpeedSaved] = useState(null);
+  // engine command sent from this screen: wait here for the tracker's reply
+  const [engineWait, setEngineWait] = useState(null); // { item, since, afterId }
+  const [engineReply, setEngineReply] = useState(null); // { item, text } or { item, none: true }
+  const [engineOverride, setEngineOverride] = useState(null); // true = cut, until the tracker reports it
+  const poll = useRef(null);
+  useEffect(() => {
+    if (!engineWait) return undefined;
+    let stopped = false;
+    const check = async () => {
+      if (stopped) return;
+      try {
+        const found = replyFor(await api(logsUrl(deviceId, 10)), engineWait.afterId);
+        if (found && !stopped) {
+          setEngineWait(null);
+          setEngineReply({ item: engineWait.item, text: found.response });
+          if (!/fail|error|invalid|not/i.test(found.response || '')) setEngineOverride(Boolean(engineWait.item.danger));
+          refresh?.();
+          return;
+        }
+      } catch {
+        // keep waiting
+      }
+      if (Date.now() - engineWait.since > 90000) {
+        setEngineWait(null);
+        setEngineReply({ item: engineWait.item, none: true });
+        return;
+      }
+      poll.current = setTimeout(check, 2000);
+    };
+    poll.current = setTimeout(check, 1500);
+    return () => {
+      stopped = true;
+      clearTimeout(poll.current);
+    };
+  }, [engineWait, deviceId, refresh]);
   const rights = rightsOf(user);
   const adminUser = isAdmin(user);
   const device = deviceById(deviceId);
   const contentStyle = useContentStyle();
   const [sharing, setSharing] = useState(false);
+  // once the tracker itself reports the new state, follow the tracker again (also later SMS commands)
+  const reportedNow = positionOf(deviceId)?.attributes?.blocked;
+  useEffect(() => {
+    if (engineOverride !== null && reportedNow === engineOverride) setEngineOverride(null);
+  }, [reportedNow, engineOverride]);
   if (!device) return null;
 
   const position = positionOf(deviceId);
@@ -47,10 +88,38 @@ export default function More() {
   const stopItem = engineItems.find((i) => i.danger);
   const resumeItem = engineItems.find((i) => !i.danger);
   // the tracker reports its relay in every status message ("blocked"), also after a command sent by SMS
-  const blocked = position?.attributes?.blocked;
+  const reported = position?.attributes?.blocked;
+  // right after a command the reply decides; then the tracker's own status (also after an SMS command)
+  const blocked = engineOverride !== null ? engineOverride : reported;
   const engineButton = blocked === true ? resumeItem || stopItem : stopItem || resumeItem;
   const limitKnots = speedSaved ?? device.attributes?.speedLimit;
   const limitKmh = limitKnots ? Math.round(limitKnots * 1.852) : null;
+
+  const sendEngine = (item) => {
+    if (item.fields?.length || (!item.type && !item.data)) {
+      command(item)();
+      return;
+    }
+    const run = async () => {
+      try {
+        const afterId = lastLogId(await api(logsUrl(deviceId, 1)).catch(() => []));
+        const body = item.type ? { deviceId, type: item.type, attributes: {} } : { deviceId, type: 'custom', attributes: { data: item.data } };
+        await apiJson(`api/commands/send?label=${encodeURIComponent(item.label)}`, 'POST', body);
+        setEngineReply(null);
+        setEngineWait({ item, since: Date.now(), afterId, offline: device.status !== 'online' });
+      } catch (error) {
+        Alert.alert(item.label, String(error?.message || error));
+      }
+    };
+    Alert.alert(
+      item.label,
+      item.danger ? `Cut the fuel of ${device.name}? The engine stops; use it only when it is safe.` : `Allow the engine of ${device.name} again?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Send', style: item.danger ? 'destructive' : 'default', onPress: run },
+      ],
+    );
+  };
 
   const openSpeed = () => {
     setSpeedText(limitKmh ? String(limitKmh) : '');
@@ -135,7 +204,7 @@ export default function More() {
         ) : null}
         <View style={styles.engineRow}>
           {engineButton ? (
-            <Pressable style={[styles.engine, engineButton.danger ? styles.engineCut : styles.engineOn]} onPress={command(engineButton)}>
+            <Pressable style={[styles.engine, engineButton.danger ? styles.engineCut : styles.engineOn]} onPress={() => sendEngine(engineButton)} disabled={Boolean(engineWait)}>
               <IconBadge icon={engineButton.icon} color={engineButton.danger ? 'red' : 'green'} size={46} />
               <Text style={[styles.engineText, { color: engineButton.danger ? '#B91C1C' : '#15803D' }]} numberOfLines={2}>{engineButton.label}</Text>
             </Pressable>
@@ -147,8 +216,24 @@ export default function More() {
             </Text>
           </Pressable>
         </View>
+        {engineWait ? (
+          <View style={styles.waitRow}>
+            <ActivityIndicator color={colors.teal} />
+            <Text style={styles.waitText}>
+              {engineWait.offline ? 'Tracker offline: the command waits and is sent when it connects…' : 'Command sent, waiting for the tracker to reply…'}
+            </Text>
+          </View>
+        ) : null}
+        {engineReply ? (
+          <Pressable onPress={() => setEngineReply(null)} style={[styles.replyBox, engineReply.none && { borderColor: '#FDE68A', backgroundColor: '#FFFBEB' }]}>
+            <Text style={styles.replyTitle}>{engineReply.none ? 'No reply yet' : `Tracker reply • ${engineReply.item.label}`}</Text>
+            <Text selectable style={styles.replyText}>
+              {engineReply.none ? 'The tracker has not answered in 90 seconds. Its reply will be in Command Logs.' : engineReply.text}
+            </Text>
+          </Pressable>
+        ) : null}
         {engineButton && blocked === undefined && engineButton === stopItem && resumeItem ? (
-          <Pressable onPress={command(resumeItem)} style={{ alignSelf: 'center', paddingTop: 10 }}>
+          <Pressable onPress={() => sendEngine(resumeItem)} style={{ alignSelf: 'center', paddingTop: 10 }}>
             <Text style={{ color: '#15803D', fontWeight: '700' }}>{resumeItem.label}</Text>
           </Pressable>
         ) : null}
@@ -216,6 +301,11 @@ const styles = StyleSheet.create({
   engineOn: { backgroundColor: '#F0FDF4', borderColor: '#BBF7D0' },
   engineSpeed: { backgroundColor: '#FFF7F7', borderColor: '#FECACA' },
   status: { fontSize: 13, fontWeight: '700', marginBottom: 8 },
+  waitRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 12 },
+  waitText: { flex: 1, fontSize: 13, color: colors.text, fontWeight: '600' },
+  replyBox: { marginTop: 12, borderRadius: 12, borderWidth: 1, borderColor: '#BBF7D0', backgroundColor: '#F0FDF4', padding: 12 },
+  replyTitle: { fontSize: 13, fontWeight: '800', color: colors.text },
+  replyText: { marginTop: 4, fontSize: 14, color: colors.text },
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.35)' },
   sheet: { backgroundColor: colors.card, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 16, gap: 8 },
   speedChips: { flexDirection: 'row', gap: 8, marginVertical: 6 },

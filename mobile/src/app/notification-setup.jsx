@@ -1,14 +1,32 @@
-import { useCallback, useEffect, useState } from 'react';
-import { AppState, Linking, ScrollView, Text, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Alert, AppState, Linking, Platform, ScrollView, Text, View } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import * as IntentLauncher from 'expo-intent-launcher';
 import { MaterialIcons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
 import { colors } from '../state/status';
 import { notificationSetupStatus } from '../state/push';
+import { loadPrefs, savePrefs } from '../state/snapshot';
 import { Button, Card, ui, useContentStyle } from '../components/ui';
 
 const PACKAGE = Constants.expoConfig?.android?.package || 'site.xmarttrack.app';
+
+// auto-start / background pages of each phone brand (Android has no common page and cannot report the setting)
+const AUTOSTART = [
+  ['com.miui.securitycenter', 'com.miui.permcenter.autostart.AutoStartManagementActivity'],
+  ['com.coloros.safecenter', 'com.coloros.safecenter.permission.startup.StartupAppListActivity'],
+  ['com.coloros.safecenter', 'com.coloros.safecenter.startupapp.StartupAppListActivity'],
+  ['com.oppo.safe', 'com.oppo.safe.permission.startup.StartupAppListActivity'],
+  ['com.vivo.permissionmanager', 'com.vivo.permissionmanager.activity.BgStartUpManagerActivity'],
+  ['com.iqoo.secure', 'com.iqoo.secure.ui.phoneoptimize.BgStartUpManager'],
+  ['com.huawei.systemmanager', 'com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity'],
+  ['com.huawei.systemmanager', 'com.huawei.systemmanager.optimize.process.ProtectActivity'],
+  ['com.hihonor.systemmanager', 'com.hihonor.systemmanager.startupmgr.ui.StartupNormalAppListActivity'],
+  ['com.oneplus.security', 'com.oneplus.security.chainlaunch.view.ChainLaunchAppListActivity'],
+  ['com.transsion.phonemaster', 'com.cyin.himgr.autostart.AutoStartActivity'],
+  ['com.asus.mobilemanager', 'com.asus.mobilemanager.autostart.AutoStartActivity'],
+  ['com.letv.android.letvsafe', 'com.letv.android.letvsafe.AutobootManageActivity'],
+];
 
 const open = async (action, params) => {
   try {
@@ -24,6 +42,12 @@ const open = async (action, params) => {
 export default function NotificationSetup() {
   const contentStyle = useContentStyle();
   const [status, setStatus] = useState({ permission: false, battery: false });
+  // Android cannot tell whether auto-start is on: the user confirms it once after visiting the page
+  const [autostartDone, setAutostartDone] = useState(false);
+  const askAutostart = useRef(false);
+  useEffect(() => {
+    loadPrefs().then((p) => setAutostartDone(Boolean(p.autostartDone)));
+  }, []);
 
   const refresh = useCallback(() => {
     notificationSetupStatus().then(setStatus).catch(() => {});
@@ -32,7 +56,23 @@ export default function NotificationSetup() {
   useEffect(() => {
     refresh();
     // re-check when the user comes back from a settings page
-    const subscription = AppState.addEventListener('change', (state) => state === 'active' && refresh());
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') return;
+      refresh();
+      if (askAutostart.current) {
+        askAutostart.current = false;
+        Alert.alert('Auto-start', 'Did you switch on Auto-start (or "Allow background activity") for XMart Track?', [
+          { text: 'Not yet', style: 'cancel' },
+          {
+            text: 'Yes, it is on',
+            onPress: () => {
+              setAutostartDone(true);
+              savePrefs({ autostartDone: true });
+            },
+          },
+        ]);
+      }
+    });
     return () => subscription.remove();
   }, [refresh]);
 
@@ -59,11 +99,15 @@ export default function NotificationSetup() {
   };
 
   const autostart = async () => {
-    // Xiaomi / Redmi / POCO autostart screen; other phones: app info page
-    const ok = await open('android.intent.action.MAIN', {
-      packageName: 'com.miui.securitycenter',
-      className: 'com.miui.permcenter.autostart.AutoStartManagementActivity',
-    });
+    askAutostart.current = true;
+    // the brand's own auto-start page; when none opens: the app's info page (Battery → Allow background activity)
+    const brand = String(Platform.constants?.Manufacturer || '').toLowerCase();
+    const first = AUTOSTART.filter(([pkg]) => pkg.includes(brand.slice(0, 4)));
+    for (const [packageName, className] of [...first, ...AUTOSTART]) {
+      // eslint-disable-next-line no-await-in-loop
+      if (await open('android.intent.action.MAIN', { packageName, className })) return;
+    }
+    const ok = await open(IntentLauncher.ActivityAction.APPLICATION_DETAILS_SETTINGS, { data: `package:${PACKAGE}` });
     if (!ok) Linking.openSettings();
   };
 
@@ -120,7 +164,8 @@ export default function NotificationSetup() {
       <Step
         number={3}
         title="Auto-start"
-        text="Some phones (for example Xiaomi, Redmi, POCO, Oppo and Vivo) stop apps from starting in the background. Turn on Auto-start for XMart Track so alerts keep arriving. Android cannot report this setting, so please check it once."
+        text="Some phones (Xiaomi, Redmi, POCO, Oppo, Realme, Vivo, Infinix, Tecno, Huawei) stop apps from starting in the background. The button opens your phone's own page: switch XMart Track ON there (or Battery → Allow background activity), then come back and confirm."
+        done={autostartDone}
         unknown
         action={autostart}
         buttonTitle="Open auto-start settings"

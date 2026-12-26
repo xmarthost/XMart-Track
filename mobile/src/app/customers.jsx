@@ -292,11 +292,6 @@ export default function Customers() {
 
       {!smsFirst && smsCard}
 
-      {admin && server && (
-        <Card title="Customer sign-up" subtitle="Customers can also create their own account in the app; you then give them their vehicles.">
-          <SwitchRow label="Customers can create an account in the app" value={Boolean(server.registration)} onValueChange={(on) => saveServer({ registration: on })} />
-        </Card>
-      )}
     </ScrollView>
   );
 }
