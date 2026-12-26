@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { createAudioPlayer } from 'expo-audio';
 import { api, apiJson, getBase } from '../api/server';
@@ -220,7 +220,11 @@ export default function VoiceAlerts() {
       <ScrollView contentContainerStyle={[contentStyle, { padding: 12 }]}>
         <Card
           title="Voice alerts"
-          subtitle="The phone speaks important alerts out loud (overspeed, geofence, engine, alarms), also when XMart Track is closed."
+          subtitle={
+            Platform.OS === 'ios'
+              ? 'The phone speaks important alerts out loud (overspeed, geofence, engine, alarms) while XMart Track is open. Closed: you get the normal alert notification.'
+              : 'The phone speaks important alerts out loud (overspeed, geofence, engine, alarms), also when XMart Track is closed.'
+          }
         >
           {server && allOff ? (
             <Text style={ui.help}>Voice alerts are switched off for all accounts at the moment.</Text>

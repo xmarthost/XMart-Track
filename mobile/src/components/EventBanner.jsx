@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Pressable, StyleSheet, Text, Vibration, View } from 'react-native';
+import { Animated, Platform, Pressable, StyleSheet, Text, Vibration, View } from 'react-native';
+import * as Speech from 'expo-speech';
+import { sampleText } from '../state/voiceText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -25,11 +27,34 @@ const styleFor = (event) => {
   }
 };
 
+// iPhone: Android speaks voice alerts in the background (its own service); iOS has no such way, so the
+// app speaks them while it is open, with the same lines and the account's on / off choices
+const VOICE_KIND = {
+  deviceOverspeed: 'overspeed',
+  geofenceEnter: 'geofenceEnter',
+  geofenceExit: 'geofenceExit',
+  ignitionOn: 'ignitionOn',
+  ignitionOff: 'ignitionOff',
+  alarm: 'alarm',
+  deviceOffline: 'offline',
+};
+const speakOnIphone = (event, user, name, place) => {
+  if (Platform.OS !== 'ios') return;
+  const kind = VOICE_KIND[event.type];
+  const own = user?.attributes?.['xm.voice'];
+  if (!kind || own === 'none' || (own && !String(own).split(/[,\s]+/).includes(kind))) return;
+  const knots = Number(event.attributes?.speed || 0);
+  const limit = Number(event.attributes?.speedLimit || 0);
+  const text = sampleText(kind, name, place || '', Math.round(knots * 1.852), Math.round(limit * 1.852));
+  const english = user?.attributes?.['xm.voiceLanguage'] === 'en';
+  Speech.speak(english ? text.en : text.ur, { language: english ? 'en-US' : 'ur-PK' });
+};
+
 const shown = new Set(['ignitionOn', 'ignitionOff', 'alarm', 'deviceOverspeed', 'geofenceEnter', 'geofenceExit']);
 
 // Banner + vibration as soon as the server reports ignition, alarm, overspeed or geofence events.
 export default function EventBanner() {
-  const { events, devices, setSelectedId } = useApp();
+  const { events, devices, setSelectedId, user, geofences } = useApp();
   const insets = useSafeAreaInsets();
   const [current, setCurrent] = useState(null);
   const seenRef = useRef(new Set());
@@ -43,6 +68,13 @@ export default function EventBanner() {
       firstRef.current = false;
       return undefined;
     }
+    fresh
+      .filter((e) => VOICE_KIND[e.type])
+      .slice(0, 2)
+      .forEach((e) => {
+        const place = (Array.isArray(geofences) ? geofences : Object.values(geofences || {})).find((g) => g.id === e.geofenceId)?.name;
+        speakOnIphone(e, user, devices[e.deviceId]?.name || 'Vehicle', place);
+      });
     const event = fresh.find((e) => shown.has(e.type));
     if (!event) return undefined;
     logInfo('event', `${devices[event.deviceId]?.name || event.deviceId}: ${event.type}`);

@@ -50,28 +50,32 @@ export const spoken = (name, language) => {
 };
 
 // the same lines the server sends (XmartVoice.java), announcement style
-export const sampleText = (type, vehicle = 'LEA-4521', place = 'Home') => {
+export const sampleText = (type, vehicle = 'LEA-4521', place = 'Home', speed = 95, limit = 80) => {
+  // the geofence name with short pauses, or nothing when it is not known
+  const pur = place ? `، ${place}،` : '';
+  const phi = place ? `, ${place},` : '';
+  const pen = place ? `, ${place}` : '';
   const ur = spoken(vehicle, 'ur');
   const hi = spoken(vehicle, 'hi');
   const en = spoken(vehicle, 'en');
   switch (type) {
     case 'overspeed':
       return {
-        ur: `توجہ فرمائیں! گاڑی، ${ur}، ابھی 95 کلومیٹر فی گھنٹہ کی رفتار سے چل رہی ہے، جبکہ مقررہ حد 80 کلومیٹر فی گھنٹہ ہے۔ براہِ کرم رفتار کم کیجیے۔`,
-        hi: `तवज्जो फ़रमाइए! गाड़ी, ${hi}, इस वक़्त 95 किलोमीटर फ़ी घंटा की रफ़्तार से चल रही है, जबकि मुक़र्ररा हद 80 किलोमीटर फ़ी घंटा है। बराए करम रफ़्तार कम कीजिए।`,
-        en: `Attention please. Vehicle, ${en}, is now driving at 95 kilometres per hour, while the limit is 80. Please slow down.`,
+        ur: `توجہ فرمائیں! گاڑی، ${ur}، ابھی ${speed} کلومیٹر فی گھنٹہ کی رفتار سے چل رہی ہے${limit ? `، جبکہ مقررہ حد ${limit} کلومیٹر فی گھنٹہ ہے` : ''}۔ براہِ کرم رفتار کم کیجیے۔`,
+        hi: `तवज्जो फ़रमाइए! गाड़ी, ${hi}, इस वक़्त ${speed} किलोमीटर फ़ी घंटा की रफ़्तार से चल रही है${limit ? `, जबकि मुक़र्ररा हद ${limit} किलोमीटर फ़ी घंटा है` : ''}। बराए करम रफ़्तार कम कीजिए।`,
+        en: `Attention please. Vehicle, ${en}, is now driving at ${speed} kilometres per hour${limit ? `, while the limit is ${limit}` : ''}. Please slow down.`,
       };
     case 'geofenceEnter':
       return {
-        ur: `توجہ فرمائیں! گاڑی، ${ur}، جیو فینس، ${place}، میں داخل ہو چکی ہے۔`,
-        hi: `तवज्जो फ़रमाइए! गाड़ी, ${hi}, जियो फ़ेंस, ${place}, में दाख़िल हो चुकी है।`,
-        en: `Attention please. Vehicle ${en} has entered the geofence, ${place}.`,
+        ur: `توجہ فرمائیں! گاڑی، ${ur}، جیو فینس${pur} میں داخل ہو چکی ہے۔`,
+        hi: `तवज्जो फ़रमाइए! गाड़ी, ${hi}, जियो फ़ेंस${phi} में दाख़िल हो चुकी है।`,
+        en: `Attention please. Vehicle ${en} has entered the geofence${pen}.`,
       };
     case 'geofenceExit':
       return {
-        ur: `توجہ فرمائیں! گاڑی، ${ur}، جیو فینس، ${place}، سے باہر نکل چکی ہے۔`,
-        hi: `तवज्जो फ़रमाइए! गाड़ी, ${hi}, जियो फ़ेंस, ${place}, से बाहर निकल चुकी है।`,
-        en: `Attention please. Vehicle ${en} has left the geofence, ${place}.`,
+        ur: `توجہ فرمائیں! گاڑی، ${ur}، جیو فینس${pur} سے باہر نکل چکی ہے۔`,
+        hi: `तवज्जो फ़रमाइए! गाड़ी, ${hi}, जियो फ़ेंस${phi} से बाहर निकल चुकी है।`,
+        en: `Attention please. Vehicle ${en} has left the geofence${pen}.`,
       };
     case 'ignitionOn':
       return {
