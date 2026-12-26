@@ -298,3 +298,7 @@ git clone https://github.com/xmarthost/XMart-Track.git && cd XMart-Track && git 
 - v2.36.0 adds AI voices: ElevenLabs (`api.elevenlabs.io`, model `eleven_v3`, library voices filtered `language=ur`, added to
   the account when chosen) and Uplift AI (`api.upliftai.org/v1/synthesis/text-to-speech`, voices v_30s70t3a, v_meklc281, v_8eelc901).
 - Vehicle numbers: letters one by one, digits one by one, pause only at a dash/space (XmartVoice.spoken, voiceText.js).
+
+- v2.37.0: voice is sent by NotificationManager.speak() for every voice event to the vehicle's accounts (no push alert
+  needed); no server default = all types (XmartVoice.ALL, incl. offline). Speed limit = device / server attribute
+  `speedLimit` (knots), set in the app (vehicle settings; Me → Voice Alerts for all). Register on/off = server `registration`.

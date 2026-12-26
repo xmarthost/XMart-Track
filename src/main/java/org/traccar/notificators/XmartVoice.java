@@ -54,8 +54,16 @@ public final class XmartVoice {
             case Event.TYPE_IGNITION_ON -> "ignitionOn";
             case Event.TYPE_IGNITION_OFF -> "ignitionOff";
             case Event.TYPE_ALARM -> "alarm";
+            case Event.TYPE_DEVICE_OFFLINE -> "offline";
             default -> null;
         };
+    }
+
+    /** every type spoken when the administrator chose nothing (all on, new accounts too) */
+    public static final String ALL = "overspeed,geofenceEnter,geofenceExit,ignitionOn,ignitionOff,alarm,offline";
+
+    public static boolean isVoiceEvent(Event event) {
+        return event != null && kindOf(event) != null;
     }
 
     /** server switch: voice alerts off for every account */
@@ -74,7 +82,8 @@ public final class XmartVoice {
             return false;
         }
         String types = user.hasAttribute(KEY_TYPES) ? user.getString(KEY_TYPES)
-                : server != null ? server.getString(KEY_SERVER_DEFAULT) : null;
+                : server != null && server.hasAttribute(KEY_SERVER_DEFAULT) ? server.getString(KEY_SERVER_DEFAULT)
+                : ALL;
         return types != null && Set.of(types.split("[, ]+")).contains(kind);
     }
 
@@ -251,6 +260,11 @@ public final class XmartVoice {
                 result.put("ur", "اطلاع: گاڑی، " + ur + "، کا انجن بند کر دیا گیا ہے۔");
                 result.put("hi", "इत्तिला: गाड़ी, " + hi + ", का इंजन बंद कर दिया गया है।");
                 result.put("en", "Notice. Vehicle " + en + ": the engine has been switched off.");
+            }
+            case "offline" -> {
+                result.put("ur", "اطلاع: گاڑی، " + ur + "، کا رابطہ منقطع ہو گیا ہے۔ ٹریکر آف لائن ہے۔");
+                result.put("hi", "इत्तिला: गाड़ी, " + hi + ", का राब्ता मुनक़ते हो गया है। ट्रैकर ऑफ़लाइन है।");
+                result.put("en", "Notice. Vehicle " + en + " has gone offline.");
             }
             default -> {
                 AlarmWords words = ALARMS.getOrDefault(alarm, ANY_ALARM);

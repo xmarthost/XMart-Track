@@ -115,6 +115,29 @@ public class NotificatorFirebase extends Notificator {
         return webUrl.replaceAll("/+$", "") + "/api/media/" + device.getUniqueId() + "/" + image;
     }
 
+    /**
+     * Voice alert for one account (called by NotificationManager for every voice event, whether or not the
+     * account has a push alert of that type): the phone speaks it, even when the app is closed.
+     */
+    public void speak(User user, Event event, Position position) {
+        if (!user.hasAttribute("notificationTokens")) {
+            return;
+        }
+        List<String> tokens = Arrays.stream(user.getString("notificationTokens").split("[, ]"))
+                .filter(token -> !token.isEmpty()).toList();
+        if (tokens.isEmpty()) {
+            return;
+        }
+        // the online voice may take a second to make the sound: not on the event thread
+        CompletableFuture.runAsync(() -> {
+            try {
+                sendVoice(user, event, position, tokens);
+            } catch (RuntimeException e) {
+                LOGGER.warn("Voice alert failed", e);
+            }
+        });
+    }
+
     // voice alert: a separate data-only message the app speaks (XmVoiceMessagingService), even when it is closed
     private void sendVoice(User user, Event event, Position position, List<String> tokens) {
         Server server = cacheManager.getServer();
@@ -238,15 +261,6 @@ public class NotificatorFirebase extends Notificator {
                 }
             }
         }
-
-        // the online voice may take a second to make the sound: not on the notification thread
-        CompletableFuture.runAsync(() -> {
-            try {
-                sendVoice(user, event, position, registrationTokens);
-            } catch (RuntimeException e) {
-                LOGGER.warn("Voice alert failed", e);
-            }
-        });
 
         var future = new CompletableFuture<Void>();
         var apiFuture = firebaseMessaging.sendEachForMulticastAsync(messageBuilder.build());

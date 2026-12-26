@@ -39,6 +39,8 @@ const toEditing = (device) => ({
   phone: device.phone || '',
   attributes: device.attributes || {},
   whatsapp: phoneList(device.attributes?.[WA_NUMBERS]).map(prettyPhone),
+  // the server keeps the speed limit in knots; shown in km/h
+  speedKmh: device.attributes?.speedLimit ? String(Math.round(device.attributes.speedLimit * 1.852)) : '',
 });
 
 export default function Devices() {
@@ -112,7 +114,10 @@ export default function Devices() {
       else delete attributes[PARK_ALARM];
       if (!attributes[ICON_KEY] || attributes[ICON_KEY] === 'sedan') delete attributes[ICON_KEY];
       delete attributes[ICON_COLOR_KEY]; // colours follow the state for everyone
-      const { whatsapp, ...rest } = editing;
+      const kmh = Number(String(editing.speedKmh || '').replace(/[^\d.]/g, ''));
+      if (kmh > 0) attributes.speedLimit = Math.round((kmh / 1.852) * 100) / 100;
+      else delete attributes.speedLimit;
+      const { whatsapp, speedKmh, ...rest } = editing;
       const body = { ...rest, attributes, name: editing.name.trim(), uniqueId: imei, phone: editing.phone.trim() || null };
       if (!body.id) delete body.id;
       const saved = await apiJson(editing.id ? `api/devices/${editing.id}` : 'api/devices', editing.id ? 'PUT' : 'POST', body);
@@ -247,6 +252,16 @@ export default function Devices() {
           <Text style={[ui.help, { marginTop: 8 }]}>
             Voltage & movement: engine ON while the battery shows charging voltage (above 13.2 V, trucks 26.4 V) or the vehicle moved in the last 5 minutes. ACC OFF from the tracker is always trusted. Video cameras use this by default.
           </Text>
+        </Card>
+        <Card title="Speed limit" subtitle="Overspeed alert (and voice alert) when this vehicle drives faster than this.">
+          <Field
+            label="Speed limit (km/h)"
+            value={editing.speedKmh || ''}
+            onChangeText={(speedKmh) => setEditing({ ...editing, speedKmh: speedKmh.replace(/[^\d]/g, '') })}
+            keyboardType="number-pad"
+            placeholder="e.g. 80 (empty = no limit)"
+            help="Empty: the limit for all vehicles applies, if the administrator set one."
+          />
         </Card>
         <Card title="Theft protection" subtitle="Alert when this vehicle moves while ACC is OFF (towing, theft at night).">
           <SwitchRow

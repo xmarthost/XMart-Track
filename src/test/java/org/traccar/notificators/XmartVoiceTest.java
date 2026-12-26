@@ -42,6 +42,9 @@ public class XmartVoiceTest {
         User user = new User();
         Event event = new Event(Event.TYPE_GEOFENCE_EXIT, 1);
         Server server = new Server();
+        assertTrue(XmartVoice.wanted(server, user, event)); // nothing chosen: every type is on
+        assertTrue(XmartVoice.wanted(server, user, new Event(Event.TYPE_DEVICE_OFFLINE, 1)));
+        server.set(XmartVoice.KEY_SERVER_DEFAULT, "ignitionOn");
         assertFalse(XmartVoice.wanted(server, user, event));
         server.set(XmartVoice.KEY_SERVER_DEFAULT, "geofenceExit");
         assertTrue(XmartVoice.wanted(server, user, event)); // the default for everyone

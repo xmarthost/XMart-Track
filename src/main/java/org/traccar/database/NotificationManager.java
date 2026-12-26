@@ -33,6 +33,8 @@ import org.traccar.model.Notification;
 import org.traccar.model.Position;
 import org.traccar.model.User;
 import org.traccar.notification.NotificatorManager;
+import org.traccar.notificators.NotificatorFirebase;
+import org.traccar.notificators.XmartVoice;
 import org.traccar.session.cache.CacheManager;
 import org.traccar.storage.Storage;
 import org.traccar.storage.StorageException;
@@ -202,6 +204,8 @@ public class NotificationManager {
             }
         }
 
+        speak(owners.isEmpty() ? linked : owners, event, position);
+
         if (!deliveries.isEmpty()) {
             if (position != null && position.getAddress() == null && geocodeOnRequest && geocoder != null) {
                 try {
@@ -232,6 +236,30 @@ public class NotificationManager {
                     }
                 });
             });
+        }
+    }
+
+    /**
+     * XMart voice alerts: spoken on the phones of the vehicle's accounts for every voice event (all types on by
+     * default, each account can switch types off in the app), independent of the push alert setup.
+     */
+    private void speak(Set<User> users, Event event, Position position) {
+        if (!XmartVoice.isVoiceEvent(event) || users.isEmpty()) {
+            return;
+        }
+        NotificatorFirebase firebase;
+        try {
+            if (!(notificatorManager.getNotificator("firebase") instanceof NotificatorFirebase found)) {
+                return;
+            }
+            firebase = found;
+        } catch (RuntimeException e) {
+            return; // push not set up on this server
+        }
+        for (User user : users) {
+            if (!blockedUsers.contains(user.getId()) && !user.getDisabled()) {
+                firebase.speak(user, event, position);
+            }
         }
     }
 

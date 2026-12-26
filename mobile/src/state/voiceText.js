@@ -9,8 +9,11 @@ export const VOICE_TYPES = [
   { key: 'geofenceExit', label: 'Left a geofence' },
   { key: 'ignitionOn', label: 'Engine started' },
   { key: 'ignitionOff', label: 'Engine stopped' },
-  { key: 'alarm', label: 'Alarms (SOS, power cut, vibration, ...)' },
+  { key: 'alarm', label: 'Alarms (SOS, power cut, vibration, towing, ...)' },
+  { key: 'offline', label: 'Vehicle went offline' },
 ];
+// every type is on when nothing was chosen (same as the server, XmartVoice.ALL)
+export const ALL_TYPES = VOICE_TYPES.map((t) => t.key);
 
 const LETTERS = {
   ur: ['اے', 'بی', 'سی', 'ڈی', 'ای', 'ایف', 'جی', 'ایچ', 'آئی', 'جے', 'کے', 'ایل', 'ایم', 'این', 'او', 'پی', 'کیو', 'آر', 'ایس', 'ٹی', 'یو', 'وی', 'ڈبلیو', 'ایکس', 'وائی', 'زیڈ'],
@@ -81,6 +84,12 @@ export const sampleText = (type, vehicle = 'LEA-4521', place = 'Home') => {
         ur: `اطلاع: گاڑی، ${ur}، کا انجن بند کر دیا گیا ہے۔`,
         hi: `इत्तिला: गाड़ी, ${hi}, का इंजन बंद कर दिया गया है।`,
         en: `Notice. Vehicle ${en}: the engine has been switched off.`,
+      };
+    case 'offline':
+      return {
+        ur: `اطلاع: گاڑی، ${ur}، کا رابطہ منقطع ہو گیا ہے۔ ٹریکر آف لائن ہے۔`,
+        hi: `इत्तिला: गाड़ी, ${hi}, का राब्ता मुनक़ते हो गया है। ट्रैकर ऑफ़लाइन है।`,
+        en: `Notice. Vehicle ${en} has gone offline.`,
       };
     default:
       return {

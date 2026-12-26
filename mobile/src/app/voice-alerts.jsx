@@ -5,9 +5,9 @@ import { createAudioPlayer } from 'expo-audio';
 import { api, apiJson, getBase } from '../api/server';
 import { useApp } from '../state/AppState';
 import { colors } from '../state/status';
-import { Button, Card, Chips, SwitchRow, ui, useContentStyle } from '../components/ui';
+import { Button, Card, Chips, Field, SwitchRow, ui, useContentStyle } from '../components/ui';
 import { isAdmin } from '../state/role';
-import { VOICE_TYPES, phoneVoice, phoneVoices, speakSample, speakWithVoice, spoken } from '../state/voiceText';
+import { ALL_TYPES, VOICE_TYPES, phoneVoice, phoneVoices, speakSample, speakWithVoice, spoken } from '../state/voiceText';
 
 const TYPES_KEY = 'xm.voice';
 const LANG_LABEL = { ur: 'Urdu', hi: 'Hindi', en: 'English' };
@@ -72,13 +72,16 @@ export default function VoiceAlerts() {
   const [cloudKey, setCloudKey] = useState('');
   const [cloudVoices, setCloudVoices] = useState([]);
   const [cloudMessage, setCloudMessage] = useState('');
+  const [speedAll, setSpeedAll] = useState('');
+  const [generalMessage, setGeneralMessage] = useState('');
 
   useEffect(() => {
     api('api/server')
       .then((data) => {
         setServer(data);
         const a = data.attributes || {};
-        setDefaults(listOf(a['xm.voice.default']));
+        setDefaults(a['xm.voice.default'] === undefined ? ALL_TYPES : listOf(a['xm.voice.default']));
+        setSpeedAll(a.speedLimit ? String(Math.round(a.speedLimit * 1.852)) : '');
         setAllOff(Boolean(a['xm.voice.off']));
         setLanguage(a['xm.voice.language'] === 'en' ? 'en' : 'ur');
         setChosen(a['xm.voice.name'] || '');
@@ -120,22 +123,38 @@ export default function VoiceAlerts() {
     else speakSample(type, language, name);
   };
 
-  // customer: on = follow the administrator's alerts, off = "none"
-  const customerOn = own === undefined ? true : own !== 'none' && listOf(own).length > 0;
-  const setCustomer = async (on) => {
+  // customer: each alert type on / off. No own choice = the administrator's choice (all on by default).
+  const mine = own === undefined ? defaults : own === 'none' ? [] : listOf(own);
+  const setCustomerType = async (key, on) => {
+    const next = on ? [...new Set([...mine, key])] : mine.filter((t) => t !== key);
     setBusy(true);
     setMessage('');
     try {
-      const attributes = { ...user.attributes };
-      if (on) delete attributes[TYPES_KEY];
-      else attributes[TYPES_KEY] = 'none';
+      const attributes = { ...user.attributes, [TYPES_KEY]: next.length ? next.join(',') : 'none' };
       setUser(await apiJson(`api/users/${user.id}`, 'PUT', { ...user, attributes }));
-      setMessage(on ? 'Voice alerts are on.' : 'Voice alerts are off for your account.');
     } catch (error) {
       setMessage(`Not saved: ${error?.message || 'try again'}`);
     } finally {
       setBusy(false);
     }
+  };
+
+  // administrator: speed limit for every vehicle and public sign-up in the app (server settings)
+  const saveGeneral = async (changes, done) => {
+    setGeneralMessage('');
+    try {
+      setServer(await apiJson('api/server', 'PUT', { ...server, ...changes }));
+      setGeneralMessage(done);
+    } catch (error) {
+      setGeneralMessage(`Not saved: ${error?.message || 'try again'}`);
+    }
+  };
+  const saveSpeedAll = () => {
+    const kmh = Number(speedAll || 0);
+    const attributes = { ...(server.attributes || {}) };
+    if (kmh > 0) attributes.speedLimit = Math.round((kmh / 1.852) * 100) / 100;
+    else delete attributes.speedLimit;
+    saveGeneral({ attributes }, kmh > 0 ? `Speed limit ${kmh} km/h saved for all vehicles.` : 'Speed limit for all vehicles removed.');
   };
 
   const saveCloud = async (changes) => {
@@ -227,13 +246,16 @@ export default function VoiceAlerts() {
           {server && allOff ? (
             <Text style={ui.help}>Voice alerts are switched off for all accounts at the moment.</Text>
           ) : (
-            <>
-              <SwitchRow label="Speak alerts on my phone" value={customerOn} onValueChange={setCustomer} disabled={busy} />
-              <Pressable onPress={() => speakSample('overspeed', language)} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 10 }}>
-                <MaterialIcons name="volume-up" size={24} color={colors.teal} />
-                <Text style={{ marginLeft: 8, color: colors.teal, fontWeight: '700' }}>Hear an example</Text>
-              </Pressable>
-            </>
+            VOICE_TYPES.map((type) => (
+              <View key={type.key} style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <View style={{ flex: 1 }}>
+                  <SwitchRow label={type.label} value={mine.includes(type.key)} onValueChange={(on) => setCustomerType(type.key, on)} disabled={busy} />
+                </View>
+                <Pressable onPress={() => speakSample(type.key, language)} style={{ padding: 8, marginLeft: 4 }} accessibilityLabel={`Hear ${type.label}`}>
+                  <MaterialIcons name="volume-up" size={24} color={colors.teal} />
+                </Pressable>
+              </View>
+            ))
           )}
           {message ? <Text style={[ui.help, { marginTop: 6 }]}>{message}</Text> : null}
         </Card>
@@ -289,6 +311,27 @@ export default function VoiceAlerts() {
             </Pressable>
           </View>
         ))}
+      </Card>
+
+      <Card title="For all vehicles and accounts">
+        <Field
+          label="Speed limit for all vehicles (km/h)"
+          value={speedAll}
+          onChangeText={(v) => setSpeedAll(v.replace(/[^\d]/g, ''))}
+          keyboardType="number-pad"
+          placeholder="e.g. 80 (empty = no limit)"
+          help="Overspeed alert and voice for every vehicle. A vehicle's own limit (vehicle settings) comes first."
+        />
+        <View style={{ marginTop: 8 }}>
+          <Button title="Save speed limit" onPress={saveSpeedAll} disabled={!server} />
+        </View>
+        <SwitchRow
+          label="Anyone can create an account in the app (Register)"
+          value={Boolean(server?.registration)}
+          onValueChange={(on) => saveGeneral({ registration: on }, on ? 'Register is shown on the app login screen.' : 'Register is hidden: only you and your dealers create accounts.')}
+          disabled={!server}
+        />
+        {generalMessage ? <Text style={[ui.help, { marginTop: 6 }]}>{generalMessage}</Text> : null}
       </Card>
 
       <Card
