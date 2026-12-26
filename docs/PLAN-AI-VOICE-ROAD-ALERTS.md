@@ -22,6 +22,16 @@
 
 Nothing built yet. This is the plan the owner asked for; build starts only when the owner says so.
 
+## 0b. OpenStreetMap counts for Pakistan (Overpass, 2026-12-26)
+
+- `highway=speed_camera`: 14 in all Pakistan, 0 in Lahore. `type=enforcement`: 2.
+- `man_made=surveillance`: 358 in Pakistan; 22 in Lahore (around 31.579,74.307 incl. ALPR plate cameras, and
+  31.51-31.53 / 74.32-74.34); none in Bahria Town or Jubilee Town.
+- Main roads (motorway / trunk / primary) with `maxspeed`: 11,459 of 21,668 ways (~53%). Good for speed limits.
+- Toll booths 719, railway level crossings 3,937, speed breakers / traffic calming 104.
+- Kite Maps (GPL-3.0) gets cameras from the same Overpass plus Waze's live map read like a browser (unofficial,
+  not allowed by Waze's terms). Not used: XMart is a store app; GPL code would also force our app to GPL.
+
 ## 1. Features
 
 | # | Feature | What the voice says (example) | Data source |
