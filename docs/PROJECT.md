@@ -183,6 +183,14 @@ grep -a "353701092411038" /opt/xmart-track/logs/tracker-server.log | tail -50
 | Web panel | SMS gateway token | XMart SMS phone login (regenerate if it was ever shared) |
 | Owner's computer | `upload-keystore.jks` + passwords | Play upload key (keep a backup) |
 
+## 5a. Voice alerts per phone (v2.40.0)
+- Each phone keeps its own vehicle choice in `files/voice-cars.json` (`{ "<userId>": [deviceIds] }`, no entry =
+  all cars), written by `src/components/VoiceCars.jsx` (`saveVoiceCars` in `state/snapshot.js`). Never deleted
+  on log-out; app updates keep it (only uninstall / clear data removes it). Do not rename the file or its format:
+  the Kotlin `XmVoice.chosen()` reads it when the app is closed.
+- The server adds `xmDeviceId` and `xmUserId` to every voice message (NotificatorFirebase.sendVoice).
+- `components/VoiceIntro.jsx`: one-time card (prefs `voiceIntroSeen`) that opens Voice Alerts.
+
 ## 5b. Store releases (2026-12-26)
 - v2.39.2: Play build 1007 (`play-v1007`) uploaded to **production** (status completed) → Google review.
 - v2.39.2: iOS build 7 uploaded (`ios-appstore.yml`, runner `macos-latest`), version 2.39.2 made and

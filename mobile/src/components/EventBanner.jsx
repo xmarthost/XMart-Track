@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Animated, Platform, Pressable, StyleSheet, Text, Vibration, View } from 'react-native';
 import * as Speech from 'expo-speech';
 import { sampleText } from '../state/voiceText';
+import { loadVoiceCars } from '../state/snapshot';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -68,13 +69,18 @@ export default function EventBanner() {
       firstRef.current = false;
       return undefined;
     }
-    fresh
-      .filter((e) => VOICE_KIND[e.type])
-      .slice(0, 2)
-      .forEach((e) => {
-        const place = (Array.isArray(geofences) ? geofences : Object.values(geofences || {})).find((g) => g.id === e.geofenceId)?.name;
-        speakOnIphone(e, user, devices[e.deviceId]?.name || 'Vehicle', place);
-      });
+    if (Platform.OS === 'ios') {
+      const voiced = fresh.filter((e) => VOICE_KIND[e.type]).slice(0, 2);
+      // only the vehicles chosen on this phone (Voice alerts -> My vehicles)
+      if (voiced.length) {
+        loadVoiceCars(user?.id).then((ids) => voiced
+          .filter((e) => ids === null || ids.includes(Number(e.deviceId)))
+          .forEach((e) => {
+            const place = (Array.isArray(geofences) ? geofences : Object.values(geofences || {})).find((g) => g.id === e.geofenceId)?.name;
+            speakOnIphone(e, user, devices[e.deviceId]?.name || 'Vehicle', place);
+          }));
+      }
+    }
     const event = fresh.find((e) => shown.has(e.type));
     if (!event) return undefined;
     logInfo('event', `${devices[event.deviceId]?.name || event.deviceId}: ${event.type}`);

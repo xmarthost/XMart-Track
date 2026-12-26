@@ -19,7 +19,7 @@ class XmVoiceMessagingService : ExpoFirebaseMessagingService() {
   override fun onMessageReceived(remoteMessage: RemoteMessage) {
     val data = remoteMessage.data
     if (data.containsKey("xmSpeakUr") || data.containsKey("xmSpeakEn")) {
-      XmVoice.speak(applicationContext, data)
+      if (XmVoice.chosen(applicationContext, data)) XmVoice.speak(applicationContext, data)
       return
     }
     super.onMessageReceived(remoteMessage)
@@ -27,6 +27,21 @@ class XmVoiceMessagingService : ExpoFirebaseMessagingService() {
 }
 
 object XmVoice {
+  // the vehicles chosen on this phone (app: Voice alerts -> My vehicles), per account; no choice = all vehicles
+  fun chosen(context: Context, data: Map<String, String>): Boolean {
+    val device = data["xmDeviceId"]?.toLongOrNull() ?: return true
+    val user = data["xmUserId"] ?: return true
+    return try {
+      val file = java.io.File(context.filesDir, "voice-cars.json")
+      if (!file.exists()) return true
+      val all = org.json.JSONObject(file.readText())
+      val ids = all.optJSONArray(user) ?: return true
+      (0 until ids.length()).any { ids.optLong(it) == device }
+    } catch (e: Exception) {
+      true
+    }
+  }
+
   private val urdu = Locale("ur", "PK")
   private val hindi = Locale("hi", "IN")
 

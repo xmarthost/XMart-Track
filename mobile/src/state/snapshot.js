@@ -110,3 +110,34 @@ export async function savePrefs(changes) {
     // a preference only
   }
 }
+
+// Voice alerts: the vehicles this phone speaks for, per account ({ "<userId>": [deviceIds] }; no entry = all).
+// Kept on this phone only, so family members sharing one login each choose their own vehicles. Not removed on
+// log-out or app updates. The Android voice service reads the same file (files/voice-cars.json).
+const VOICE_CARS_FILE = `${FileSystem.documentDirectory || ''}voice-cars.json`;
+
+async function readVoiceCars() {
+  try {
+    if (!FileSystem.documentDirectory) return {};
+    const info = await FileSystem.getInfoAsync(VOICE_CARS_FILE);
+    if (!info.exists) return {};
+    return JSON.parse(await FileSystem.readAsStringAsync(VOICE_CARS_FILE)) || {};
+  } catch {
+    return {};
+  }
+}
+
+// null = all vehicles
+export async function loadVoiceCars(userId) {
+  const all = await readVoiceCars();
+  const ids = all[String(userId)];
+  return Array.isArray(ids) ? ids.map(Number) : null;
+}
+
+export async function saveVoiceCars(userId, ids) {
+  if (!FileSystem.documentDirectory || !userId) return;
+  const all = await readVoiceCars();
+  if (ids === null) delete all[String(userId)];
+  else all[String(userId)] = ids.map(Number);
+  await FileSystem.writeAsStringAsync(VOICE_CARS_FILE, JSON.stringify(all));
+}

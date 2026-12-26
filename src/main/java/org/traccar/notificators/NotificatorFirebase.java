@@ -157,6 +157,9 @@ public class NotificatorFirebase extends Notificator {
                         .setPriority(AndroidConfig.Priority.HIGH)
                         .setTtl(120_000) // an old alert is not spoken
                         .build())
+                // the phone speaks only for the vehicles chosen on that phone (Voice alerts -> My vehicles)
+                .putData("xmDeviceId", String.valueOf(event.getDeviceId()))
+                .putData("xmUserId", String.valueOf(user.getId()))
                 .putData("xmSpeakUr", texts.get("ur"))
                 .putData("xmSpeakHi", texts.get("hi"))
                 .putData("xmSpeakEn", texts.get("en"))

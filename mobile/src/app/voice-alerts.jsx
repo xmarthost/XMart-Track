@@ -7,6 +7,7 @@ import { useApp } from '../state/AppState';
 import { colors } from '../state/status';
 import { Button, Card, Chips, Field, SwitchRow, ui, useContentStyle } from '../components/ui';
 import { isAdmin } from '../state/role';
+import VoiceCars from '../components/VoiceCars';
 import { ALL_TYPES, VOICE_TYPES, phoneVoice, phoneVoices, speakSample, speakWithVoice, spoken } from '../state/voiceText';
 
 const TYPES_KEY = 'xm.voice';
@@ -217,7 +218,8 @@ export default function VoiceAlerts() {
 
   if (!admin) {
     return (
-      <ScrollView contentContainerStyle={[contentStyle, { padding: 12 }]}>
+      <ScrollView contentContainerStyle={[contentStyle, { padding: 12 }]} keyboardShouldPersistTaps="handled">
+        <VoiceCars user={user} devices={devices} />
         <Card
           title="Voice alerts"
           subtitle={
@@ -248,6 +250,7 @@ export default function VoiceAlerts() {
 
   return (
     <ScrollView contentContainerStyle={[contentStyle, { padding: 12 }]} keyboardShouldPersistTaps="handled">
+      <VoiceCars user={user} devices={devices} />
       <Card title="Try with a vehicle" subtitle="Choose a vehicle, then tap a speaker below to hear exactly how its number is spoken.">
         <View style={[ui.input, { flexDirection: 'row', alignItems: 'center' }]}>
           <MaterialIcons name="search" size={20} color={colors.muted} />
