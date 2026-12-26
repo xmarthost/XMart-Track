@@ -198,6 +198,8 @@ grep -a "353701092411038" /opt/xmart-track/logs/tracker-server.log | tail -50
   Live before that: 2.27.3.
 - If GitHub has no Apple-chip Mac ("not acquired by Runner"), run the upload again or pick another label
   (`macos-15`, `macos-26`); Intel (`macos-15-intel`) cannot build Expo 58.
+- v2.40.0: Play build 1008 (`play-v1008`) to production; iOS build 8 submitted for App Review (the waiting
+  2.39.2 submission was taken back and the version renamed to 2.40.0 by `asc_status.rb`).
 - Apple warning ITMS-90725: from April 2027 builds need Xcode 27 / iOS 27 SDK.
 
 ## 6. Google Play status and next steps (December 2026)
