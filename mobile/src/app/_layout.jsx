@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { installLogCapture, logError, logInfo } from '../state/log';
 import { Animated, Easing, Image, StyleSheet, Text, View } from 'react-native';
+import { initialWindowMetrics } from 'react-native-safe-area-context';
 import Constants from 'expo-constants';
 import { Stack, router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -80,7 +81,7 @@ function Welcome() {
           ))}
         </View>
       </Animated.View>
-      <Text style={styles.footer}>{`Version ${Constants.expoConfig?.version || ''}  •  xmarttrack.site`}</Text>
+      <Text style={[styles.footer, { bottom: footerBottom }]}>{`Version ${Constants.expoConfig?.version || ''}  •  xmarttrack.site`}</Text>
     </View>
   );
 }
@@ -193,6 +194,9 @@ export default function RootLayout() {
     </AppProvider>
   );
 }
+
+// above the phone's navigation buttons (they covered half of the version line on some phones)
+const footerBottom = (initialWindowMetrics?.insets?.bottom || 0) + 56;
 
 const styles = StyleSheet.create({
   welcome: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#0A4A55', overflow: 'hidden' },
