@@ -183,6 +183,15 @@ grep -a "353701092411038" /opt/xmart-track/logs/tracker-server.log | tail -50
 | Web panel | SMS gateway token | XMart SMS phone login (regenerate if it was ever shared) |
 | Owner's computer | `upload-keystore.jks` + passwords | Play upload key (keep a backup) |
 
+## 5b. Store releases (2026-12-26)
+- v2.39.2: Play build 1007 (`play-v1007`) uploaded to **production** (status completed) → Google review.
+- v2.39.2: iOS build 7 uploaded (`ios-appstore.yml`, runner `macos-latest`), version 2.39.2 made and
+  **submitted for App Review** by `ios-appstore-listing.yml` with `submit = true` (released after approval).
+  Live before that: 2.27.3.
+- If GitHub has no Apple-chip Mac ("not acquired by Runner"), run the upload again or pick another label
+  (`macos-15`, `macos-26`); Intel (`macos-15-intel`) cannot build Expo 58.
+- Apple warning ITMS-90725: from April 2027 builds need Xcode 27 / iOS 27 SDK.
+
 ## 6. Google Play status and next steps (December 2026)
 
 Done:
