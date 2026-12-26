@@ -360,8 +360,11 @@ public class XmartDealerResource extends BaseResource {
         permissionsService.checkAdmin(getUserId());
         int changed = 0;
         for (User user : storage.getObjects(User.class, new Request(new Columns.All()))) {
-            if (user.hasAttribute(XmartVoice.KEY_TYPES)) {
+            if (user.hasAttribute(XmartVoice.KEY_TYPES) || user.hasAttribute(XmartVoice.KEY_LANGUAGE)
+                    || user.hasAttribute(XmartVoice.KEY_VOICE)) {
                 user.removeAttribute(XmartVoice.KEY_TYPES);
+                user.removeAttribute(XmartVoice.KEY_LANGUAGE);
+                user.removeAttribute(XmartVoice.KEY_VOICE);
                 storage.updateObject(user, new Request(
                         new Columns.Include("attributes"), new Condition.Equals("id", user.getId())));
                 cacheManager.invalidateObject(true, User.class, user.getId(), ObjectOperation.UPDATE);

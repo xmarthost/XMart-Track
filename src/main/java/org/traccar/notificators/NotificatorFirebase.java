@@ -78,12 +78,15 @@ public class NotificatorFirebase extends Notificator {
     private final ObjectMapper objectMapper;
     private final String mode;
     private final FirebaseMessaging firebaseMessaging;
+    private final XmartCloudVoice cloudVoice;
 
     @Inject
     public NotificatorFirebase(
             Config config, NotificationFormatter notificationFormatter,
-            Storage storage, CacheManager cacheManager, ObjectMapper objectMapper) throws IOException {
+            Storage storage, CacheManager cacheManager, ObjectMapper objectMapper,
+            XmartCloudVoice cloudVoice) throws IOException {
         super(notificationFormatter);
+        this.cloudVoice = cloudVoice;
         this.storage = storage;
         this.cacheManager = cacheManager;
         this.objectMapper = objectMapper;
@@ -139,6 +142,15 @@ public class NotificatorFirebase extends Notificator {
         String voiceName = XmartVoice.setting(server, user, XmartVoice.KEY_VOICE);
         if (voiceName != null && !voiceName.isEmpty()) {
             voice.putData("xmSpeakVoice", voiceName);
+        }
+        // natural online Urdu voice (administrator's choice): the phone plays this MP3 instead of its own voice
+        if (cloudVoice.enabled()) {
+            boolean english = "en".equals(XmartVoice.setting(server, user, XmartVoice.KEY_LANGUAGE));
+            String audio = english ? null : cloudVoice.synthesize(texts.get("ur"));
+            String webUrl = cacheManager.getConfig().getString(Keys.WEB_URL);
+            if (audio != null && webUrl != null) {
+                voice.putData("xmSpeakUrl", webUrl.replaceAll("/+$", "") + "/api/xmart/voice/audio/" + audio);
+            }
         }
         for (String token : tokens) {
             if (token.length() == 22) {
@@ -227,7 +239,14 @@ public class NotificatorFirebase extends Notificator {
             }
         }
 
-        sendVoice(user, event, position, registrationTokens);
+        // the online voice may take a second to make the sound: not on the notification thread
+        CompletableFuture.runAsync(() -> {
+            try {
+                sendVoice(user, event, position, registrationTokens);
+            } catch (RuntimeException e) {
+                LOGGER.warn("Voice alert failed", e);
+            }
+        });
 
         var future = new CompletableFuture<Void>();
         var apiFuture = firebaseMessaging.sendEachForMulticastAsync(messageBuilder.build());

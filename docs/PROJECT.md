@@ -286,3 +286,13 @@ git clone https://github.com/xmarthost/XMart-Track.git && cd XMart-Track && git 
   their own `xm.voice`). A user's `xm.voice` = `none` means the customer switched them off.
 - `POST api/xmart/dealer/voice-reset` (administrator) removes every account's own choice ("Push to everyone").
 - Vehicle names are spoken by `XmartVoice.spoken` / `voiceText.spoken` (same rules on server and app).
+
+
+## Online Urdu voices (v2.35.0)
+
+- Me → Voice Alerts (administrator) → "Online Urdu voices": Google Cloud Text-to-Speech or Microsoft Azure Speech.
+  The API key is typed there; it is kept only on the server in `media/voice-cloud.json` (chmod 600) and never sent back.
+- The server lists the service's Urdu voices (Google `ur-IN-…`, Microsoft `ur-PK-UzmaNeural` female, `ur-PK-AsadNeural`
+  male, plus India voices), makes each alert sentence as an MP3 once (`media/voice-cache/`) and sends its link
+  (`xmSpeakUrl`, `api/xmart/voice/audio/<sha256>`) with the voice message; the phone plays it, otherwise it uses its own voice.
+- Vehicle numbers: letters one by one, digits one by one, pause only at a dash/space (XmartVoice.spoken, voiceText.js).

@@ -2,6 +2,7 @@ package site.xmarttrack.app
 
 import android.content.Context
 import android.media.AudioAttributes
+import android.media.MediaPlayer
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
@@ -36,7 +37,36 @@ object XmVoice {
 
   // runs on the Firebase worker thread: waits (at most 25 s) until the sentence was spoken so Android does not
   // stop the app's process in the middle
+  // the administrator's online Urdu voice (Google / Microsoft): the server made the MP3, the phone plays it.
+  // Returns false when it could not be played, then the phone's own voice speaks instead.
+  private fun play(url: String): Boolean {
+    val done = CountDownLatch(1)
+    var ok = false
+    val player = MediaPlayer()
+    try {
+      player.setAudioAttributes(
+        AudioAttributes.Builder()
+          .setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
+          .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+          .build()
+      )
+      player.setDataSource(url)
+      player.setOnCompletionListener { ok = true; done.countDown() }
+      player.setOnErrorListener { _, _, _ -> done.countDown(); true }
+      player.prepare()
+      player.start()
+      done.await(30, TimeUnit.SECONDS)
+      return ok
+    } catch (e: Exception) {
+      return false
+    } finally {
+      try { player.release() } catch (e: Exception) {}
+    }
+  }
+
   fun speak(context: Context, data: Map<String, String>) {
+    val url = data["xmSpeakUrl"]
+    if (!url.isNullOrBlank() && play(url)) return
     val ready = CountDownLatch(1)
     val done = CountDownLatch(1)
     var ok = false
@@ -85,7 +115,7 @@ object XmVoice {
         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
         .build()
     )
-    tts.setSpeechRate(0.85f)
+    tts.setSpeechRate(1.0f)
     tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
       override fun onStart(utteranceId: String?) {}
       override fun onDone(utteranceId: String?) { if (utteranceId != "xm-pause") done.countDown() }

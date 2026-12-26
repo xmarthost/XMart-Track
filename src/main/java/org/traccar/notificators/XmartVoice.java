@@ -98,6 +98,28 @@ public final class XmartVoice {
         "ए", "बी", "सी", "डी", "ई", "एफ़", "जी", "एच", "आई", "जे", "के", "एल", "एम",
         "एन", "ओ", "पी", "क्यू", "आर", "एस", "टी", "यू", "वी", "डबल्यू", "एक्स", "वाई", "ज़ेड"};
 
+    private static final String[] DIGITS_UR = {"صفر", "ایک", "دو", "تین", "چار", "پانچ", "چھ", "سات", "آٹھ", "نو"};
+    private static final String[] DIGITS_HI = {"शून्य", "एक", "दो", "तीन", "चार", "पाँच", "छह", "सात", "आठ", "नौ"};
+    private static final String[] DIGITS_EN = {
+        "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"};
+
+    /** "19961" is said digit by digit ("ایک نو نو چھ ایک"), never as nineteen thousand nine hundred... */
+    private static String digits(String token, String language) {
+        String[] words = switch (language) {
+            case "ur" -> DIGITS_UR;
+            case "hi" -> DIGITS_HI;
+            default -> DIGITS_EN;
+        };
+        StringBuilder result = new StringBuilder();
+        for (char c : token.toCharArray()) {
+            if (result.length() > 0) {
+                result.append(' ');
+            }
+            result.append(words[c - '0']);
+        }
+        return result.toString();
+    }
+
     private static String letters(String token, String language) {
         StringBuilder result = new StringBuilder();
         for (char c : token.toUpperCase(Locale.ROOT).toCharArray()) {
@@ -115,9 +137,9 @@ public final class XmartVoice {
     }
 
     /**
-     * A vehicle number as people say it, calmly: "LEA-19-961" is spoken "L E A, 19, 961" (letters one by one,
-     * each number group as a number, a short pause between groups, no "minus"); "ADV-082" is "A D V, 0 8 2"
-     * (a group starting with 0 is read digit by digit). Names without a number ("Office Car") stay as they are.
+     * A vehicle number as people say it: letters one by one, every number digit by digit (no thousands or
+     * hundreds), and a short pause only where the name has a dash or space: "LEA-19-961" is "L E A, 1 9, 9 6 1",
+     * "LEA 19961" is "L E A, 1 9 9 6 1". Names without a number ("Office Car") stay as they are.
      */
     public static String spoken(String name, String language) {
         if (name == null || name.isBlank()) {
@@ -133,8 +155,8 @@ public final class XmartVoice {
         for (String token : spaced.split("\\s+")) {
             if (token.matches("[A-Za-z]{1,4}")) {
                 groups.add(letters(token, language));
-            } else if (token.matches("0\\d+")) {
-                groups.add(String.join(" ", token.split("")));
+            } else if (token.matches("\\d+")) {
+                groups.add(digits(token, language));
             } else if (!token.isEmpty()) {
                 groups.add(token);
             }
@@ -166,6 +188,20 @@ public final class XmartVoice {
         if (kind == null) {
             return null;
         }
+        double knots = position != null ? position.getSpeed() : event.getDouble("speed");
+        return texts(kind, vehicle, Math.round(knots * 1.852),
+                Math.round(event.getDouble(Position.KEY_SPEED_LIMIT) * 1.852), geofence,
+                event.getString(Position.KEY_ALARM));
+    }
+
+    /** the Urdu test sentence for the Voice Alerts screen (online voices) */
+    public static String sample(String type, String vehicle) {
+        String kind = type == null || type.isEmpty() ? "overspeed" : type;
+        return texts(kind, vehicle, 95, 80, "Office", Position.ALARM_POWER_CUT).get("ur");
+    }
+
+    static Map<String, String> texts(
+            String kind, String vehicle, long speed, long limit, String geofence, String alarm) {
         String ur = spoken(vehicle, "ur");
         String hi = spoken(vehicle, "hi");
         String en = spoken(vehicle, "en");
@@ -173,9 +209,6 @@ public final class XmartVoice {
         Map<String, String> result = new HashMap<>();
         switch (kind) {
             case "overspeed" -> {
-                double knots = position != null ? position.getSpeed() : event.getDouble("speed");
-                long speed = Math.round(knots * 1.852);
-                long limit = Math.round(event.getDouble(Position.KEY_SPEED_LIMIT) * 1.852);
                 result.put("ur", String.format(Locale.US,
                         "توجہ فرمائیں! گاڑی، %s، اس وقت %d کلومیٹر فی گھنٹہ کی رفتار سے چل رہی ہے%s۔"
                         + " براہِ کرم رفتار کم کیجیے۔", ur, speed,
@@ -218,7 +251,7 @@ public final class XmartVoice {
                 result.put("en", "Notice. Vehicle " + en + ": the engine has been switched off.");
             }
             default -> {
-                AlarmWords words = ALARMS.getOrDefault(event.getString(Position.KEY_ALARM), ANY_ALARM);
+                AlarmWords words = ALARMS.getOrDefault(alarm, ANY_ALARM);
                 result.put("ur", "خبردار! گاڑی، " + ur + "، سے " + words.ur()
                         + " کا الارم موصول ہوا ہے۔ براہِ کرم فوری توجہ دیجیے۔");
                 result.put("hi", "ख़बरदार! गाड़ी, " + hi + ", से " + words.hi()

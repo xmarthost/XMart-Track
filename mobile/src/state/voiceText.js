@@ -20,6 +20,12 @@ const LETTERS = {
 // a vehicle number as people say it, calmly (same rules as the server, XmartVoice.spoken): "LEA-19-961" →
 // "L E A, 19, 961" (letters one by one, each number group as a number, a short pause between, no "minus");
 // "ADV-082" → "A D V, 0 8 2"; names without a number stay as they are
+const DIGITS = {
+  ur: ['صفر', 'ایک', 'دو', 'تین', 'چار', 'پانچ', 'چھ', 'سات', 'آٹھ', 'نو'],
+  hi: ['शून्य', 'एक', 'दो', 'तीन', 'चार', 'पाँच', 'छह', 'सात', 'आठ', 'नौ'],
+  en: ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'],
+};
+
 export const spoken = (name, language) => {
   const text = String(name || '').trim();
   if (!text) return '';
@@ -34,7 +40,7 @@ export const spoken = (name, language) => {
       if (/^[A-Za-z]{1,4}$/.test(token)) {
         return [...token.toUpperCase()].map((c) => (LETTERS[language] ? LETTERS[language][c.charCodeAt(0) - 65] : c)).join(' ');
       }
-      if (/^0\d+$/.test(token)) return token.split('').join(' ');
+      if (/^\d+$/.test(token)) return [...token].map((d) => (DIGITS[language] || DIGITS.en)[Number(d)]).join(' ');
       return token;
     })
     .join(pause);
@@ -100,8 +106,8 @@ export async function phoneVoice(language) {
   return 'en';
 }
 
-// a little slower than normal speech, so the vehicle number is clear
-const RATE = 0.85;
+// normal speed (0.85 sounded too slow)
+const RATE = 1.0;
 
 const LOCALES = { ur: 'ur-PK', hi: 'hi-IN', en: 'en-US' };
 

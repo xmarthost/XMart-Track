@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
-import { api, apiJson } from '../api/server';
+import { createAudioPlayer } from 'expo-audio';
+import { api, apiJson, getBase } from '../api/server';
 import { useApp } from '../state/AppState';
 import { colors } from '../state/status';
 import { Button, Card, Chips, SwitchRow, ui, useContentStyle } from '../components/ui';
@@ -10,6 +11,30 @@ import { VOICE_TYPES, phoneVoice, phoneVoices, speakSample, speakWithVoice, spok
 
 const TYPES_KEY = 'xm.voice';
 const LANG_LABEL = { ur: 'Urdu', hi: 'Hindi', en: 'English' };
+const PROVIDERS = [
+  { value: 'off', label: 'Off (phone voice)' },
+  { value: 'google', label: 'Google' },
+  { value: 'azure', label: 'Microsoft' },
+];
+const GENDER = { female: 'Female', male: 'Male' };
+// a readable name: "ur-PK-UzmaNeural" → "Uzma (Pakistan)", "ur-IN-Chirp3-HD-Charon" → "Charon HD (India)"
+const voiceLabel = (name) => {
+  const parts = String(name).split('-');
+  const country = parts[1] === 'PK' ? 'Pakistan' : parts[1] === 'IN' ? 'India' : parts[1];
+  const rest = parts.slice(2).join(' ').replace(/Neural$/, '').replace(/^Chirp3 HD (.*)$/, '$1 HD');
+  return `${rest} (${country})`;
+};
+let preview = null;
+const playUrl = (url) => {
+  try {
+    preview?.remove();
+  } catch {
+    // already gone
+  }
+  preview = createAudioPlayer({ uri: url });
+  preview.play();
+};
+
 const listOf = (value) => String(value || '').split(/[,\s]+/).filter((t) => t && t !== 'none');
 
 // Voice alerts: the phone speaks important alerts (also when the app is closed).
@@ -33,6 +58,11 @@ export default function VoiceAlerts() {
   // the vehicle whose number the test lines say (administrator)
   const [query, setQuery] = useState('');
   const [vehicle, setVehicle] = useState(null);
+  // online Urdu voices (Google / Microsoft): key stays on the server
+  const [cloud, setCloud] = useState({ provider: 'off', region: '', voice: '', hasKey: false });
+  const [cloudKey, setCloudKey] = useState('');
+  const [cloudVoices, setCloudVoices] = useState([]);
+  const [cloudMessage, setCloudMessage] = useState('');
 
   useEffect(() => {
     api('api/server')
@@ -46,7 +76,17 @@ export default function VoiceAlerts() {
       })
       .catch(() => setServer(null));
     phoneVoices().then(setVoices);
-  }, []);
+    if (admin) {
+      api('api/xmart/voice/cloud')
+        .then((data) => {
+          setCloud(data);
+          if (data.hasKey && data.provider !== 'off') {
+            api('api/xmart/voice/cloud/voices').then((list) => Array.isArray(list) && setCloudVoices(list)).catch(() => {});
+          }
+        })
+        .catch(() => {});
+    }
+  }, [admin]);
   useEffect(() => {
     phoneVoice(language).then(setPhone);
   }, [language]);
@@ -61,10 +101,15 @@ export default function VoiceAlerts() {
     return vehicles.filter((d) => `${d.name} ${d.uniqueId}`.toLowerCase().replace(/[\s-]/g, '').includes(q)).slice(0, 8);
   }, [query, vehicles]);
 
-  const shown = voices.filter((v) => (language === 'en' ? v.lang === 'en' : v.lang !== 'en'));
+  // Urdu voices only (no Hindi voices in the list)
+  const shown = voices.filter((v) => (language === 'en' ? v.lang === 'en' : v.lang === 'ur'));
   const chosenVoice = voices.find((v) => v.id === chosen);
   const name = vehicle?.name;
-  const test = (type) => (chosenVoice ? speakWithVoice(type, chosenVoice, name) : speakSample(type, language, name));
+  const test = (type) => {
+    if (cloudOn && language === 'ur') hearCloud(cloud.voice, type);
+    else if (chosenVoice) speakWithVoice(type, chosenVoice, name);
+    else speakSample(type, language, name);
+  };
 
   // customer: on = follow the administrator's alerts, off = "none"
   const customerOn = own === undefined ? true : own !== 'none' && listOf(own).length > 0;
@@ -83,6 +128,50 @@ export default function VoiceAlerts() {
       setBusy(false);
     }
   };
+
+  const saveCloud = async (changes) => {
+    const next = { ...cloud, ...changes };
+    setCloudMessage('');
+    try {
+      await apiJson('api/xmart/voice/cloud', 'PUT', {
+        provider: next.provider,
+        key: cloudKey.trim(),
+        region: next.region || '',
+        voice: next.voice || '',
+      });
+      const saved = await api('api/xmart/voice/cloud');
+      setCloud(saved);
+      setCloudKey('');
+      if (saved.hasKey && saved.provider !== 'off') {
+        const list = await api('api/xmart/voice/cloud/voices');
+        if (Array.isArray(list)) {
+          setCloudVoices(list);
+          setCloudMessage(list.length ? `${list.length} Urdu voices found. Tap one to hear it.` : 'No Urdu voice found for this key.');
+        }
+      } else {
+        setCloudVoices([]);
+        setCloudMessage(saved.provider === 'off' ? 'Online voices off: phones use their own voice.' : 'Saved. Enter the API key.');
+      }
+    } catch (error) {
+      setCloudMessage(`Not saved: ${error?.message || 'try again'}`);
+    }
+  };
+
+  const hearCloud = async (voiceName, type = 'overspeed') => {
+    setCloudMessage('Making the sound…');
+    try {
+      const result = await apiJson('api/xmart/voice/cloud/preview', 'POST', { vehicle: name || '', type, voice: voiceName });
+      if (!result?.ok) {
+        setCloudMessage(result?.error || 'No sound');
+        return;
+      }
+      setCloudMessage('');
+      playUrl(`${getBase()}/${result.url}`);
+    } catch (error) {
+      setCloudMessage(`No sound: ${error?.message || 'try again'}`);
+    }
+  };
+  const cloudOn = cloud.provider !== 'off' && cloud.hasKey && cloud.voice;
 
   const saveForAll = async (pushToEveryone) => {
     setBusy(true);
@@ -193,6 +282,71 @@ export default function VoiceAlerts() {
         ))}
       </Card>
 
+      <Card
+        title="Online Urdu voices (best quality)"
+        subtitle="Natural Urdu voices, male and female, like station announcements. The server makes the sound once and every phone plays the same voice. Needs an API key from Google Cloud (Text-to-Speech) or Microsoft Azure (Speech); both have a free monthly amount."
+      >
+        <Chips options={PROVIDERS} value={cloud.provider} onChange={(value) => setCloud({ ...cloud, provider: value, voice: '' })} />
+        {cloud.provider !== 'off' ? (
+          <>
+            <TextInput
+              style={[ui.input, { marginTop: 10 }]}
+              placeholder={cloud.hasKey ? 'API key saved (type a new one to change it)' : 'API key'}
+              placeholderTextColor="#94A3B8"
+              value={cloudKey}
+              onChangeText={setCloudKey}
+              secureTextEntry
+              autoCapitalize="none"
+              autoCorrect={false}
+            />
+            {cloud.provider === 'azure' ? (
+              <TextInput
+                style={[ui.input, { marginTop: 8 }]}
+                placeholder="Region of the Speech resource, e.g. centralindia or eastus"
+                placeholderTextColor="#94A3B8"
+                value={cloud.region}
+                onChangeText={(region) => setCloud({ ...cloud, region })}
+                autoCapitalize="none"
+                autoCorrect={false}
+              />
+            ) : null}
+            <View style={{ marginTop: 8 }}>
+              <Button title="Save and load the Urdu voices" onPress={() => saveCloud({})} />
+            </View>
+          </>
+        ) : (
+          <View style={{ marginTop: 8 }}>
+            <Button title="Save (use the phone's own voice)" onPress={() => saveCloud({ provider: 'off' })} />
+          </View>
+        )}
+        {cloud.provider !== 'off'
+          ? cloudVoices.map((v) => (
+              <Pressable
+                key={v.name}
+                onPress={() => {
+                  setCloud({ ...cloud, voice: v.name });
+                  hearCloud(v.name);
+                }}
+                style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 8 }}
+              >
+                <MaterialIcons name={cloud.voice === v.name ? 'radio-button-checked' : 'radio-button-unchecked'} size={22} color={colors.teal} />
+                <View style={{ flex: 1, marginLeft: 10 }}>
+                  <Text style={{ color: colors.text, fontWeight: '600' }}>{voiceLabel(v.name)}</Text>
+                  <Text style={ui.help}>{`${GENDER[v.gender] || v.gender || ''} • ${v.name}`}</Text>
+                </View>
+                <MaterialIcons name="play-circle-outline" size={26} color={colors.teal} />
+              </Pressable>
+            ))
+          : null}
+        {cloud.provider !== 'off' && cloudVoices.length ? (
+          <View style={{ marginTop: 8 }}>
+            <Button title="Use this voice for everyone" onPress={() => saveCloud({})} disabled={!cloud.voice} />
+          </View>
+        ) : null}
+        {cloudMessage ? <Text style={[ui.help, { marginTop: 6 }]}>{cloudMessage}</Text> : null}
+        {cloudOn ? <Text style={[ui.help, { marginTop: 6 }]}>{`In use: ${voiceLabel(cloud.voice)}. Phones without internet at that moment use their own voice.`}</Text> : null}
+      </Card>
+
       <Card title="Language">
         <Chips
           options={[
@@ -208,7 +362,7 @@ export default function VoiceAlerts() {
       </Card>
 
       <Card
-        title="Voice"
+        title={cloudOn ? 'Phone voice (when the online voice is not available)' : 'Phone voice'}
         subtitle="Tap a voice to hear it. Phones that have the same voice use it; others use their own Urdu or Hindi voice. More voices: Settings → Text-to-speech → Google → Install voice data → Urdu."
       >
         <Pressable onPress={() => setChosen('')} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 8 }}>
