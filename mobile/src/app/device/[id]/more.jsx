@@ -7,7 +7,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useApp } from '../../../state/AppState';
 import { colors, formatDateTime } from '../../../state/status';
-import { Button, ui, useContentStyle } from '../../../components/ui';
+import { Button, KeyboardSheet, ui, useContentStyle } from '../../../components/ui';
 import IconBadge from '../../../components/IconBadge';
 import ShareLinkModal from '../../../components/ShareLinkModal';
 import { commandGroups, commandKey, trackerName } from '../../../state/trackerCommands';
@@ -260,6 +260,7 @@ export default function More() {
       </Pressable>}
       <ShareLinkModal device={device} visible={sharing} onClose={() => setSharing(false)} />
       <Modal visible={speedOpen} transparent animationType="slide" onRequestClose={() => setSpeedOpen(false)}>
+        <KeyboardSheet>
         <Pressable style={styles.backdrop} onPress={() => setSpeedOpen(false)} />
         <View style={[styles.sheet, { paddingBottom: 16 + insets.bottom }]}>
           <Text style={styles.cardTitle}>{`Speed limit • ${device.name}`}</Text>
@@ -283,6 +284,7 @@ export default function More() {
           {speedMessage ? <Text style={[ui.help, { color: '#B91C1C' }]}>{speedMessage}</Text> : null}
           <Button title="Save" onPress={saveSpeed} />
         </View>
+        </KeyboardSheet>
       </Modal>
     </ScrollView>
   );

@@ -5,7 +5,6 @@ import {
   KeyboardAvoidingView,
   Linking,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   Share,
@@ -199,7 +198,7 @@ export default function Commands() {
       </ScrollView>
 
       <Modal visible={Boolean(selected)} transparent animationType="slide" onRequestClose={() => setSelected(null)}>
-        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
           <Pressable style={styles.backdrop} onPress={() => setSelected(null)} />
           {selected && (
             <View style={[styles.sheet, { paddingBottom: insets.bottom + 20 }]}>

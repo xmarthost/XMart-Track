@@ -153,7 +153,7 @@ export default function RoadAdmin() {
   };
 
   return (
-    <ScrollView contentContainerStyle={[contentStyle, { padding: 12 }]} keyboardShouldPersistTaps="handled">
+    <ScrollView contentContainerStyle={[contentStyle, { padding: 12 }]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
       <Card title="Road data now" subtitle="Cameras and road points every XMart vehicle is warned about.">
         {stats ? (
           <View style={styles.stats}>

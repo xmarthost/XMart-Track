@@ -1,7 +1,15 @@
-import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '../state/status';
+
+// Bottom sheets / modals with a text field: the sheet moves up above the keyboard on Android and iPhone
+// (inside a Modal Android does not resize the screen for the keyboard, so 'padding' is used on both).
+export const KeyboardSheet = ({ children, style }) => (
+  <KeyboardAvoidingView style={[{ flex: 1 }, style]} behavior="padding">
+    {children}
+  </KeyboardAvoidingView>
+);
 
 export const Card = ({ title, subtitle, children, style }) => (
   <View style={[ui.card, style]}>
