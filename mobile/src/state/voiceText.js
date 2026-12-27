@@ -153,3 +153,10 @@ export function speakWithVoice(type, voice, vehicle) {
   Speech.stop();
   Speech.speak(text, { voice: voice.id, language: voice.language, rate: RATE });
 }
+
+// any sentence (e.g. a road alert sample from the server) in the chosen phone voice, else the phone's Urdu voice
+export function speakText(text, voice) {
+  if (!text) return;
+  Speech.stop();
+  Speech.speak(text, voice ? { voice: voice.id, language: voice.language, rate: RATE } : { language: LOCALES.ur, rate: RATE });
+}

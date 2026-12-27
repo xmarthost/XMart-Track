@@ -27,9 +27,8 @@ class XmVoiceMessagingService : ExpoFirebaseMessagingService() {
   override fun onMessageReceived(remoteMessage: RemoteMessage) {
     val data = remoteMessage.data
     if (data.containsKey("xmSpeakUr") || data.containsKey("xmSpeakEn")) {
-      // road alerts (cameras, speed, police checks): only the phones that drive the car; others: My vehicles
-      val chosen = if (data["xmKind"] == "road") XmVoice.drives(applicationContext, data) else XmVoice.chosen(applicationContext, data)
-      if (chosen) {
+      // every voice alert, road alerts too: only the vehicles chosen on this phone (Voice alerts -> My vehicles)
+      if (XmVoice.chosen(applicationContext, data)) {
         if (!data["xmMapsUrl"].isNullOrBlank()) XmVoice.mapsNotice(applicationContext, data)
         XmVoice.speak(applicationContext, data)
       }
@@ -46,22 +45,6 @@ object XmVoice {
     val user = data["xmUserId"] ?: return true
     return try {
       val file = java.io.File(context.filesDir, "voice-cars.json")
-      if (!file.exists()) return true
-      val all = org.json.JSONObject(file.readText())
-      val ids = all.optJSONArray(user) ?: return true
-      (0 until ids.length()).any { ids.optLong(it) == device }
-    } catch (e: Exception) {
-      true
-    }
-  }
-
-  // road alerts (xmKind = road): the vehicles ticked on this phone as "I drive this car" (road-cars.json, same
-  // format as voice-cars.json). No file or no entry for the account = speak (phones from before road alerts).
-  fun drives(context: Context, data: Map<String, String>): Boolean {
-    val device = data["xmDeviceId"]?.toLongOrNull() ?: return true
-    val user = data["xmUserId"] ?: return true
-    return try {
-      val file = java.io.File(context.filesDir, "road-cars.json")
       if (!file.exists()) return true
       val all = org.json.JSONObject(file.readText())
       val ids = all.optJSONArray(user) ?: return true

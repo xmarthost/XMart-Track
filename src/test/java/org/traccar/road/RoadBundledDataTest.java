@@ -6,6 +6,8 @@ import org.junit.jupiter.api.Test;
 
 import java.io.BufferedInputStream;
 import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.function.Predicate;
 import java.util.zip.GZIPInputStream;
@@ -79,6 +81,19 @@ public class RoadBundledDataTest {
         assertEquals(60, limitOf(w -> named(w, "canal") && !w.link(), 31.4, 31.6));
         assertEquals(60, limitOf(w -> named(w, "jail road"), 31.4, 31.6));
         assertEquals(80, limitOf(w -> named(w, "islamabad expressway") && !w.link(), 33.6, 33.7));
+    }
+
+    @Test
+    public void testTwinCitiesCameras() throws Exception {
+        for (String city : List.of("islamabad", "rawalpindi")) {
+            try (InputStream input = getClass().getClassLoader().getResourceAsStream("road/cameras-" + city + ".csv")) {
+                assertNotNull(input, city);
+                var cameras = RoadCsv.parseCameras(
+                        new InputStreamReader(input, StandardCharsets.UTF_8), city);
+                assertTrue(cameras.size() > 100, city + " " + cameras.size());
+                assertTrue(cameras.stream().allMatch(c -> c.getLatitude() > 33.4 && c.getLatitude() < 33.85), city);
+            }
+        }
     }
 
     @Test

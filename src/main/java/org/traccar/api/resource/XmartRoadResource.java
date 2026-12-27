@@ -547,6 +547,13 @@ public class XmartRoadResource extends BaseResource {
         return Map.of("sent", sent);
     }
 
+    /** for every account: the road alert switches the administrator turned off for everyone (hidden in the app) */
+    @GET
+    @Path("features")
+    public Map<String, Object> features() {
+        return Map.of("off", new ArrayList<>(store.settings().getServerOff()));
+    }
+
     @GET
     @Path("stats")
     public Map<String, Object> stats() throws Exception {

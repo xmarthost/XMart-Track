@@ -115,26 +115,45 @@ public class RoadVoice {
     }
 
     public static Prefs prefs(User user, Set<String> serverOff) {
+        return prefs(user, serverOff, null);
+    }
+
+    /**
+     * An account's road settings; camera mode, alerts per trip and warning time not set on the account come from
+     * the administrator's choice for everyone (server attributes with the same keys), else the defaults.
+     */
+    public static Prefs prefs(User user, Set<String> serverOff, Server server) {
         Set<String> off = list(user.getString(KEY_OFF));
         if (serverOff != null) {
             off.addAll(serverOff);
         }
-        String camera = user.getString(KEY_CAMERA);
+        String camera = setting(user, server, KEY_CAMERA);
         if (!"every".equals(camera) && !"off".equals(camera)) {
             camera = "smart";
         }
         int first = 3;
         int lead = 45;
         try {
-            if (user.hasAttribute(KEY_FIRST)) {
-                first = Math.max(1, Math.min(5, (int) Math.round(Double.parseDouble(user.getString(KEY_FIRST)))));
+            String value = setting(user, server, KEY_FIRST);
+            if (value != null) {
+                first = Math.max(1, Math.min(5, (int) Math.round(Double.parseDouble(value))));
             }
-            if (user.hasAttribute(KEY_LEAD)) {
-                lead = Math.max(20, Math.min(90, (int) Math.round(Double.parseDouble(user.getString(KEY_LEAD)))));
+            value = setting(user, server, KEY_LEAD);
+            if (value != null) {
+                lead = Math.max(20, Math.min(90, (int) Math.round(Double.parseDouble(value))));
             }
         } catch (NumberFormatException ignored) {
         }
         return new Prefs(camera, first, lead, Set.copyOf(off));
+    }
+
+    private static String setting(User user, Server server, String key) {
+        String own = user.getString(key);
+        if (own != null && !own.isBlank()) {
+            return own.trim();
+        }
+        String all = server != null ? server.getString(key) : null;
+        return all != null && !all.isBlank() ? all.trim() : null;
     }
 
     /** quiet hours "22-06" (Asia/Karachi): true inside them */
@@ -190,12 +209,13 @@ public class RoadVoice {
     /** accounts grouped by their road alert settings (accounts without a phone are left out) */
     public List<Group> groups(long deviceId) {
         Set<String> serverOff = serverOff();
+        Server server = cacheManager != null ? cacheManager.getServer() : null;
         Map<Prefs, Set<Long>> result = new LinkedHashMap<>();
         for (User user : accounts(deviceId)) {
             if (!user.hasAttribute("notificationTokens")) {
                 continue;
             }
-            result.computeIfAbsent(prefs(user, serverOff), k -> new TreeSet<>()).add(user.getId());
+            result.computeIfAbsent(prefs(user, serverOff, server), k -> new TreeSet<>()).add(user.getId());
         }
         List<Group> groups = new ArrayList<>();
         result.forEach((prefs, ids) -> groups.add(new Group(prefs, ids)));

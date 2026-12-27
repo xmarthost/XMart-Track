@@ -10,7 +10,7 @@ and formats every part uses, so server, app, web and data can be built at the sa
   load every `road/cameras-*.csv`.
 
 ## Feature keys (`org.traccar.road.RoadFeature`)
-Driver features (spoken only on phones chosen as "I drive this car"):
+Driver features:
 `camera, cameraSpeed, roadLimit, motorway, police, rush, route, usualTrip, seatBelt, newCity, school, breaker, toll,
 railway, danger, fog, closure, longDrive, harsh`
 Owner features (normal voice vehicle choice): `night, maintenance, documents, dailySummary`
@@ -35,11 +35,7 @@ plus:
 - `xmTitle`: short title for a visible notification (only sent with `xmMapsUrl`)
 
 Phone rule (Android `XmVoiceMessagingService.kt`):
-- `xmKind == road`: speak only if this phone chose the vehicle as "I drive this car": file `road-cars.json` in the
-  app's files dir, `{ "<userId>": [deviceId, ...] }`. No file or no entry for the user = speak (old phones).
-  The app writes the entry on login / when the Voice Alerts screen opens: default = all the account's vehicles if it
-  has 1 or 2, else an empty list (the user then picks).
-- `xmKind == owner` or missing: the existing `voice-cars.json` rule.
+- Every voice alert, road and owner too (v2.42.0): the `voice-cars.json` rule (Voice Alerts -> My vehicles).
 - With `xmMapsUrl`: also show a notification with a button "Google Maps" that opens the link.
 
 ## REST API `/api/xmart/road` (`XmartRoadResource`, server-API part)

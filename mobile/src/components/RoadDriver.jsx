@@ -3,14 +3,15 @@ import { AppState as RNAppState } from 'react-native';
 import * as Location from 'expo-location';
 import { useApp } from '../state/AppState';
 import { logInfo } from '../state/log';
-import { ensureRoadCars, loadDriverMode, loadRoadCars, onRoadChange, roadApi } from '../api/road';
+import { loadDriverMode, onRoadChange, roadApi } from '../api/road';
+import { loadVoiceCars } from '../state/snapshot';
 
 const SEND_EVERY_MS = 2000;
 
 // Mounted once in the root layout, draws nothing.
-// 1. After login: writes this phone's default "I drive this car" choice (road-cars.json) if there is none yet.
-// 2. Driver mode: while the app is on the screen, the switch is on and exactly one car is ticked under
-//    "I drive this car", this phone's GPS goes to the server (at most every 2 s) so road alerts are on time.
+// Driver mode: while the app is on the screen, the switch is on and this phone follows exactly one car (Voice alerts
+// -> My vehicles, or the account has one car), this phone's GPS goes to the server (at most every 2 s) so road
+// alerts are on time.
 export default function RoadDriver() {
   const { user, devices } = useApp();
   const [active, setActive] = useState(RNAppState.currentState === 'active');
@@ -26,9 +27,10 @@ export default function RoadDriver() {
     if (!user?.id || !count) return undefined;
     let alive = true;
     const read = async () => {
-      await ensureRoadCars(user.id, Object.keys(devices).map(Number)).catch(() => null);
-      const [on, ids] = await Promise.all([loadDriverMode(), loadRoadCars(user.id)]);
-      if (alive) setSetup({ on, deviceId: on && ids?.length === 1 ? ids[0] : null });
+      const [on, chosen] = await Promise.all([loadDriverMode(), loadVoiceCars(user.id).catch(() => null)]);
+      const all = Object.keys(devices || {}).map(Number);
+      const ids = Array.isArray(chosen) && chosen.length ? chosen.map(Number) : all;
+      if (alive) setSetup({ on, deviceId: on && ids.length === 1 ? ids[0] : null });
     };
     read();
     const stop = onRoadChange(read);
@@ -37,7 +39,7 @@ export default function RoadDriver() {
       stop();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.id, count]);
+  }, [user?.id, count, active]);
 
   const last = useRef(0);
   const sending = useRef(false);

@@ -200,11 +200,15 @@ grep -a "353701092411038" /opt/xmart-track/logs/tracker-server.log | tail -50
   settings with the traffic key, chmod 600), `RoadTraffic` (fleet speeds, TomTom optional, monthly cap 0 = no paid
   calls), `RoadTrips` (usual destinations), `RoadOwnerAlerts` (scheduler: night, maintenance, documents, daily
   summary), `RoadWeather` (fog on M-2 via Open-Meteo). API `api/resource/XmartRoadResource` at `/api/xmart/road`.
-- Bundled data `src/main/resources/road/` (cameras CSV per city, OSM roads / points / city areas, speed table);
+- Bundled data `src/main/resources/road/` (cameras CSV per city: Lahore 183, Islamabad 148, Rawalpindi 176 (v2.42.0,
+  from `docs/research/islamabad-safe-city-cameras.csv`; 90 unsure in `islamabad-unsure-cameras.csv`, not loaded), OSM roads / points / city areas, speed table);
   regenerate with `docs/research/road-data/build_road_data.py`. New city cameras: add `road/cameras-<city>.csv`
   or import the CSV on the web page (new data version, one click back).
-- App: Voice Alerts -> Road alerts (switches = user attributes `xm.road.*`), "I drive this car" (files/road-cars.json,
-  read by the Kotlin voice service for xmKind=road), driver mode (`components/RoadDriver.jsx`), map buttons
+- App (v2.42.0): Voice Alerts = one list of switches, vehicle alerts + road alerts (customer: user attributes `xm.voice`,
+  `xm.road.off`; admin: server `xm.voice.default` + road settings `serverOff`, customers do not see those, GET
+  `/api/xmart/road/features`). Road alerts follow My vehicles (voice-cars.json) like every voice alert ("I drive this
+  car" removed). Camera mode / first / lead: server attributes `xm.road.camera|first|lead` (a user attribute still wins).
+  Admin speaker per row = `/api/xmart/voice/cloud/preview` (road keys too; returns the text and the AI error). Driver mode (`components/RoadDriver.jsx`), map buttons
   (`components/RoadMapButtons.jsx`), admin screen `app/road-admin.jsx`. Location features are hidden in the Play
   build (`LOCATION_FEATURES` in `api/road.js`, owner's choice). Web: Settings -> Road alerts (`settings/RoadAlertsPage.jsx`).
 - Tests: `src/test/java/org/traccar/road/` incl. `RoadRealTripTest` (15 km Lahore drive on the real data, 22 cameras ->

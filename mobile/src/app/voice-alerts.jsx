@@ -1,18 +1,24 @@
 import { useEffect, useMemo, useState } from 'react';
+import { router } from 'expo-router';
 import { Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { createAudioPlayer } from 'expo-audio';
 import { api, apiJson, getBase } from '../api/server';
 import { useApp } from '../state/AppState';
 import { colors } from '../state/status';
-import { Button, Card, Chips, Field, SwitchRow, ui, useContentStyle } from '../components/ui';
+import { Button, Card, Chips, SwitchRow, ui, useContentStyle } from '../components/ui';
 import { isAdmin } from '../state/role';
 import VoiceCars from '../components/VoiceCars';
-import RoadAlerts from '../components/RoadAlerts';
-import { ALL_TYPES, VOICE_TYPES, phoneVoice, phoneVoices, speakSample, speakWithVoice, spoken } from '../state/voiceText';
+import { LOCATION_FEATURES, ROAD_GROUPS, loadDriverMode, roadApi, saveDriverMode } from '../api/road';
+import { ALL_TYPES, VOICE_TYPES, phoneVoice, phoneVoices, speakSample, speakText, speakWithVoice, spoken } from '../state/voiceText';
 
 const TYPES_KEY = 'xm.voice';
-const LANG_LABEL = { ur: 'Urdu', hi: 'Hindi', en: 'English' };
+const CAMERA_MODES = [
+  { value: 'smart', label: 'Smart' },
+  { value: 'every', label: 'Every camera' },
+  { value: 'off', label: 'Off' },
+];
+const ROAD_KEYS = new Set(ROAD_GROUPS.flatMap((g) => g.items.map((i) => i.key)));
 const PROVIDERS = [
   { value: 'off', label: 'Off (phone voice)' },
   { value: 'elevenlabs', label: 'ElevenLabs AI' },
@@ -48,9 +54,27 @@ const playUrl = (url) => {
 
 const listOf = (value) => String(value || '').split(/[,\s]+/).filter((t) => t && t !== 'none');
 
-// Voice alerts: the phone speaks important alerts (also when the app is closed).
-// The administrator sets everything for all accounts here: which alerts, language, the voice, on / off for
-// everyone, and can try each line with a real vehicle's number. A customer only switches it on or off.
+const Row = ({ label, value, onChange, speaker, disabled, onTest, note }) => (
+  <View>
+    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+      <View style={{ flex: 1 }}>
+        <SwitchRow label={label} value={value} onValueChange={onChange} disabled={disabled} />
+      </View>
+      {speaker ? (
+        <Pressable onPress={() => onTest(speaker)} hitSlop={6} style={{ padding: 6, marginLeft: 2 }} accessibilityLabel={`Hear ${label}`}>
+          <MaterialIcons name="volume-up" size={20} color={colors.teal} />
+        </Pressable>
+      ) : null}
+    </View>
+    {speaker && note?.key === speaker && note.text ? <Text style={[ui.help, { marginBottom: 4 }]}>{note.text}</Text> : null}
+  </View>
+);
+const Heading = ({ title }) => <Text style={[ui.label, { marginTop: 12, marginBottom: 2, color: colors.muted }]}>{title}</Text>;
+
+// Voice alerts: the phone speaks important alerts (also when the app is closed), Urdu only.
+// Customer: My vehicles + one list of switches (vehicle alerts and road alerts). Nothing else.
+// Administrator: the same list for all accounts with a speaker per alert (plays the AI voice), the voices,
+// the road options and the road data.
 export default function VoiceAlerts() {
   const { user, setUser, devices, fleet } = useApp();
   const contentStyle = useContentStyle();
@@ -60,7 +84,7 @@ export default function VoiceAlerts() {
   const [server, setServer] = useState(null);
   const [defaults, setDefaults] = useState([]);
   const [allOff, setAllOff] = useState(false);
-  const [language, setLanguage] = useState('ur');
+  const language = 'ur';
   const [voices, setVoices] = useState([]);
   const [chosen, setChosen] = useState('');
   const [phone, setPhone] = useState(null);
@@ -74,6 +98,14 @@ export default function VoiceAlerts() {
   const [cloudKey, setCloudKey] = useState('');
   const [cloudVoices, setCloudVoices] = useState([]);
   const [cloudMessage, setCloudMessage] = useState('');
+  const [pickCloud, setPickCloud] = useState(false);
+  const [pickPhone, setPickPhone] = useState(false);
+  // road alerts: switched off for everyone (administrator, road settings file) and the server road options
+  const [roadOffAll, setRoadOffAll] = useState(new Set());
+  const [roadSettings, setRoadSettings] = useState(null);
+  const [roadServer, setRoadServer] = useState({ camera: 'smart', first: 3, lead: 45 });
+  const [driver, setDriver] = useState(false);
+  const [testNote, setTestNote] = useState({ key: '', text: '' });
 
   useEffect(() => {
     api('api/server')
@@ -82,12 +114,28 @@ export default function VoiceAlerts() {
         const a = data.attributes || {};
         setDefaults(a['xm.voice.default'] === undefined ? ALL_TYPES : listOf(a['xm.voice.default']));
         setAllOff(Boolean(a['xm.voice.off']));
-        setLanguage(a['xm.voice.language'] === 'en' ? 'en' : 'ur');
+        setRoadServer({
+          camera: a['xm.road.camera'] || 'smart',
+          first: Number(a['xm.road.first'] || 3),
+          lead: Number(a['xm.road.lead'] || 45),
+        });
         setChosen(a['xm.voice.name'] || '');
       })
       .catch(() => setServer(null));
     phoneVoices().then(setVoices);
+    roadApi
+      .features()
+      .then((data) => setRoadOffAll(new Set(data?.off || [])))
+      .catch(() => {});
     if (admin) {
+      roadApi
+        .settings()
+        .then((data) => {
+          setRoadSettings(data);
+          setRoadOffAll(new Set(data?.serverOff || []));
+        })
+        .catch(() => {});
+      loadDriverMode().then(setDriver);
       api('api/xmart/voice/cloud')
         .then((data) => {
           setCloud(data);
@@ -100,7 +148,7 @@ export default function VoiceAlerts() {
   }, [admin]);
   useEffect(() => {
     phoneVoice(language).then(setPhone);
-  }, [language]);
+  }, []);
 
   const vehicles = useMemo(() => {
     const all = { ...(fleet?.devices || {}), ...(devices || {}) };
@@ -113,13 +161,35 @@ export default function VoiceAlerts() {
   }, [query, vehicles]);
 
   // Urdu voices only (no Hindi voices in the list)
-  const shown = voices.filter((v) => (language === 'en' ? v.lang === 'en' : v.lang === 'ur'));
+  const shown = voices.filter((v) => v.lang === 'ur');
   const chosenVoice = voices.find((v) => v.id === chosen);
   const name = vehicle?.name;
-  const test = (type) => {
-    if (cloudOn && language === 'ur') hearCloud(cloud.voice, type);
-    else if (chosenVoice) speakWithVoice(type, chosenVoice, name);
+  const phoneSpeak = (type) => {
+    if (chosenVoice) speakWithVoice(type, chosenVoice, name);
     else speakSample(type, language, name);
+  };
+  // the speaker of one alert row: the selected AI voice from the server; the phone voice only when there is none
+  const test = async (type) => {
+    const road = ROAD_KEYS.has(type);
+    if (!cloudOn && !road) {
+      phoneSpeak(type);
+      return;
+    }
+    setTestNote({ key: type, text: cloudOn ? 'Making the sound…' : '' });
+    try {
+      const result = await apiJson('api/xmart/voice/cloud/preview', 'POST', { vehicle: name || '', type, voice: cloudOn ? cloud.voice : '' });
+      if (result?.ok) {
+        playUrl(`${getBase()}/${result.url}`);
+        setTestNote({ key: '', text: '' });
+        return;
+      }
+      if (road) speakText(result?.text, chosenVoice);
+      else phoneSpeak(type);
+      setTestNote({ key: type, text: cloudOn ? `Phone voice used. ${result?.error || ''}`.trim() : '' });
+    } catch (error) {
+      if (!road) phoneSpeak(type);
+      setTestNote({ key: type, text: `No sound from the server: ${error?.message || 'try again'}` });
+    }
   };
 
   // customer: each alert type on / off. No own choice = the administrator's choice (all on by default).
@@ -130,6 +200,26 @@ export default function VoiceAlerts() {
     setMessage('');
     try {
       const attributes = { ...user.attributes, [TYPES_KEY]: next.length ? next.join(',') : 'none' };
+      setUser(await apiJson(`api/users/${user.id}`, 'PUT', { ...user, attributes }));
+    } catch (error) {
+      setMessage(`Not saved: ${error?.message || 'try again'}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // customer: road alerts off for this account (user attribute xm.road.off)
+  const roadOff = new Set(listOf(user?.attributes?.['xm.road.off']));
+  const setRoadFeature = async (key, on) => {
+    const next = new Set(roadOff);
+    if (on) next.delete(key);
+    else next.add(key);
+    setBusy(true);
+    setMessage('');
+    try {
+      const attributes = { ...user.attributes };
+      if (next.size) attributes['xm.road.off'] = [...next].join(',');
+      else delete attributes['xm.road.off'];
       setUser(await apiJson(`api/users/${user.id}`, 'PUT', { ...user, attributes }));
     } catch (error) {
       setMessage(`Not saved: ${error?.message || 'try again'}`);
@@ -193,9 +283,17 @@ export default function VoiceAlerts() {
       };
       put('xm.voice.default', defaults.join(','));
       put('xm.voice.off', allOff || undefined);
-      put('xm.voice.language', language);
+      put('xm.voice.language', 'ur');
       put('xm.voice.name', chosenVoice?.id);
+      put('xm.road.camera', roadServer.camera === 'smart' ? undefined : roadServer.camera);
+      put('xm.road.first', roadServer.first === 3 ? undefined : String(roadServer.first));
+      put('xm.road.lead', roadServer.lead === 45 ? undefined : String(roadServer.lead));
       setServer(await apiJson('api/server', 'PUT', { ...server, attributes }));
+      if (roadSettings) {
+        const next = { ...roadSettings, serverOff: [...roadOffAll] };
+        await roadApi.saveSettings(next);
+        setRoadSettings(next);
+      }
       // the administrator's own account follows the same settings
       if (own !== undefined) {
         const mine = { ...user.attributes };
@@ -217,6 +315,11 @@ export default function VoiceAlerts() {
     }
   };
 
+  // the road alerts of the list: for a customer only those the administrator left on
+  const roadGroups = ROAD_GROUPS.map((g) => ({ ...g, items: admin ? g.items : g.items.filter((i) => !roadOffAll.has(i.key)) })).filter(
+    (g) => g.items.length,
+  );
+
   if (!admin) {
     return (
       <ScrollView contentContainerStyle={[contentStyle, { padding: 12 }]} keyboardShouldPersistTaps="handled">
@@ -225,35 +328,41 @@ export default function VoiceAlerts() {
           title="Voice alerts"
           subtitle={
             Platform.OS === 'ios'
-              ? 'The phone speaks important alerts out loud (overspeed, geofence, engine, alarms) while XMart Track is open. Closed: you get the normal alert notification.'
-              : 'The phone speaks important alerts out loud (overspeed, geofence, engine, alarms), also when XMart Track is closed.'
+              ? 'Spoken out loud while XMart Track is open. Closed: you get the normal notification.'
+              : 'Spoken out loud, also when XMart Track is closed.'
           }
         >
           {server && allOff ? (
             <Text style={ui.help}>Voice alerts are switched off for all accounts at the moment.</Text>
           ) : (
-            VOICE_TYPES.map((type) => (
-              <View key={type.key} style={{ flexDirection: 'row', alignItems: 'center' }}>
-                <View style={{ flex: 1 }}>
-                  <SwitchRow label={type.label} value={mine.includes(type.key)} onValueChange={(on) => setCustomerType(type.key, on)} disabled={busy} />
+            <>
+              <Heading title="Vehicle" />
+              {VOICE_TYPES.map((type) => (
+                <Row key={type.key} label={type.label} value={mine.includes(type.key)} onChange={(on) => setCustomerType(type.key, on)} disabled={busy} />
+              ))}
+              {roadGroups.map((group) => (
+                <View key={group.key}>
+                  <Heading title={group.title} />
+                  {group.items.map((item) => (
+                    <Row key={item.key} label={item.label} value={!roadOff.has(item.key)} onChange={(on) => setRoadFeature(item.key, on)} disabled={busy} />
+                  ))}
                 </View>
-                <Pressable onPress={() => speakSample(type.key, language)} style={{ padding: 8, marginLeft: 4 }} accessibilityLabel={`Hear ${type.label}`}>
-                  <MaterialIcons name="volume-up" size={24} color={colors.teal} />
-                </Pressable>
-              </View>
-            ))
+              ))}
+            </>
           )}
           {message ? <Text style={[ui.help, { marginTop: 6 }]}>{message}</Text> : null}
         </Card>
-        <RoadAlerts user={user} setUser={setUser} devices={devices} admin={false} />
       </ScrollView>
     );
   }
 
+  const cloudName = cloudOn ? voiceLabel(cloud.voice, cloudVoices.find((v) => v.name === cloud.voice)?.label) : '';
+  const phoneIndex = shown.findIndex((v) => v.id === chosen);
+
   return (
     <ScrollView contentContainerStyle={[contentStyle, { padding: 12 }]} keyboardShouldPersistTaps="handled">
       <VoiceCars user={user} devices={devices} />
-      <Card title="Try with a vehicle" subtitle="Choose a vehicle, then tap a speaker below to hear exactly how its number is spoken.">
+      <Card title="Try with a vehicle" subtitle="Choose a vehicle, then tap a speaker below to hear how its number is spoken.">
         <View style={[ui.input, { flexDirection: 'row', alignItems: 'center' }]}>
           <MaterialIcons name="search" size={20} color={colors.muted} />
           <TextInput
@@ -278,148 +387,207 @@ export default function VoiceAlerts() {
             <Text style={{ marginLeft: 8, color: colors.text, fontWeight: '600' }}>{d.name}</Text>
           </Pressable>
         ))}
-        <Text style={[ui.help, { marginTop: 6 }]}>
-          {`Spoken as: ${spoken(vehicle?.name || 'LEA-4521', phone === 'hi' ? 'hi' : phone === 'en' ? 'en' : 'ur')}`}
-        </Text>
+        <Text style={[ui.help, { marginTop: 6 }]}>{`Spoken as: ${spoken(vehicle?.name || 'LEA-4521', phone === 'hi' ? 'hi' : 'ur')}`}</Text>
       </Card>
 
-      <Card title="For all accounts" subtitle="Every customer hears these alerts. A customer can only switch them off for their own account.">
+      <Card title="Alerts for all accounts" subtitle="Customers see only these switches (and can turn them off for their own account). Tap a speaker to hear an alert once.">
         <SwitchRow label="Voice alerts on for everyone" value={!allOff} onValueChange={(on) => setAllOff(!on)} />
+        <Heading title="Vehicle" />
         {VOICE_TYPES.map((type) => (
-          <View key={type.key} style={{ flexDirection: 'row', alignItems: 'center' }}>
-            <View style={{ flex: 1 }}>
-              <SwitchRow
-                label={type.label}
-                value={defaults.includes(type.key)}
-                onValueChange={(on) => setDefaults(on ? [...new Set([...defaults, type.key])] : defaults.filter((t) => t !== type.key))}
+          <Row
+            key={type.key}
+            label={type.label}
+            value={defaults.includes(type.key)}
+            onChange={(on) => setDefaults(on ? [...new Set([...defaults, type.key])] : defaults.filter((t) => t !== type.key))}
+            speaker={type.key}
+            onTest={test}
+            note={testNote}
+          />
+        ))}
+        {roadGroups.map((group) => (
+          <View key={group.key}>
+            <Heading title={group.title} />
+            {group.items.map((item) => (
+              <Row
+                key={item.key}
+                label={item.label}
+                value={!roadOffAll.has(item.key)}
+                onChange={(on) => {
+                  const next = new Set(roadOffAll);
+                  if (on) next.delete(item.key);
+                  else next.add(item.key);
+                  setRoadOffAll(next);
+                }}
+                speaker={item.key}
+                onTest={test}
+                note={testNote}
+                disabled={!roadSettings}
               />
-            </View>
-            <Pressable onPress={() => test(type.key)} style={{ padding: 8, marginLeft: 4 }} accessibilityLabel={`Test ${type.label}`}>
-              <MaterialIcons name="volume-up" size={24} color={colors.teal} />
-            </Pressable>
+            ))}
           </View>
         ))}
       </Card>
 
-      <Card
-        title="Online Urdu voices (best quality)"
-        subtitle="AI Urdu voices, male and female, that sound like a real announcer. The server makes the sound once and every phone plays the same voice. Needs an API key of the service (paid by use; most have a free monthly amount)."
-      >
-        <Chips options={PROVIDERS} value={cloud.provider} onChange={(value) => setCloud({ ...cloud, provider: value, voice: '' })} />
-        {cloud.provider !== 'off' ? (
-          <>
-            <Text style={[ui.help, { marginTop: 8 }]}>{`Key: ${WHERE[cloud.provider] || ''}`}</Text>
-            <TextInput
-              style={[ui.input, { marginTop: 10 }]}
-              placeholder={cloud.hasKey ? 'API key saved (type a new one to change it)' : 'API key'}
-              placeholderTextColor="#94A3B8"
-              value={cloudKey}
-              onChangeText={setCloudKey}
-              secureTextEntry
-              autoCapitalize="none"
-              autoCorrect={false}
+      <Card title="Road alert options" subtitle="For all accounts.">
+        <Text style={ui.label}>Safe City cameras</Text>
+        <Chips options={CAMERA_MODES} value={roadServer.camera} onChange={(camera) => setRoadServer({ ...roadServer, camera })} />
+        <Text style={ui.help}>Smart: the first cameras of a trip and every camera when over speed.</Text>
+        <Text style={[ui.label, { marginTop: 10 }]}>Camera warnings per trip (Smart)</Text>
+        <Chips options={[1, 2, 3, 4, 5].map((n) => ({ value: n, label: String(n) }))} value={roadServer.first} onChange={(first) => setRoadServer({ ...roadServer, first })} />
+        <Text style={[ui.label, { marginTop: 10 }]}>Warn before a camera</Text>
+        <Chips options={[30, 45, 60].map((n) => ({ value: n, label: `${n} s` }))} value={roadServer.lead} onChange={(lead) => setRoadServer({ ...roadServer, lead })} />
+        {LOCATION_FEATURES ? (
+          <View style={{ marginTop: 6 }}>
+            <SwitchRow
+              label="Driver mode (this phone's GPS while the app is open)"
+              value={driver}
+              onValueChange={async (on) => {
+                setDriver(on);
+                await saveDriverMode(on);
+              }}
             />
-            {cloud.provider === 'azure' ? (
-              <TextInput
-                style={[ui.input, { marginTop: 8 }]}
-                placeholder="Region of the Speech resource, e.g. centralindia or eastus"
-                placeholderTextColor="#94A3B8"
-                value={cloud.region}
-                onChangeText={(region) => setCloud({ ...cloud, region })}
-                autoCapitalize="none"
-                autoCorrect={false}
-              />
-            ) : null}
-            <View style={{ marginTop: 8 }}>
-              <Button title="Save and load the Urdu voices" onPress={() => saveCloud({})} />
-            </View>
-          </>
-        ) : (
-          <View style={{ marginTop: 8 }}>
-            <Button title="Save (use the phone's own voice)" onPress={() => saveCloud({ provider: 'off' })} />
+            <Text style={ui.help}>Only for one vehicle: choose exactly one under My vehicles.</Text>
           </View>
+        ) : null}
+      </Card>
+
+      <Card title="Online Urdu AI voice" subtitle={cloudOn && !pickCloud ? undefined : 'The server makes the sound and every phone plays the same AI voice. Needs the API key of the service.'}>
+        {cloudOn && !pickCloud ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <MaterialIcons name="record-voice-over" size={22} color={colors.teal} />
+            <View style={{ flex: 1, marginLeft: 10 }}>
+              <Text style={{ color: colors.text, fontWeight: '600' }}>{cloudName}</Text>
+              <Text style={ui.help}>{PROVIDERS.find((p) => p.value === cloud.provider)?.label}</Text>
+            </View>
+            <Button title="Change" outline onPress={() => setPickCloud(true)} />
+          </View>
+        ) : (
+          <>
+            <Chips options={PROVIDERS} value={cloud.provider} onChange={(value) => setCloud({ ...cloud, provider: value, voice: '' })} />
+            {cloud.provider !== 'off' ? (
+              <>
+                <Text style={[ui.help, { marginTop: 8 }]}>{`Key: ${WHERE[cloud.provider] || ''}`}</Text>
+                <TextInput
+                  style={[ui.input, { marginTop: 10 }]}
+                  placeholder={cloud.hasKey ? 'API key saved (type a new one to change it)' : 'API key'}
+                  placeholderTextColor="#94A3B8"
+                  value={cloudKey}
+                  onChangeText={setCloudKey}
+                  secureTextEntry
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+                {cloud.provider === 'azure' ? (
+                  <TextInput
+                    style={[ui.input, { marginTop: 8 }]}
+                    placeholder="Region of the Speech resource, e.g. centralindia or eastus"
+                    placeholderTextColor="#94A3B8"
+                    value={cloud.region}
+                    onChangeText={(region) => setCloud({ ...cloud, region })}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                  />
+                ) : null}
+                <View style={{ marginTop: 8 }}>
+                  <Button title="Save and load the Urdu voices" onPress={() => saveCloud({})} />
+                </View>
+              </>
+            ) : (
+              <View style={{ marginTop: 8 }}>
+                <Button title="Save (use the phone's own voice)" onPress={() => saveCloud({ provider: 'off' })} />
+              </View>
+            )}
+            {cloud.provider !== 'off'
+              ? cloudVoices.map((v) => (
+                  <Pressable
+                    key={v.name}
+                    onPress={() => {
+                      setCloud({ ...cloud, voice: v.name });
+                      hearCloud(v.name);
+                    }}
+                    style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 8 }}
+                  >
+                    <MaterialIcons name={cloud.voice === v.name ? 'radio-button-checked' : 'radio-button-unchecked'} size={22} color={colors.teal} />
+                    <View style={{ flex: 1, marginLeft: 10 }}>
+                      <Text style={{ color: colors.text, fontWeight: '600' }}>{voiceLabel(v.name, v.label)}</Text>
+                      <Text style={ui.help}>{GENDER[v.gender] || v.gender || 'Urdu'}</Text>
+                    </View>
+                    <MaterialIcons name="play-circle-outline" size={26} color={colors.teal} />
+                  </Pressable>
+                ))
+              : null}
+            {cloud.provider !== 'off' && cloudVoices.length ? (
+              <View style={{ marginTop: 8 }}>
+                <Button
+                  title="Use this voice for everyone"
+                  onPress={async () => {
+                    await saveCloud({});
+                    setPickCloud(false);
+                  }}
+                  disabled={!cloud.voice}
+                />
+              </View>
+            ) : null}
+          </>
         )}
-        {cloud.provider !== 'off'
-          ? cloudVoices.map((v) => (
+        {cloudMessage ? <Text style={[ui.help, { marginTop: 6 }]}>{cloudMessage}</Text> : null}
+      </Card>
+
+      <Card title={cloudOn ? 'Phone voice (when the AI voice is not available)' : 'Phone voice'}>
+        {!pickPhone ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <MaterialIcons name="phone-android" size={22} color={colors.teal} />
+            <Text style={{ flex: 1, marginLeft: 10, color: colors.text, fontWeight: '600' }}>
+              {chosenVoice ? `Urdu voice ${phoneIndex + 1}` : 'Phone default'}
+            </Text>
+            <Button title="Change" outline onPress={() => setPickPhone(true)} />
+          </View>
+        ) : (
+          <>
+            <Text style={ui.help}>Tap a voice to hear it. More voices: Settings → Text-to-speech → Google → Install voice data → Urdu.</Text>
+            <Pressable
+              onPress={() => {
+                setChosen('');
+                setPickPhone(false);
+              }}
+              style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 8 }}
+            >
+              <MaterialIcons name={!chosenVoice ? 'radio-button-checked' : 'radio-button-unchecked'} size={22} color={colors.teal} />
+              <Text style={{ marginLeft: 10, color: colors.text, fontWeight: '600' }}>Phone default</Text>
+            </Pressable>
+            {shown.map((v, index) => (
               <Pressable
-                key={v.name}
+                key={v.id}
                 onPress={() => {
-                  setCloud({ ...cloud, voice: v.name });
-                  hearCloud(v.name);
+                  setChosen(v.id);
+                  speakWithVoice('overspeed', v, name);
+                  setPickPhone(false);
                 }}
                 style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 8 }}
               >
-                <MaterialIcons name={cloud.voice === v.name ? 'radio-button-checked' : 'radio-button-unchecked'} size={22} color={colors.teal} />
+                <MaterialIcons name={chosen === v.id ? 'radio-button-checked' : 'radio-button-unchecked'} size={22} color={colors.teal} />
                 <View style={{ flex: 1, marginLeft: 10 }}>
-                  <Text style={{ color: colors.text, fontWeight: '600' }}>{voiceLabel(v.name, v.label)}</Text>
-                  <Text style={ui.help}>{GENDER[v.gender] || v.gender || 'Urdu'}</Text>
+                  <Text style={{ color: colors.text, fontWeight: '600' }}>{`Urdu voice ${index + 1}`}</Text>
+                  <Text style={ui.help} numberOfLines={1}>{`${v.language} • ${/network/i.test(v.id) ? 'needs internet' : 'works offline'}`}</Text>
                 </View>
                 <MaterialIcons name="play-circle-outline" size={26} color={colors.teal} />
               </Pressable>
-            ))
-          : null}
-        {cloud.provider !== 'off' && cloudVoices.length ? (
-          <View style={{ marginTop: 8 }}>
-            <Button title="Use this voice for everyone" onPress={() => saveCloud({})} disabled={!cloud.voice} />
-          </View>
-        ) : null}
-        {cloudMessage ? <Text style={[ui.help, { marginTop: 6 }]}>{cloudMessage}</Text> : null}
-        {cloudOn ? <Text style={[ui.help, { marginTop: 6 }]}>{`In use: ${voiceLabel(cloud.voice, cloudVoices.find((v) => v.name === cloud.voice)?.label)}. Phones without internet at that moment use their own voice.`}</Text> : null}
+            ))}
+            {!shown.length ? <Text style={ui.help}>No Urdu voice found on this phone.</Text> : null}
+          </>
+        )}
       </Card>
 
-      <Card title="Language">
-        <Chips
-          options={[
-            { value: 'ur', label: 'Urdu' },
-            { value: 'en', label: 'English' },
-          ]}
-          value={language}
-          onChange={(value) => {
-            setLanguage(value);
-            setChosen('');
-          }}
-        />
-      </Card>
-
-      <Card
-        title={cloudOn ? 'Phone voice (when the online voice is not available)' : 'Phone voice'}
-        subtitle="Tap a voice to hear it. Phones that have the same voice use it; others use their own Urdu or Hindi voice. More voices: Settings → Text-to-speech → Google → Install voice data → Urdu."
-      >
-        <Pressable onPress={() => setChosen('')} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 8 }}>
-          <MaterialIcons name={!chosenVoice ? 'radio-button-checked' : 'radio-button-unchecked'} size={22} color={colors.teal} />
-          <Text style={{ marginLeft: 10, color: colors.text, fontWeight: '600' }}>Phone default</Text>
-        </Pressable>
-        {shown.map((v, index) => (
-          <Pressable
-            key={v.id}
-            onPress={() => {
-              setChosen(v.id);
-              speakWithVoice('overspeed', v, name);
-            }}
-            style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 8 }}
-          >
-            <MaterialIcons name={chosen === v.id ? 'radio-button-checked' : 'radio-button-unchecked'} size={22} color={colors.teal} />
-            <View style={{ flex: 1, marginLeft: 10 }}>
-              <Text style={{ color: colors.text, fontWeight: '600' }}>{`${LANG_LABEL[v.lang]} voice ${index + 1}`}</Text>
-              <Text style={ui.help} numberOfLines={1}>{`${v.language} • ${/network/i.test(v.id) ? 'needs internet' : 'works offline'}`}</Text>
-            </View>
-            <MaterialIcons name="play-circle-outline" size={26} color={colors.teal} />
-          </Pressable>
-        ))}
-        {!shown.length ? <Text style={ui.help}>No voice for this language found on this phone.</Text> : null}
-      </Card>
-
-      <View style={{ gap: 8 }}>
-        <Button title={busy ? 'Saving…' : 'Save for all accounts'} onPress={() => saveForAll(false)} disabled={busy || !server} />
-        <Button title="Push to everyone now (also those who switched off)" onPress={() => saveForAll(true)} disabled={busy || !server} />
+      <Button title={busy ? 'Saving…' : 'Save for all accounts'} onPress={() => saveForAll(false)} disabled={busy || !server} />
+      <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 8, gap: 10 }}>
+        <Text style={[ui.help, { flex: 1 }]}>Customers who switched alerts off keep them off. To switch them on again for everyone:</Text>
+        <Button title="Push to all" icon="campaign" outline onPress={() => saveForAll(true)} disabled={busy || !server} />
       </View>
       {message ? <Text style={[ui.help, { marginTop: 8, textAlign: 'center' }]}>{message}</Text> : null}
-      <Text style={[ui.help, { marginTop: 8 }]}>
-        Alerts are spoken only for notifications an account receives. Overspeed needs a speed limit, geofence alerts a geofence.
-      </Text>
-      <View style={{ marginTop: 12 }}>
-        <RoadAlerts user={user} setUser={setUser} devices={devices} admin />
-      </View>
+
+      <Card title="Road data" subtitle="Cameras, police reports, road closed / fog messages." style={{ marginTop: 12 }}>
+        <Button title="Open road data" icon="admin-panel-settings" outline onPress={() => router.push('/road-admin')} />
+      </Card>
     </ScrollView>
   );
 }

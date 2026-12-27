@@ -145,6 +145,13 @@ public class XmartCloudVoice {
     }
 
     /** the MP3 of the sentence (made once, then taken from the cache); returns its name or null */
+    private volatile String lastError;
+
+    /** why the last sound could not be made (shown on the admin's test button), null when unknown */
+    public String lastError() {
+        return lastError;
+    }
+
     public String synthesize(String text) {
         return synthesize(text, null);
     }
@@ -176,6 +183,7 @@ public class XmartCloudVoice {
             return name;
         } catch (IOException | InterruptedException e) {
             LOGGER.warn("Online voice failed: {}", e.getMessage());
+            lastError = e.getMessage();
             return null;
         }
     }

@@ -18,6 +18,8 @@ package org.traccar.api.resource;
 import org.traccar.api.BaseResource;
 import org.traccar.notificators.XmartCloudVoice;
 import org.traccar.notificators.XmartVoice;
+import org.traccar.road.RoadFeature;
+import org.traccar.road.RoadTexts;
 
 import jakarta.annotation.security.PermitAll;
 import jakarta.inject.Inject;
@@ -87,13 +89,21 @@ public class XmartVoiceResource extends BaseResource {
     @Path("cloud/preview")
     public Map<String, Object> preview(Preview preview) throws Exception {
         permissionsService.checkAdmin(getUserId());
-        String text = XmartVoice.sample(preview.type(),
-                preview.vehicle() != null && !preview.vehicle().isBlank() ? preview.vehicle() : "LEA-4521");
+        String vehicle = preview.vehicle() != null && !preview.vehicle().isBlank() ? preview.vehicle() : "LEA-4521";
+        // road alert features (camera, motorway, rush...) and the classic voice alert types
+        var road = RoadFeature.of(preview.type() != null ? preview.type() : "");
+        String text = road.isPresent() ? RoadTexts.sample(road.get(), vehicle).get("ur")
+                : XmartVoice.sample(preview.type(), vehicle);
+        if (!cloudVoice.enabled() && (preview.voice() == null || preview.voice().isBlank())) {
+            return Map.of("ok", false, "text", text, "error", "Online voice is off: the phone voice speaks.");
+        }
         String name = cloudVoice.synthesize(text, preview.voice());
         if (name == null) {
-            return Map.of("ok", false, "error", "No sound from the voice service. Check the key and the voice.");
+            String reason = cloudVoice.lastError();
+            return Map.of("ok", false, "text", text, "error", "No sound from the online voice service"
+                    + (reason != null ? ": " + reason : ". Check the key, the voice and the account credit."));
         }
-        return Map.of("ok", true, "url", "api/xmart/voice/audio/" + name);
+        return Map.of("ok", true, "text", text, "url", "api/xmart/voice/audio/" + name);
     }
 
     /** the MP3 for a voice alert; the name is a long random-looking hash, so it needs no login */
