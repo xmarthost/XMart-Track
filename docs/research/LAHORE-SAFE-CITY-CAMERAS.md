@@ -134,3 +134,18 @@ Map: lahore-cams-final.png. Data: lahore-safe-city-cameras.csv
   ~90 km, 4K, motorbike camera).
 - KartaView does not mark cameras in its photos (that is a paid enterprise feature), so we would need our own
   camera finder on the photos. Mapillary stays the main source; KartaView adds newer 2025 roads.
+
+### KartaView camera-finder test (one drive, Feb 2025)
+
+- Drive 10477689 (1,406 photos, every 2nd photo checked = 703). The open AI model (YOLOE, text prompts "cctv camera",
+  "dome camera", "solar panel", ...) took about 6 minutes on 4 CPUs.
+- It flagged 59 places; most were wrong (transformers, AC units, a bus logo). Checked by eye:
+
+| Place | What | Lat, Lon | New? |
+|---|---|---|---|
+| G13 | pole with dome camera + box | 31.46423, 74.31539 | already in Mapillary list (46 m) |
+| G33 | arm with camera + numbered box "3137 / 15" | 31.54239, 74.31791 | **new** |
+| G21 | white pole with 2 cameras on arms | 31.51096, 74.31786 | **new** |
+| G16 | camera on pole by the Wahdat Road / Thokar sign | 31.48365, 74.29609 | **new** |
+
+- So the finder works, but every hit needs a human check. Running all ~13,800 Lahore photos would take about 1-1.5 hours.
