@@ -137,3 +137,12 @@ Map: lahore-cams-final.png. Data: lahore-safe-city-cameras.csv
 | 122 | not sure | 31.43595, 74.30936 | 1 | 2024-08-07 | [photo](https://www.mapillary.com/app/?pKey=872434431415502&focus=photo) | [map](https://maps.google.com/?q=31.435951,74.309360) |
 | 123 | not sure | 31.43329, 74.47323 | 1 | 2024-07-24 | [photo](https://www.mapillary.com/app/?pKey=406030212474303&focus=photo) | [map](https://maps.google.com/?q=31.433290,74.473230) |
 | 124 | not sure | 31.43200, 74.35626 | 1 | 2024-08-05 | [photo](https://www.mapillary.com/app/?pKey=348976521592843&focus=photo) | [map](https://maps.google.com/?q=31.431995,74.356260) |
+
+## KartaView check (2026-12-27)
+
+- API moved to `api.kartaview.org` (old `api.openstreetcam.org` is dead). Photos are CC BY-SA 4.0.
+- A sample of Lahore (437 points, 500 m each, about 20% of the city) found 33 drives with about 13,800 photos
+  (~270 km of road): 2022-23 (Mall, Shadman, Canal, Circular Road, Cantt, Askari 10) and Feb 2025 (about 5,300 photos,
+  ~90 km, 4K, motorbike camera).
+- KartaView does not mark cameras in its photos (that is a paid enterprise feature), so we would need our own
+  camera finder on the photos. Mapillary stays the main source; KartaView adds newer 2025 roads.
