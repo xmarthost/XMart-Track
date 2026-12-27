@@ -21,8 +21,9 @@ Step 6 below writes files 1-3 automatically from your review. Give the owner the
 
 ## 2. Area
 
-Islamabad box: **south 33.55, north 33.78, west 72.90, east 73.25**  -> argument `33.55,33.78,72.90,73.25`
-(covers sectors E/F/G/H/I, Blue Area, Zero Point, Faizabad, Srinagar Highway, Kashmir Highway, Islamabad Expressway).
+Islamabad box: **south 33.45, north 33.80, west 72.80, east 73.30**  -> argument `33.45,33.80,72.80,73.30`
+(covers all sectors A-I incl. B-17, D-12, airport, Golra, Bhara Kahu, Blue Area, Zero Point, Faizabad, DHA, Bahria Town,
+Gulberg Greens, Srinagar Highway, Kashmir Highway, Islamabad Expressway).
 Part of Rawalpindi is inside this box; keep those too (Rawalpindi also has Punjab Safe City cameras) and write
 "Rawalpindi" in your notes for them.
 
@@ -79,9 +80,9 @@ before step 5, so one `places.json` and one set of sheets covers both.
 
 | Step | Command (from the work folder) | Output |
 |---|---|---|
-| 1 | `python3 -I tools/1_mapillary_cameras.py 33.55,33.78,72.90,73.25` | `mly_cams.json` (all CCTV Mapillary's AI found) |
+| 1 | `python3 -I tools/1_mapillary_cameras.py 33.45,33.80,72.80,73.30` | `mly_cams.json` (all CCTV Mapillary's AI found) |
 | 2 | `python3 -I tools/2_mapillary_photos.py` | `mly_photos.json`, `crops/` (2 photos per camera, red box) |
-| 3 | `python3 -I tools/3_kartaview_download.py 33.55,33.78,72.90,73.25` | `kv_photos.json`, `kv_img/` |
+| 3 | `python3 -I tools/3_kartaview_download.py 33.45,33.80,72.80,73.30` | `kv_photos.json`, `kv_img/` |
 | 4 | `python3 -I tools/4_kartaview_detect.py 0 2` (+ `1 2`) | `kv_det_0.json`, `kv_det_1.json` |
 | 5 | `python3 -I tools/5_review_sheets.py` | `places.json`, `sheets/sheet_NNN.jpg` |
 | - | look at every sheet, write `review.json` | `{"M123": "S", "K456-78": "N", ...}` |
