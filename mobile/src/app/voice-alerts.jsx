@@ -8,6 +8,7 @@ import { colors } from '../state/status';
 import { Button, Card, Chips, Field, SwitchRow, ui, useContentStyle } from '../components/ui';
 import { isAdmin } from '../state/role';
 import VoiceCars from '../components/VoiceCars';
+import RoadAlerts from '../components/RoadAlerts';
 import { ALL_TYPES, VOICE_TYPES, phoneVoice, phoneVoices, speakSample, speakWithVoice, spoken } from '../state/voiceText';
 
 const TYPES_KEY = 'xm.voice';
@@ -244,6 +245,7 @@ export default function VoiceAlerts() {
           )}
           {message ? <Text style={[ui.help, { marginTop: 6 }]}>{message}</Text> : null}
         </Card>
+        <RoadAlerts user={user} setUser={setUser} devices={devices} admin={false} />
       </ScrollView>
     );
   }
@@ -415,6 +417,9 @@ export default function VoiceAlerts() {
       <Text style={[ui.help, { marginTop: 8 }]}>
         Alerts are spoken only for notifications an account receives. Overspeed needs a speed limit, geofence alerts a geofence.
       </Text>
+      <View style={{ marginTop: 12 }}>
+        <RoadAlerts user={user} setUser={setUser} devices={devices} admin />
+      </View>
     </ScrollView>
   );
 }

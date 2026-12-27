@@ -18,6 +18,7 @@ import CalculateIcon from '@mui/icons-material/Calculate';
 import KeyIcon from '@mui/icons-material/VpnKey';
 import BackupIcon from '@mui/icons-material/Backup';
 import SmsIcon from '@mui/icons-material/Sms';
+import TrafficIcon from '@mui/icons-material/Traffic';
 import { useLocation } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import { useTranslation } from '../../common/components/LocalizationProvider';
@@ -61,6 +62,14 @@ const SettingsMenu = () => {
                 link="/settings/sms-alerts"
                 icon={<SmsIcon />}
                 selected={location.pathname === '/settings/sms-alerts'}
+              />
+            )}
+            {admin && (
+              <MenuItem
+                title={t('xmRoadAlerts')}
+                link="/settings/road-alerts"
+                icon={<TrafficIcon />}
+                selected={location.pathname === '/settings/road-alerts'}
               />
             )}
             <MenuItem

@@ -67,6 +67,12 @@ public class MediaFilter implements Filter {
         httpResponse.setHeader(HttpHeaderNames.CONTENT_SECURITY_POLICY.toString(), "sandbox");
         String requestPath = ((HttpServletRequest) request).getPathInfo();
         String[] requestParts = requestPath != null ? requestPath.split("/") : new String[0];
+        // server files in the media folder (road alert data, voice / traffic keys) are never media of a device
+        if (requestParts.length < 3 || "road".equals(requestParts[1]) || requestParts[1].startsWith(".")
+                || requestParts[1].startsWith("voice")) {
+            httpResponse.sendError(HttpServletResponse.SC_FORBIDDEN);
+            return;
+        }
         if (requestParts.length == 3 && MediaManager.isShared(requestParts[2])) {
             // AI alarm photo: the random name is the key, so the phone can show it inside the notification
             chain.doFilter(request, response);

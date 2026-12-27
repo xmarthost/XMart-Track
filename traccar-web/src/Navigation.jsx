@@ -82,6 +82,7 @@ const DeviceMorePage = lazy(() => import('./mobile/DeviceMorePage'));
 const IntegrationsPage = lazy(() => import('./settings/IntegrationsPage'));
 const BackupPage = lazy(() => import('./settings/BackupPage'));
 const SmsAlertsPage = lazy(() => import('./settings/SmsAlertsPage'));
+const RoadAlertsPage = lazy(() => import('./settings/RoadAlertsPage'));
 const EventsPage = lazy(() => import('./other/EventsPage'));
 const DashboardPage = lazy(() => import('./reports/DashboardPage'));
 
@@ -215,6 +216,7 @@ const Navigation = () => {
             <Route path="integrations" element={<IntegrationsPage />} />
             <Route path="backup" element={<BackupPage />} />
             <Route path="sms-alerts" element={<SmsAlertsPage />} />
+            <Route path="road-alerts" element={<RoadAlertsPage />} />
             <Route path="users" element={<UsersPage />} />
             <Route path="user/:id/connections" element={<UserConnectionsPage />} />
             <Route path="user/:id" element={<UserPage />} />

@@ -13,6 +13,7 @@ import { clearSnapshot, loadSnapshot } from '../state/snapshot';
 import { colors } from '../state/status';
 import EventBanner from '../components/EventBanner';
 import UpdatePrompt from '../components/UpdatePrompt';
+import RoadDriver from '../components/RoadDriver';
 
 installLogCapture();
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -153,6 +154,7 @@ function Gate() {
         <Stack.Screen name="diagnostics" options={headerOptions('Diagnostics & Logs')} />
         <Stack.Screen name="notification-setup" options={headerOptions('Notification Settings')} />
         <Stack.Screen name="voice-alerts" options={headerOptions('Voice Alerts')} />
+        <Stack.Screen name="road-admin" options={headerOptions('Road Data')} />
         <Stack.Screen name="alert-settings" options={headerOptions('WhatsApp & SMS Alerts')} />
         <Stack.Screen name="sms-messages" options={headerOptions('Message Templates')} />
         <Stack.Screen name="account" options={headerOptions('Account & Security')} />
@@ -170,6 +172,7 @@ function Gate() {
       </Stack>
       <EventBanner />
       {ready && <UpdatePrompt />}
+      {ready && <RoadDriver />}
       {!ready && (
         <View style={StyleSheet.absoluteFill}>
           <Welcome />

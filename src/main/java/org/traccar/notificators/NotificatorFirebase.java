@@ -63,9 +63,11 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
 @Singleton
@@ -152,13 +154,52 @@ public class NotificatorFirebase extends Notificator {
         if (texts == null) {
             return;
         }
+        sendSpeech(user, event.getDeviceId(), texts, 120_000, Map.of(), tokens); // an old alert is not spoken
+    }
+
+    /**
+     * XMart road alerts (org.traccar.road.RoadVoice): any spoken text for one account, sent like the voice alerts
+     * (same language, phone voice and online voice), plus xmKind (road / owner), xmRoadType (feature key) and,
+     * with a Google Maps link, xmMapsUrl and xmTitle for a visible notification. Off the calling thread.
+     */
+    public void speakRoad(User user, long deviceId, String kind, String roadType, Map<String, String> texts,
+            String mapsUrl, long ttl) {
+        if (!user.hasAttribute("notificationTokens") || texts == null) {
+            return;
+        }
+        List<String> tokens = Arrays.stream(user.getString("notificationTokens").split("[, ]"))
+                .filter(token -> !token.isEmpty()).toList();
+        if (tokens.isEmpty()) {
+            return;
+        }
+        Map<String, String> extra = new LinkedHashMap<>();
+        extra.put("xmKind", kind);
+        extra.put("xmRoadType", roadType);
+        if (mapsUrl != null && !mapsUrl.isEmpty()) {
+            extra.put("xmMapsUrl", mapsUrl);
+            String title = texts.get("title");
+            extra.put("xmTitle", title != null && !title.isEmpty() ? title : "XMart Track");
+        }
+        CompletableFuture.runAsync(() -> {
+            try {
+                sendSpeech(user, deviceId, texts, ttl, extra, tokens);
+            } catch (RuntimeException e) {
+                LOGGER.warn("Road voice alert failed", e);
+            }
+        });
+    }
+
+    // the data-only message the app speaks (XmVoiceMessagingService), even when it is closed
+    private void sendSpeech(User user, long deviceId, Map<String, String> texts, long ttl,
+            Map<String, String> extra, List<String> tokens) {
+        Server server = cacheManager.getServer();
         var voice = MulticastMessage.builder()
                 .setAndroidConfig(AndroidConfig.builder()
                         .setPriority(AndroidConfig.Priority.HIGH)
-                        .setTtl(120_000) // an old alert is not spoken
+                        .setTtl(ttl)
                         .build())
                 // the phone speaks only for the vehicles chosen on that phone (Voice alerts -> My vehicles)
-                .putData("xmDeviceId", String.valueOf(event.getDeviceId()))
+                .putData("xmDeviceId", String.valueOf(deviceId))
                 .putData("xmUserId", String.valueOf(user.getId()))
                 .putData("xmSpeakUr", texts.get("ur"))
                 .putData("xmSpeakHi", texts.get("hi"))
@@ -178,6 +219,7 @@ public class NotificatorFirebase extends Notificator {
                 voice.putData("xmSpeakUrl", webUrl.replaceAll("/+$", "") + "/api/xmart/voice/audio/" + audio);
             }
         }
+        extra.forEach(voice::putData);
         for (String token : tokens) {
             if (token.length() == 22) {
                 voice.addFid(token);

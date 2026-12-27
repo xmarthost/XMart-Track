@@ -19,6 +19,7 @@ import com.google.inject.Injector;
 import org.traccar.LifecycleObject;
 import org.traccar.config.Config;
 import org.traccar.config.Keys;
+import org.traccar.road.RoadOwnerAlerts;
 
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
@@ -51,7 +52,8 @@ public class ScheduleManager implements LifecycleObject {
                 TaskDeviceInactivityCheck.class,
                 TaskSessionTimeout.class,
                 TaskWebSocketKeepalive.class,
-                TaskHistoryCleanup.class)
+                TaskHistoryCleanup.class,
+                RoadOwnerAlerts.class)
                 .forEachOrdered(taskClass -> {
                     var task = injector.getInstance(taskClass);
                     if (task.multipleInstances() || !secondary) {

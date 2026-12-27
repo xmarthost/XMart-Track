@@ -126,6 +126,7 @@ const NavRail = () => {
         !pathname.startsWith('/settings/user') &&
         !pathname.startsWith('/settings/notification') &&
         !pathname.startsWith('/settings/sms-alerts') &&
+        !pathname.startsWith('/settings/road-alerts') &&
         !pathname.startsWith('/settings/integrations') &&
         !pathname.startsWith('/settings/server'),
     },
@@ -170,7 +171,9 @@ const NavRail = () => {
       icon: <AdminPanelSettingsIcon />,
       path: '/settings/integrations',
       active:
-        pathname.startsWith('/settings/integrations') || pathname.startsWith('/settings/server'),
+        pathname.startsWith('/settings/integrations') ||
+        pathname.startsWith('/settings/server') ||
+        pathname.startsWith('/settings/road-alerts'),
     },
   ].filter(Boolean);
 

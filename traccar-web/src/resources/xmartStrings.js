@@ -181,6 +181,7 @@ export default {
     xmMapLayers: 'Map layers',
     xmApiSettings: 'API & Integrations',
     xmBackup: 'Backup & history',
+    xmRoadAlerts: 'Road alerts',
     xmApiSettingsHelp:
       'Configure API keys for map providers and other services. Keys are stored on the server and used for every user.',
     xmMapProviders: 'Map providers',

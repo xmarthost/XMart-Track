@@ -35,6 +35,7 @@ import DashboardIcon from '@mui/icons-material/DashboardOutlined';
 import HistoryToggleOffIcon from '@mui/icons-material/HistoryToggleOffOutlined';
 import TuneIcon from '@mui/icons-material/TuneOutlined';
 import SmsIcon from '@mui/icons-material/SmsOutlined';
+import TrafficIcon from '@mui/icons-material/TrafficOutlined';
 import DisplaySettingsIcon from '@mui/icons-material/DisplaySettingsOutlined';
 import AccountCircleIcon from '@mui/icons-material/AccountCircleOutlined';
 import ApiIcon from '@mui/icons-material/ApiOutlined';
@@ -286,7 +287,8 @@ const NewSidebar = () => {
         here('/events') ||
         here('/event') ||
         here('/settings/notification') ||
-        here('/settings/sms-alerts'),
+        here('/settings/sms-alerts') ||
+        here('/settings/road-alerts'),
       children: [
         { icon: <NotificationsActiveIcon />, label: 'Alarm Console', path: '/alarm-console' },
         { icon: <HistoryToggleOffIcon />, label: 'Alert History', path: '/events' },
@@ -295,6 +297,11 @@ const NewSidebar = () => {
           icon: <SmsIcon />,
           label: 'SMS / WhatsApp Alerts',
           path: '/settings/sms-alerts',
+        },
+        admin && {
+          icon: <TrafficIcon />,
+          label: 'Road Alerts (voice)',
+          path: '/settings/road-alerts',
         },
       ].filter(Boolean),
     },

@@ -1,6 +1,14 @@
 package site.xmarttrack.app
 
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
+import android.graphics.drawable.Icon
+import android.net.Uri
+import android.os.Build
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.os.Bundle
@@ -19,7 +27,12 @@ class XmVoiceMessagingService : ExpoFirebaseMessagingService() {
   override fun onMessageReceived(remoteMessage: RemoteMessage) {
     val data = remoteMessage.data
     if (data.containsKey("xmSpeakUr") || data.containsKey("xmSpeakEn")) {
-      if (XmVoice.chosen(applicationContext, data)) XmVoice.speak(applicationContext, data)
+      // road alerts (cameras, speed, police checks): only the phones that drive the car; others: My vehicles
+      val chosen = if (data["xmKind"] == "road") XmVoice.drives(applicationContext, data) else XmVoice.chosen(applicationContext, data)
+      if (chosen) {
+        if (!data["xmMapsUrl"].isNullOrBlank()) XmVoice.mapsNotice(applicationContext, data)
+        XmVoice.speak(applicationContext, data)
+      }
       return
     }
     super.onMessageReceived(remoteMessage)
@@ -39,6 +52,61 @@ object XmVoice {
       (0 until ids.length()).any { ids.optLong(it) == device }
     } catch (e: Exception) {
       true
+    }
+  }
+
+  // road alerts (xmKind = road): the vehicles ticked on this phone as "I drive this car" (road-cars.json, same
+  // format as voice-cars.json). No file or no entry for the account = speak (phones from before road alerts).
+  fun drives(context: Context, data: Map<String, String>): Boolean {
+    val device = data["xmDeviceId"]?.toLongOrNull() ?: return true
+    val user = data["xmUserId"] ?: return true
+    return try {
+      val file = java.io.File(context.filesDir, "road-cars.json")
+      if (!file.exists()) return true
+      val all = org.json.JSONObject(file.readText())
+      val ids = all.optJSONArray(user) ?: return true
+      (0 until ids.length()).any { ids.optLong(it) == device }
+    } catch (e: Exception) {
+      true
+    }
+  }
+
+  private const val CHANNEL = "xm_alerts"
+
+  // a visible notification with a "Google Maps" button (e.g. the other route before a jam); tapping it opens the link
+  fun mapsNotice(context: Context, data: Map<String, String>) {
+    try {
+      val url = data["xmMapsUrl"] ?: return
+      val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && manager.getNotificationChannel(CHANNEL) == null) {
+        manager.createNotificationChannel(NotificationChannel(CHANNEL, "Vehicle alerts", NotificationManager.IMPORTANCE_HIGH))
+      }
+      val english = data["xmSpeakLang"] == "en"
+      val text = (if (english) data["xmSpeakEn"] else data["xmSpeakUr"]) ?: data["xmSpeakEn"] ?: data["xmSpeakUr"] ?: ""
+      val title = data["xmTitle"]?.takeIf { it.isNotBlank() } ?: "XMart Track"
+      val open = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      val id = (System.currentTimeMillis() % Int.MAX_VALUE).toInt()
+      val tap = PendingIntent.getActivity(
+        context, id, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+      )
+      var icon = context.resources.getIdentifier("notification_icon", "drawable", context.packageName)
+      if (icon == 0) icon = context.applicationInfo.icon
+      val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        Notification.Builder(context, CHANNEL)
+      } else {
+        @Suppress("DEPRECATION") Notification.Builder(context).setPriority(Notification.PRIORITY_HIGH)
+      }
+      builder
+        .setSmallIcon(icon)
+        .setContentTitle(title)
+        .setContentText(text)
+        .setStyle(Notification.BigTextStyle().bigText(text))
+        .setAutoCancel(true)
+        .setContentIntent(tap)
+        .addAction(Notification.Action.Builder(Icon.createWithResource(context, icon), "Google Maps", tap).build())
+      manager.notify("xm-road", id, builder.build())
+    } catch (e: Exception) {
+      // a notice only; the voice still speaks
     }
   }
 

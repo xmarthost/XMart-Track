@@ -1,0 +1,4 @@
+[{"id": "canal", "road": "Lahore Canal Road", "names": ["canal"], "city": "Lahore", "car": 60, "heavy": 40,
+  "priority": 10, "status": "confirmed"},
+ {"id": "lhr-default", "road": "Lahore city roads", "highways": ["primary", "secondary"], "city": "Lahore",
+  "car": 70, "heavy": 50, "priority": 1}]

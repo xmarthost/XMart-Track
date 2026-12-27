@@ -191,6 +191,25 @@ grep -a "353701092411038" /opt/xmart-track/logs/tracker-server.log | tail -50
 - The server adds `xmDeviceId` and `xmUserId` to every voice message (NotificatorFirebase.sendVoice).
 - `components/VoiceIntro.jsx`: one-time card (prefs `voiceIntroSeen`) that opens Voice Alerts.
 
+## 5c. Smart voice road alerts (v2.41.0)
+- Plan: `docs/PLAN-AI-VOICE-ROAD-ALERTS.md`; names and formats shared by server / app / web: `docs/ROAD-ALERTS-CONTRACT.md`.
+- Server package `org.traccar.road`: `RoadAlertEngine` (rules, run by `handler/XmartRoadHandler` on a background
+  thread), `RoadVoice` (who hears it; `NotificatorFirebase.speakRoad`), `RoadGraph` / `RoadAhead` / `RoadIndex`
+  (road map, road ahead, points grid), `RoadLimits` (speed table first, then OSM, then defaults), `RoadTexts`
+  (all sentences), `RoadStore` (media/road/*: admin points, reports, broadcasts, data versions, speed table,
+  settings with the traffic key, chmod 600), `RoadTraffic` (fleet speeds, TomTom optional, monthly cap 0 = no paid
+  calls), `RoadTrips` (usual destinations), `RoadOwnerAlerts` (scheduler: night, maintenance, documents, daily
+  summary), `RoadWeather` (fog on M-2 via Open-Meteo). API `api/resource/XmartRoadResource` at `/api/xmart/road`.
+- Bundled data `src/main/resources/road/` (cameras CSV per city, OSM roads / points / city areas, speed table);
+  regenerate with `docs/research/road-data/build_road_data.py`. New city cameras: add `road/cameras-<city>.csv`
+  or import the CSV on the web page (new data version, one click back).
+- App: Voice Alerts -> Road alerts (switches = user attributes `xm.road.*`), "I drive this car" (files/road-cars.json,
+  read by the Kotlin voice service for xmKind=road), driver mode (`components/RoadDriver.jsx`), map buttons
+  (`components/RoadMapButtons.jsx`), admin screen `app/road-admin.jsx`. Location features are hidden in the Play
+  build (`LOCATION_FEATURES` in `api/road.js`, owner's choice). Web: Settings -> Road alerts (`settings/RoadAlertsPage.jsx`).
+- Tests: `src/test/java/org/traccar/road/` incl. `RoadRealTripTest` (15 km Lahore drive on the real data, 22 cameras ->
+  5 messages).
+
 ## 5b. Store releases (2026-12-26)
 - v2.39.2: Play build 1007 (`play-v1007`) uploaded to **production** (status completed) → Google review.
 - v2.39.2: iOS build 7 uploaded (`ios-appstore.yml`, runner `macos-latest`), version 2.39.2 made and

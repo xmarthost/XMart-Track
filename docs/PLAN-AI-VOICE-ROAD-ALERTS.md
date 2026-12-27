@@ -1,6 +1,6 @@
 # Plan: smart voice road alerts (v2, 2026-12-27)
 
-Complete plan for the owner. Nothing is built yet; building starts only when the owner says so.
+Complete plan for the owner. **Built in v2.41.0** (all three phases together, owner's go-ahead 2026-12-27; speed table uses the lower numbers). Islamabad / Rawalpindi cameras follow in the next update.
 Covers Lahore, Islamabad and Rawalpindi first; other cities are added later with the same tools.
 Every alert lives on the existing **Voice Alerts** screen, is **on by default**, and each person can switch it off.
 

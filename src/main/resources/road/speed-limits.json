@@ -1,0 +1,383 @@
+[
+ {
+  "id": "bhara-kahu",
+  "road": "Murree Road at Bhara Kahu (built-up)",
+  "names": [
+   "^(?!.*bypass).*(murree|srinagar)",
+   "مری روڈ",
+   "سرینگر"
+  ],
+  "refs": [],
+  "highways": [],
+  "city": "Islamabad",
+  "box": [
+   33.725,
+   33.745,
+   73.15,
+   73.2
+  ],
+  "car": 30,
+  "heavy": 30,
+  "priority": 100,
+  "source": "ICT notification Dec 2023 (OSM names this part Srinagar Highway N-75; the bypass is not included)",
+  "status": "confirmed",
+  "checked": "2026-12-27"
+ },
+ {
+  "id": "m2",
+  "road": "M-2 motorway (Lahore - Islamabad)",
+  "names": [],
+  "refs": [
+   "M-2",
+   "M2"
+  ],
+  "highways": [
+   "motorway",
+   "motorway_link"
+  ],
+  "city": null,
+  "box": null,
+  "car": 120,
+  "heavy": 110,
+  "priority": 60,
+  "source": "NHMP, restored 21-22 June 2026 (cut to 100/90 March-June 2026)",
+  "status": "confirmed",
+  "checked": "2026-12-27"
+ },
+ {
+  "id": "lhr-ring-road",
+  "road": "Lahore Ring Road",
+  "names": [
+   "\\bring\\s*road",
+   "رنگ روڈ"
+  ],
+  "refs": [
+   "L-20",
+   "L20",
+   "Ring Road SL3"
+  ],
+  "highways": [],
+  "city": "Lahore",
+  "box": null,
+  "car": 100,
+  "heavy": 80,
+  "priority": 50,
+  "source": "OSM + news (100 / 110 / 120; heavy 80-100)",
+  "status": "to confirm (owner chose the lower number)",
+  "checked": "2026-12-27"
+ },
+ {
+  "id": "lhr-canal-road",
+  "road": "Lahore Canal Road",
+  "names": [
+   "^(?!.*(manhala|defen[cs]e|\\bMD\\b|منہالہ)).*(canal\\s*(bank\\s*)?r(oa)?d|neh?ar\\s*r(oa)?d|نہر\\s*(سڑک|روڈ))"
+  ],
+  "refs": [],
+  "highways": [
+   "trunk",
+   "trunk_link",
+   "primary",
+   "primary_link",
+   "secondary",
+   "secondary_link",
+   "tertiary",
+   "tertiary_link"
+  ],
+  "city": "Lahore",
+  "box": null,
+  "car": 60,
+  "heavy": 40,
+  "priority": 50,
+  "source": "PSCA 2018 (70) / PakWheels 2025 (60)",
+  "status": "to confirm (owner chose the lower number)",
+  "checked": "2026-12-27"
+ },
+ {
+  "id": "lhr-mall-road",
+  "road": "Lahore Mall Road (Shahrah-e-Quaid-e-Azam)",
+  "names": [
+   "(?<!lower )\\bmall\\s*road",
+   "مال روڈ",
+   "shah?ra(h)?-?\\s*e-?\\s*quaid"
+  ],
+  "refs": [],
+  "highways": [
+   "trunk",
+   "trunk_link",
+   "primary",
+   "primary_link",
+   "secondary",
+   "secondary_link",
+   "tertiary",
+   "tertiary_link"
+  ],
+  "city": "Lahore",
+  "box": null,
+  "car": 60,
+  "heavy": 40,
+  "priority": 50,
+  "source": "PSCA 2018",
+  "status": "likely still valid",
+  "checked": "2026-12-27"
+ },
+ {
+  "id": "lhr-jail-road",
+  "road": "Lahore Jail Road",
+  "names": [
+   "^(?!.*\\bkacha\\b).*\\bjail\\s*road",
+   "جیل روڈ"
+  ],
+  "refs": [],
+  "highways": [
+   "trunk",
+   "trunk_link",
+   "primary",
+   "primary_link",
+   "secondary",
+   "secondary_link",
+   "tertiary",
+   "tertiary_link"
+  ],
+  "city": "Lahore",
+  "box": null,
+  "car": 60,
+  "heavy": 40,
+  "priority": 50,
+  "source": "PSCA 2018",
+  "status": "likely still valid",
+  "checked": "2026-12-27"
+ },
+ {
+  "id": "lhr-ferozepur-road",
+  "road": "Lahore Ferozepur Road",
+  "names": [
+   "^(?!.*\\bkacha\\b).*\\bf[ie]roz(e)?pu?r(e)?\\s*road",
+   "\\bf[ie]roz(e)?pu?r(e)?\\s*road\\s*fly",
+   "فیروزپور روڈ"
+  ],
+  "refs": [],
+  "highways": [
+   "trunk",
+   "trunk_link",
+   "primary",
+   "primary_link",
+   "secondary",
+   "secondary_link",
+   "tertiary",
+   "tertiary_link"
+  ],
+  "city": "Lahore",
+  "box": null,
+  "car": 60,
+  "heavy": 40,
+  "priority": 50,
+  "source": "PSCA 2018",
+  "status": "likely still valid",
+  "checked": "2026-12-27"
+ },
+ {
+  "id": "lhr-main-boulevard",
+  "road": "Lahore Main Boulevard (Gulberg)",
+  "names": [
+   "main\\s*b(ou|o|u)levard,?\\s*gulberg"
+  ],
+  "refs": [],
+  "highways": [
+   "trunk",
+   "trunk_link",
+   "primary",
+   "primary_link",
+   "secondary",
+   "secondary_link",
+   "tertiary",
+   "tertiary_link"
+  ],
+  "city": "Lahore",
+  "box": null,
+  "car": 60,
+  "heavy": 40,
+  "priority": 50,
+  "source": "PSCA 2018",
+  "status": "likely still valid",
+  "checked": "2026-12-27"
+ },
+ {
+  "id": "isb-highways",
+  "road": "Islamabad Kashmir (Srinagar) Hwy, Islamabad Expressway, Murree Road",
+  "names": [
+   "kashmir\\s*h(igh)?wa?y",
+   "srinagar",
+   "سرینگر",
+   "islamabad\\s*express\\s*way",
+   "murree\\s*road",
+   "مری روڈ"
+  ],
+  "refs": [],
+  "highways": [],
+  "city": "Islamabad",
+  "box": null,
+  "car": 80,
+  "heavy": 65,
+  "priority": 50,
+  "source": "ICT notification Dec 2023",
+  "status": "confirmed",
+  "checked": "2026-12-27"
+ },
+ {
+  "id": "isb-avenues",
+  "road": "Islamabad Jinnah, Constitution, Faisal, 7th, 9th Ave, Park Rd, Khayaban-e-Iqbal, Khayaban-e-Suhrwardy",
+  "names": [
+   "jinnah\\s*av",
+   "جناح ایونیو",
+   "constitution\\s*av",
+   "شارع دستور",
+   "faisal\\s*av",
+   "فیصل ایونیو",
+   "\\b(7th|seventh)\\s*av",
+   "\\b(9th|ninth)\\s*av",
+   "agha\\s*shahi",
+   "\\(9th\\)\\s*av",
+   "^(?!.*(lake\\s*view|national)).*\\bpark\\s*road",
+   "پارک روڈ",
+   "kh[ae]?[yi]aban-?\\s*e-?\\s*iqbal",
+   "خیابان اقبال",
+   "kh[ae]?[yi]aban-?\\s*e-?\\s*suh?a?rwardy"
+  ],
+  "refs": [],
+  "highways": [],
+  "city": "Islamabad",
+  "box": null,
+  "car": 70,
+  "heavy": 65,
+  "priority": 50,
+  "source": "ICT 2022 / 2023",
+  "status": "confirmed",
+  "checked": "2026-12-27"
+ },
+ {
+  "id": "isb-ijp-lehtrar",
+  "road": "Islamabad IJP Road, Lehtrar Road",
+  "names": [
+   "\\bijp\\b",
+   "\\bi\\.\\s*j\\.\\s*p\\b",
+   "leh?th?rar",
+   "لہتراڑ"
+  ],
+  "refs": [],
+  "highways": [],
+  "city": "Islamabad",
+  "box": null,
+  "car": 60,
+  "heavy": 60,
+  "priority": 50,
+  "source": "ICT 2022",
+  "status": "confirmed",
+  "checked": "2026-12-27"
+ },
+ {
+  "id": "isb-default",
+  "road": "Islamabad other city roads",
+  "names": [],
+  "refs": [],
+  "highways": [
+   "trunk",
+   "trunk_link",
+   "primary",
+   "primary_link",
+   "secondary",
+   "secondary_link",
+   "tertiary",
+   "tertiary_link"
+  ],
+  "city": "Islamabad",
+  "box": null,
+  "car": 60,
+  "heavy": 40,
+  "priority": 20,
+  "source": "ICT default / Punjab 60 rule",
+  "status": "default (lower number)",
+  "checked": "2026-12-27"
+ },
+ {
+  "id": "lhr-default",
+  "road": "Lahore other city roads",
+  "names": [],
+  "refs": [],
+  "highways": [
+   "trunk",
+   "trunk_link",
+   "primary",
+   "primary_link",
+   "secondary",
+   "secondary_link",
+   "tertiary",
+   "tertiary_link"
+  ],
+  "city": "Lahore",
+  "box": null,
+  "car": 60,
+  "heavy": 40,
+  "priority": 20,
+  "source": "Punjab 60 km/h city rule",
+  "status": "default",
+  "checked": "2026-12-27"
+ },
+ {
+  "id": "rwp-default",
+  "road": "Rawalpindi city roads",
+  "names": [],
+  "refs": [],
+  "highways": [
+   "trunk",
+   "trunk_link",
+   "primary",
+   "primary_link",
+   "secondary",
+   "secondary_link",
+   "tertiary",
+   "tertiary_link"
+  ],
+  "city": "Rawalpindi",
+  "box": null,
+  "car": 60,
+  "heavy": 40,
+  "priority": 20,
+  "source": "Punjab 60 km/h city rule",
+  "status": "default, to confirm",
+  "checked": "2026-12-27"
+ },
+ {
+  "id": "lhr-bypass",
+  "road": "Lahore Bypass (M-2 (L), Shahdara)",
+  "names": [],
+  "refs": [
+   "M-2 (L)"
+  ],
+  "highways": [],
+  "city": null,
+  "box": null,
+  "car": 100,
+  "heavy": 80,
+  "priority": 40,
+  "source": "OSM maxspeed",
+  "status": "to confirm (OSM 100, lower used)",
+  "checked": "2026-12-27"
+ },
+ {
+  "id": "motorway-default",
+  "road": "Other motorways",
+  "names": [],
+  "refs": [],
+  "highways": [
+   "motorway"
+  ],
+  "city": null,
+  "box": null,
+  "car": 120,
+  "heavy": 110,
+  "priority": 10,
+  "source": "NHMP motorway limit",
+  "status": "default",
+  "checked": "2026-12-27"
+ }
+]
