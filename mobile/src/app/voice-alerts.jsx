@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { createAudioPlayer } from 'expo-audio';
+import * as Location from 'expo-location';
 import { api, apiJson, getBase } from '../api/server';
 import { useApp } from '../state/AppState';
 import { colors } from '../state/status';
@@ -442,6 +443,14 @@ export default function VoiceAlerts() {
               label="Driver mode (this phone's GPS while the app is open)"
               value={driver}
               onValueChange={async (on) => {
+                if (on) {
+                  // asked here once (not in the background service, that would loop)
+                  const permission = await Location.requestForegroundPermissionsAsync().catch(() => null);
+                  if (permission?.status !== 'granted') {
+                    setMessage('Driver mode needs the location permission (phone Settings → Apps → XMart Track → Permissions).');
+                    return;
+                  }
+                }
                 setDriver(on);
                 await saveDriverMode(on);
               }}

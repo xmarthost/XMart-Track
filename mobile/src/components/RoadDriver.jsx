@@ -7,6 +7,7 @@ import { loadDriverMode, onRoadChange, roadApi } from '../api/road';
 import { loadVoiceCars } from '../state/snapshot';
 
 const SEND_EVERY_MS = 2000;
+let warned = false;
 
 // Mounted once in the root layout, draws nothing.
 // Driver mode: while the app is on the screen, the switch is on and this phone follows exactly one car (Voice alerts
@@ -39,7 +40,7 @@ export default function RoadDriver() {
       stop();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.id, count, active]);
+  }, [user?.id, count]);
 
   const last = useRef(0);
   const sending = useRef(false);
@@ -50,8 +51,15 @@ export default function RoadDriver() {
     let stopped = false;
     (async () => {
       try {
-        const permission = await Location.requestForegroundPermissionsAsync();
-        if (permission.status !== 'granted' || stopped) return;
+        // only CHECK here: asking opens Android's permission window, the app goes to the background and back, this
+        // effect runs again and asks again - an endless loop (navigation bar blinking, app reloading). The
+        // permission is asked once, when the administrator switches driver mode on (Voice Alerts).
+        const permission = await Location.getForegroundPermissionsAsync();
+        if (permission.status !== 'granted' || stopped) {
+          if (!warned) logInfo('road', 'driver mode: no location permission, GPS not used');
+          warned = true;
+          return;
+        }
         const sub = await Location.watchPositionAsync(
           { accuracy: Location.Accuracy.BestForNavigation, timeInterval: 1000, distanceInterval: 0 },
           (location) => {
