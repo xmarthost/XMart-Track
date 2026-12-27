@@ -45,6 +45,8 @@ import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Natural online Urdu voices for voice alerts (Google Cloud Text-to-Speech or Microsoft Azure Speech). The
@@ -57,12 +59,48 @@ public class XmartCloudVoice {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(XmartCloudVoice.class);
 
-    public record Settings(String provider, String key, String region, String voice) {
+    /**
+     * key = the first API key, moreKeys = backup keys of the same service (tried in turn when a key has no credit
+     * left), voiceSource = the voice as chosen ("shared:..." library voice of ElevenLabs is added to every account).
+     */
+    public record Settings(
+            String provider, String key, String region, String voice, List<String> moreKeys, String voiceSource) {
+
+        public Settings(String provider, String key, String region, String voice) {
+            this(provider, key, region, voice, List.of(), voice);
+        }
+
+        /** every saved key, first one first, no empty or repeated keys */
+        public List<String> keys() {
+            List<String> result = new ArrayList<>();
+            if (key != null && !key.isBlank()) {
+                result.add(key);
+            }
+            for (String more : moreKeys != null ? moreKeys : List.<String>of()) {
+                if (more != null && !more.isBlank() && !result.contains(more)) {
+                    result.add(more);
+                }
+            }
+            return result;
+        }
+
+        Settings withKey(String value) {
+            return new Settings(provider, value, region, voice, List.of(), voiceSource);
+        }
+
         public boolean enabled() {
             return ("google".equals(provider) || "azure".equals(provider) || "elevenlabs".equals(provider)
                     || "uplift".equals(provider))
                     && key != null && !key.isEmpty() && voice != null && !voice.isEmpty();
         }
+    }
+
+    /** a change from the admin screen: key = a key to ADD, removeKeys = ids (keyId) of keys to remove */
+    public record Update(String provider, String key, String region, String voice, List<String> removeKeys) {
+    }
+
+    /** a saved key as the admin screen shows it: never the key itself */
+    public record KeyInfo(String id, String hint, boolean paused, String error) {
     }
 
     public record Voice(String name, String language, String gender, String label) {
@@ -106,22 +144,60 @@ public class XmartCloudVoice {
         return settings.enabled();
     }
 
-    /** an empty key keeps the saved one */
-    public synchronized void setSettings(Settings value) throws IOException {
-        String key = value.key() == null || value.key().isBlank() ? settings.key() : value.key().trim();
-        if (!value.provider().equals(settings.provider()) && (value.key() == null || value.key().isBlank())) {
-            key = "";
+    /** short id of a key (part of its SHA-256), used to remove it and to remember that it ran out of credit */
+    public static String keyId(String key) {
+        return hash("key|" + key).substring(0, 12);
+    }
+
+    private static String hint(String key) {
+        return key.length() <= 8 ? "…" : "…" + key.substring(key.length() - 4);
+    }
+
+    /** the admin screen's list of keys */
+    public List<KeyInfo> keyInfo() {
+        Settings current = getSettings();
+        List<KeyInfo> result = new ArrayList<>();
+        long now = System.currentTimeMillis();
+        for (String key : current.keys()) {
+            String id = keyId(key);
+            Long until = pausedUntil.get(id);
+            result.add(new KeyInfo(id, hint(key), until != null && until > now, keyErrors.get(id)));
+        }
+        return result;
+    }
+
+    /**
+     * Saves the service, region and voice. A key given here is ADDED to the saved keys (several free / paid
+     * accounts: when one has no credit left the next one is used); keys listed in removeKeys are removed. Another
+     * service starts with no keys (keys of one service do not work for another).
+     */
+    public synchronized void setSettings(Update value) throws IOException {
+        String provider = value.provider() != null ? value.provider() : "off";
+        List<String> keys = provider.equals(settings.provider()) ? new ArrayList<>(settings.keys()) : new ArrayList<>();
+        if (value.removeKeys() != null) {
+            keys.removeIf(k -> value.removeKeys().contains(keyId(k)));
+        }
+        String added = value.key() != null ? value.key().trim() : "";
+        if (!added.isEmpty() && !keys.contains(added)) {
+            keys.add(added);
+            pausedUntil.remove(keyId(added));
+            keyErrors.remove(keyId(added));
         }
         String voice = value.voice() != null ? value.voice().trim() : "";
-        if ("elevenlabs".equals(value.provider()) && voice.startsWith("shared:") && !key.isEmpty()) {
+        String source = voice.equals(settings.voice()) && settings.voiceSource() != null
+                ? settings.voiceSource() : voice;
+        if ("elevenlabs".equals(provider) && voice.startsWith("shared:") && !keys.isEmpty()) {
             try {
                 // a library voice is added to the account once, then its own id is kept
-                voice = elevenVoiceId(new Settings(value.provider(), key, "", voice), voice);
+                voice = elevenVoiceId(new Settings(provider, keys.get(0), "", voice), voice);
             } catch (IOException | InterruptedException e) {
                 LOGGER.warn("ElevenLabs voice could not be added: {}", e.getMessage());
             }
         }
-        settings = new Settings(value.provider(), key, value.region() != null ? value.region().trim() : "", voice);
+        accountVoices.clear();
+        settings = new Settings(provider, keys.isEmpty() ? "" : keys.get(0),
+                value.region() != null ? value.region().trim() : "", voice,
+                keys.size() > 1 ? List.copyOf(keys.subList(1, keys.size())) : List.of(), source);
         Files.createDirectories(settingsFile.getParent());
         mapper.writeValue(settingsFile.toFile(), settings);
         try {
@@ -156,9 +232,64 @@ public class XmartCloudVoice {
         return synthesize(text, null);
     }
 
+    /** a key without credit (or refused) is skipped for this long, then tried again (credit may be renewed) */
+    static final long PAUSE_MS = 6 * 3600_000L;
+
+    private final Map<String, Long> pausedUntil = new ConcurrentHashMap<>();
+    private final Map<String, String> keyErrors = new ConcurrentHashMap<>();
+    // the chosen ElevenLabs library voice in each backup key's account (added there on first use)
+    private final Map<String, String> accountVoices = new ConcurrentHashMap<>();
+
+    /** makes the sound with one key (replaced in tests) */
+    interface Engine {
+        byte[] make(Settings withKey, String voice, String text) throws IOException, InterruptedException;
+    }
+
+    private Engine engine = this::callService;
+
+    void setEngine(Engine engine) {
+        this.engine = engine;
+    }
+
+    private byte[] callService(Settings current, String voice, String text) throws IOException, InterruptedException {
+        return switch (current.provider()) {
+            case "google" -> google(current, voice, text);
+            case "elevenlabs" -> elevenLabs(current, voice, text);
+            case "uplift" -> uplift(current, voice, text);
+            default -> azure(current, voice, text);
+        };
+    }
+
+    /** no credit left / key refused: worth trying the next key and leaving this one alone for a while */
+    static boolean outOfCredit(String message) {
+        String m = message == null ? "" : message.toLowerCase(Locale.ROOT);
+        return m.startsWith("http 401") || m.startsWith("http 402") || m.startsWith("http 403")
+                || m.startsWith("http 429") || m.contains("quota") || m.contains("credit")
+                || m.contains("limit") || m.contains("insufficient");
+    }
+
+    /** the voice to use with a backup key: an ElevenLabs library voice must first be added to that account */
+    private String voiceFor(Settings current, String key, String voice, boolean chosenHere) {
+        if (key.equals(current.key()) || chosenHere || !"elevenlabs".equals(current.provider())) {
+            return voice;
+        }
+        String source = current.voiceSource();
+        if (source == null || !source.startsWith("shared:")) {
+            return voice; // the account's own voice: works only with its key, the error says so
+        }
+        return accountVoices.computeIfAbsent(keyId(key), id -> {
+            try {
+                return elevenVoiceId(current.withKey(key), source);
+            } catch (IOException | InterruptedException e) {
+                return source.split(":", 4).length > 2 ? source.split(":", 4)[2] : voice;
+            }
+        });
+    }
+
     public String synthesize(String text, String voiceName) {
         Settings current = getSettings();
-        String voice = voiceName != null && !voiceName.isEmpty() ? voiceName : current.voice();
+        boolean chosenHere = voiceName != null && !voiceName.isEmpty();
+        String voice = chosenHere ? voiceName : current.voice();
         // a voice given by the test button works before one is saved for everyone
         if (!new Settings(current.provider(), current.key(), current.region(), voice).enabled()
                 || text == null || text.isBlank()) {
@@ -169,23 +300,44 @@ public class XmartCloudVoice {
         if (Files.exists(target)) {
             return name;
         }
-        try {
-            byte[] audio = switch (current.provider()) {
-                case "google" -> google(current, voice, text);
-                case "elevenlabs" -> elevenLabs(current, voice, text);
-                case "uplift" -> uplift(current, voice, text);
-                default -> azure(current, voice, text);
-            };
-            Files.createDirectories(cache);
-            Path part = cache.resolve(name + ".part");
-            Files.write(part, audio);
-            Files.move(part, target, StandardCopyOption.REPLACE_EXISTING);
-            return name;
-        } catch (IOException | InterruptedException e) {
-            LOGGER.warn("Online voice failed: {}", e.getMessage());
-            lastError = e.getMessage();
-            return null;
+        long now = System.currentTimeMillis();
+        List<String> keys = current.keys();
+        List<String> ready = keys.stream().filter(k -> pausedUntil.getOrDefault(keyId(k), 0L) <= now).toList();
+        List<String> order = new ArrayList<>(ready);
+        // every key paused: try them all anyway (credit may be back), the paused ones last
+        keys.stream().filter(k -> !ready.contains(k)).forEach(order::add);
+        List<String> errors = new ArrayList<>();
+        for (String key : order) {
+            String id = keyId(key);
+            try {
+                byte[] audio = engine.make(current.withKey(key), voiceFor(current, key, voice, chosenHere), text);
+                Files.createDirectories(cache);
+                Path part = cache.resolve(name + ".part");
+                Files.write(part, audio);
+                Files.move(part, target, StandardCopyOption.REPLACE_EXISTING);
+                pausedUntil.remove(id);
+                keyErrors.remove(id);
+                if (!errors.isEmpty()) {
+                    LOGGER.info("Online voice made with key {} after {} failed", hint(key), errors.size());
+                }
+                lastError = null;
+                return name;
+            } catch (IOException | InterruptedException e) {
+                String message = String.valueOf(e.getMessage());
+                LOGGER.warn("Online voice failed with key {}: {}", hint(key), message);
+                keyErrors.put(id, message.substring(0, Math.min(message.length(), 200)));
+                if (outOfCredit(message)) {
+                    pausedUntil.put(id, now + PAUSE_MS);
+                }
+                errors.add("key " + hint(key) + ": " + message);
+                if (e instanceof InterruptedException) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
         }
+        lastError = errors.isEmpty() ? null : String.join(" | ", errors);
+        return null;
     }
 
     private static String languageOf(String voice) {
@@ -319,7 +471,22 @@ public class XmartCloudVoice {
 
     /** every Urdu voice the chosen service offers (asked from the service with the saved key) */
     public List<Voice> voices() throws IOException, InterruptedException {
-        Settings current = getSettings();
+        Settings saved = getSettings();
+        IOException failed = null;
+        for (String key : saved.keys()) {
+            try {
+                return voices(saved.withKey(key));
+            } catch (IOException e) {
+                failed = e;
+            }
+        }
+        if (failed != null) {
+            throw failed;
+        }
+        return new ArrayList<>();
+    }
+
+    private List<Voice> voices(Settings current) throws IOException, InterruptedException {
         List<Voice> result = new ArrayList<>();
         if (current.key() == null || current.key().isEmpty()) {
             return result;

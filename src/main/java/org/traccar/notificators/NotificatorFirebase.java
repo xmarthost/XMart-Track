@@ -167,8 +167,12 @@ public class NotificatorFirebase extends Notificator {
         if (!user.hasAttribute("notificationTokens") || texts == null) {
             return;
         }
+        // only phones whose app knows road alerts (they register with road = true, v2.42.3+): an older app,
+        // e.g. the Play Store version before the update, would speak them without its switches
+        String road = user.getString("xm.road.tokens");
+        List<String> roadTokens = road != null ? Arrays.asList(road.split("[, ]")) : List.of();
         List<String> tokens = Arrays.stream(user.getString("notificationTokens").split("[, ]"))
-                .filter(token -> !token.isEmpty()).toList();
+                .filter(token -> !token.isEmpty() && roadTokens.contains(token)).toList();
         if (tokens.isEmpty()) {
             return;
         }

@@ -212,7 +212,11 @@ grep -a "353701092411038" /opt/xmart-track/logs/tracker-server.log | tail -50
   v2.42.2: the app never uses the phone's GPS (owner's choice): driver mode, the map "Camera here" / report buttons
   and "My GPS" were removed with expo-location. New camera places come from the owner (third-party app) and go into
   `road/cameras-<city>.csv` in an update, or the web page import. Web: Settings -> Road alerts (`settings/RoadAlertsPage.jsx`).
-- Mobile checks: `scripts/check.sh` also runs `scripts/check-imports.py` (every imported name must be exported;
+- v2.43.0: road pushes go only to tokens in user attribute `xm.road.tokens` (the app registers with
+  `POST /api/xmart/account/push {token, road: true}`; older / Play Store apps without it get no road alerts).
+  AI voice keys: `media/voice-cloud.json` holds `key` + `moreKeys` (+ `voiceSource`); `XmartCloudVoice.synthesize`
+  tries them in turn and pauses a key without credit for 6 h; GET /api/xmart/voice/cloud returns `keys` (id, last 4).
+- Mobile checks: `scripts/check.sh` also runs `scripts/check-imports.py` and `scripts/screen-test` (renders Voice Alerts) (every imported name must be exported;
   v2.42.0 crashed the Voice Alerts screen because ROAD_GROUPS had been deleted).
 - Tests: `src/test/java/org/traccar/road/` incl. `RoadRealTripTest` (15 km Lahore drive on the real data, 22 cameras ->
   5 messages).

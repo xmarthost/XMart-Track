@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { router } from 'expo-router';
 import { Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -10,7 +10,7 @@ import { Button, Card, Chips, SwitchRow, ui, useContentStyle } from '../componen
 import { isAdmin } from '../state/role';
 import VoiceCars from '../components/VoiceCars';
 import { ROAD_GROUPS, ROAD_KEYS as ROAD_KEY_LIST, roadApi } from '../api/road';
-import { ALL_TYPES, VOICE_TYPES, phoneVoice, phoneVoices, speakSample, speakText, speakWithVoice, spoken } from '../state/voiceText';
+import { ALL_TYPES, VOICE_TYPES, phoneVoices, speakSample, speakText, speakWithVoice } from '../state/voiceText';
 
 const TYPES_KEY = 'xm.voice';
 const CAMERA_MODES = [
@@ -76,7 +76,7 @@ const Heading = ({ title }) => <Text style={[ui.label, { marginTop: 12, marginBo
 // Administrator: the same list for all accounts with a speaker per alert (plays the AI voice), the voices,
 // the road options and the road data.
 export default function VoiceAlerts() {
-  const { user, setUser, devices, fleet } = useApp();
+  const { user, setUser, devices } = useApp();
   const contentStyle = useContentStyle();
   const admin = isAdmin(user);
   const own = user?.attributes?.[TYPES_KEY];
@@ -87,12 +87,8 @@ export default function VoiceAlerts() {
   const language = 'ur';
   const [voices, setVoices] = useState([]);
   const [chosen, setChosen] = useState('');
-  const [phone, setPhone] = useState(null);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
-  // the vehicle whose number the test lines say (administrator)
-  const [query, setQuery] = useState('');
-  const [vehicle, setVehicle] = useState(null);
   // online Urdu voices (Google / Microsoft): key stays on the server
   const [cloud, setCloud] = useState({ provider: 'off', region: '', voice: '', hasKey: false });
   const [cloudKey, setCloudKey] = useState('');
@@ -144,24 +140,13 @@ export default function VoiceAlerts() {
         .catch(() => {});
     }
   }, [admin]);
-  useEffect(() => {
-    phoneVoice(language).then(setPhone);
-  }, []);
 
-  const vehicles = useMemo(() => {
-    const all = { ...(fleet?.devices || {}), ...(devices || {}) };
-    return Object.values(all).sort((a, b) => String(a.name).localeCompare(String(b.name)));
-  }, [devices, fleet]);
-  const found = useMemo(() => {
-    const q = query.trim().toLowerCase().replace(/[\s-]/g, '');
-    if (!q) return [];
-    return vehicles.filter((d) => `${d.name} ${d.uniqueId}`.toLowerCase().replace(/[\s-]/g, '').includes(q)).slice(0, 8);
-  }, [query, vehicles]);
 
   // Urdu voices only (no Hindi voices in the list)
   const shown = voices.filter((v) => v.lang === 'ur');
   const chosenVoice = voices.find((v) => v.id === chosen);
-  const name = vehicle?.name;
+  // sample vehicle number in the test lines
+  const name = 'LEA-4521';
   const phoneSpeak = (type) => {
     if (chosenVoice) speakWithVoice(type, chosenVoice, name);
     else speakSample(type, language, name);
@@ -226,7 +211,8 @@ export default function VoiceAlerts() {
     }
   };
 
-  const saveCloud = async (changes) => {
+  // a typed key is ADDED to the saved keys (several accounts: when one has no credit left the next is used)
+  const saveCloud = async (changes, removeKeys = []) => {
     const next = { ...cloud, ...changes };
     setCloudMessage('');
     try {
@@ -235,6 +221,7 @@ export default function VoiceAlerts() {
         key: cloudKey.trim(),
         region: next.region || '',
         voice: next.voice || '',
+        removeKeys,
       });
       const saved = await api('api/xmart/voice/cloud');
       setCloud(saved);
@@ -269,6 +256,8 @@ export default function VoiceAlerts() {
     }
   };
   const cloudOn = cloud.provider !== 'off' && cloud.hasKey && cloud.voice;
+  const keys = Array.isArray(cloud.keys) ? cloud.keys : [];
+  const paused = keys.filter((k) => k.paused).length;
 
   const saveForAll = async (pushToEveryone) => {
     setBusy(true);
@@ -360,33 +349,6 @@ export default function VoiceAlerts() {
   return (
     <ScrollView contentContainerStyle={[contentStyle, { padding: 12 }]} keyboardShouldPersistTaps="handled">
       <VoiceCars user={user} devices={devices} />
-      <Card title="Try with a vehicle" subtitle="Choose a vehicle, then tap a speaker below to hear how its number is spoken.">
-        <View style={[ui.input, { flexDirection: 'row', alignItems: 'center' }]}>
-          <MaterialIcons name="search" size={20} color={colors.muted} />
-          <TextInput
-            style={{ flex: 1, marginLeft: 6, color: colors.text }}
-            placeholder={vehicle ? vehicle.name : 'Vehicle name or number'}
-            placeholderTextColor="#94A3B8"
-            value={query}
-            onChangeText={setQuery}
-            autoCapitalize="characters"
-          />
-        </View>
-        {found.map((d) => (
-          <Pressable
-            key={d.id}
-            onPress={() => {
-              setVehicle(d);
-              setQuery('');
-            }}
-            style={{ paddingVertical: 8, flexDirection: 'row', alignItems: 'center' }}
-          >
-            <MaterialIcons name="directions-car" size={20} color={colors.teal} />
-            <Text style={{ marginLeft: 8, color: colors.text, fontWeight: '600' }}>{d.name}</Text>
-          </Pressable>
-        ))}
-        <Text style={[ui.help, { marginTop: 6 }]}>{`Spoken as: ${spoken(vehicle?.name || 'LEA-4521', phone === 'hi' ? 'hi' : 'ur')}`}</Text>
-      </Card>
 
       <Card title="Alerts for all accounts" subtitle="Customers see only these switches (and can turn them off for their own account). Tap a speaker to hear an alert once.">
         <SwitchRow label="Voice alerts on for everyone" value={!allOff} onValueChange={(on) => setAllOff(!on)} />
@@ -442,7 +404,7 @@ export default function VoiceAlerts() {
             <MaterialIcons name="record-voice-over" size={22} color={colors.teal} />
             <View style={{ flex: 1, marginLeft: 10 }}>
               <Text style={{ color: colors.text, fontWeight: '600' }}>{cloudName}</Text>
-              <Text style={ui.help}>{PROVIDERS.find((p) => p.value === cloud.provider)?.label}</Text>
+              <Text style={ui.help}>{`${PROVIDERS.find((p) => p.value === cloud.provider)?.label} • ${keys.length} key${keys.length === 1 ? '' : 's'}${paused ? `, ${paused} without credit` : ''}`}</Text>
             </View>
             <Button title="Change" outline onPress={() => setPickCloud(true)} />
           </View>
@@ -452,9 +414,22 @@ export default function VoiceAlerts() {
             {cloud.provider !== 'off' ? (
               <>
                 <Text style={[ui.help, { marginTop: 8 }]}>{`Key: ${WHERE[cloud.provider] || ''}`}</Text>
+                {keys.map((k, index) => (
+                  <View key={k.id} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 6 }}>
+                    <MaterialIcons name={k.paused ? 'error-outline' : 'vpn-key'} size={20} color={k.paused ? '#DC2626' : colors.teal} />
+                    <View style={{ flex: 1, marginLeft: 10 }}>
+                      <Text style={{ color: colors.text, fontWeight: '600' }}>{`Key ${index + 1}  ${k.hint}`}</Text>
+                      <Text style={ui.help} numberOfLines={2}>{k.paused ? 'No credit / refused: skipped for 6 hours' : k.error ? `Last error: ${k.error}` : 'Working'}</Text>
+                    </View>
+                    <Pressable onPress={() => saveCloud({}, [k.id])} hitSlop={8} accessibilityLabel={`Remove key ${index + 1}`} style={{ padding: 6 }}>
+                      <MaterialIcons name="delete-outline" size={22} color={colors.muted} />
+                    </Pressable>
+                  </View>
+                ))}
+                {keys.length ? <Text style={ui.help}>Several keys: when one has no credit left, the next one is used by itself.</Text> : null}
                 <TextInput
                   style={[ui.input, { marginTop: 10 }]}
-                  placeholder={cloud.hasKey ? 'API key saved (type a new one to change it)' : 'API key'}
+                  placeholder={cloud.hasKey ? 'Add another API key (backup)' : 'API key'}
                   placeholderTextColor="#94A3B8"
                   value={cloudKey}
                   onChangeText={setCloudKey}

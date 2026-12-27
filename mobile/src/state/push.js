@@ -58,7 +58,9 @@ export async function registerPush(user) {
     // the server gives this phone's token to the person who signed in and takes it off every other
     // account (a phone that was inside a customer's account must not keep ringing with their alerts)
     try {
-      const updated = await apiJson('api/xmart/account/push', 'POST', { token });
+      // road: this app speaks road alerts (cameras, motorway...). Apps without it (e.g. an older Play Store
+      // version) never send it, so the server does not send them road alerts.
+      const updated = await apiJson('api/xmart/account/push', 'POST', { token, road: true });
       logInfo('push', 'token registered');
       return updated?.id === user.id ? updated : null;
     } catch (error) {

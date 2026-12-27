@@ -54,8 +54,11 @@ public class XmartAccountResource extends BaseResource {
 
     public static final String HOME_KEY = "xmHomeUserId";
     private static final String TOKENS = "notificationTokens";
+    /** the tokens of this account's phones whose app speaks road alerts (subset of notificationTokens) */
+    public static final String ROAD_TOKENS = "xm.road.tokens";
 
-    public record PushToken(String token) {
+    /** road = the app speaks road alerts (v2.42.3+); older apps (e.g. the Play Store one) do not send it */
+    public record PushToken(String token, Boolean road) {
     }
 
     @Inject
@@ -137,32 +140,66 @@ public class XmartAccountResource extends BaseResource {
         Long saved = homeId();
         long target = saved != null ? saved : getUserId();
         User result = null;
+        boolean road = body.road() != null && body.road();
         for (User user : storage.getObjects(User.class, new Request(new Columns.All()))) {
-            String value = user.getString(TOKENS);
-            List<String> tokens = new ArrayList<>(Arrays.stream(value != null ? value.split("[, ]") : new String[0])
-                    .filter(item -> !item.isEmpty()).toList());
-            boolean has = tokens.contains(token);
             if (user.getId() == target) {
                 result = user;
-                if (has) {
-                    continue;
-                }
-                tokens.add(token);
-            } else if (has) {
-                tokens.removeIf(token::equals);
-            } else {
-                continue;
             }
-            if (tokens.isEmpty()) {
-                user.removeAttribute(TOKENS);
-            } else {
-                user.set(TOKENS, String.join(",", tokens));
+            if (applyToken(user, user.getId() == target, token, road)) {
+                storage.updateObject(user, new Request(
+                        new Columns.Include("attributes"), new Condition.Equals("id", user.getId())));
+                cacheManager.invalidateObject(true, User.class, user.getId(), ObjectOperation.UPDATE);
             }
-            storage.updateObject(user, new Request(
-                    new Columns.Include("attributes"), new Condition.Equals("id", user.getId())));
-            cacheManager.invalidateObject(true, User.class, user.getId(), ObjectOperation.UPDATE);
         }
         return result;
+    }
+
+    /**
+     * The phone's token goes to the signed-in account (with road = its app speaks road alerts) and off every other
+     * account. Returns whether the user changed.
+     */
+    static boolean applyToken(User user, boolean mine, String token, boolean road) {
+        List<String> tokens = list(user.getString(TOKENS));
+        List<String> roadTokens = list(user.getString(ROAD_TOKENS));
+        boolean changed = false;
+        if (mine) {
+            if (!tokens.contains(token)) {
+                tokens.add(token);
+                changed = true;
+            }
+            if (road != roadTokens.contains(token)) {
+                if (road) {
+                    roadTokens.add(token);
+                } else {
+                    roadTokens.removeIf(token::equals);
+                }
+                changed = true;
+            }
+        } else if (tokens.contains(token) || roadTokens.contains(token)) {
+            tokens.removeIf(token::equals);
+            roadTokens.removeIf(token::equals);
+            changed = true;
+        }
+        if (changed) {
+            // only phones still registered for push
+            roadTokens.retainAll(tokens);
+            setList(user, TOKENS, tokens);
+            setList(user, ROAD_TOKENS, roadTokens);
+        }
+        return changed;
+    }
+
+    private static List<String> list(String value) {
+        return new ArrayList<>(Arrays.stream(value != null ? value.split("[, ]") : new String[0])
+                .filter(item -> !item.isEmpty()).toList());
+    }
+
+    private static void setList(User user, String key, List<String> values) {
+        if (values.isEmpty()) {
+            user.removeAttribute(key);
+        } else {
+            user.set(key, String.join(",", values));
+        }
     }
 
 }

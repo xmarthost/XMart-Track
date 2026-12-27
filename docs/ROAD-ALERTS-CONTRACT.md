@@ -36,6 +36,7 @@ plus:
 
 Phone rule (Android `XmVoiceMessagingService.kt`):
 - Every voice alert, road and owner too (v2.42.0): the `voice-cars.json` rule (Voice Alerts -> My vehicles).
+- Server side (v2.43.0): road / owner pushes go only to tokens listed in user attribute `xm.road.tokens` (apps that register with `road: true`); an older app (e.g. Play Store before its update) gets none.
 - With `xmMapsUrl`: also show a notification with a button "Google Maps" that opens the link.
 
 ## REST API `/api/xmart/road` (`XmartRoadResource`, server-API part)

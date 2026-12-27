@@ -20,7 +20,8 @@ const reset = (admin, cloudOk) => {
     if (path === 'api/xmart/road/features') return { off: state.serverOff };
     if (path === 'api/xmart/road/settings' && method === 'GET') return { serverOff: state.serverOff, trafficKey: '', hasTrafficKey: false };
     if (path === 'api/xmart/road/settings') { state.saved = body; return null; }
-    if (path === 'api/xmart/voice/cloud') return { provider: 'uplift', hasKey: true, voice: 'v_ur_1', region: '' };
+    if (path === 'api/xmart/voice/cloud' && method === 'GET') return { provider: 'uplift', hasKey: true, voice: 'v_ur_1', region: '', keys: [{ id: 'k1', hint: '…aaaa', paused: true, error: 'quota' }, { id: 'k2', hint: '…bbbb', paused: false, error: null }] };
+    if (path === 'api/xmart/voice/cloud') { state.cloudPut = body; return null; }
     if (path === 'api/xmart/voice/cloud/voices') return [{ name: 'v_ur_1', label: 'Ayesha', gender: 'female' }];
     if (path === 'api/xmart/voice/cloud/preview') return cloudOk ? { ok: true, text: 'x', url: 'api/xmart/voice/audio/a.mp3' } : { ok: false, text: 'آگے کیمرہ ہے', error: 'No credit' };
     if (path.startsWith('api/users/')) return body;
@@ -62,6 +63,16 @@ await flush();
 check(text().includes('Alerts for all accounts') && text().includes('Toll plaza ahead'), 'admin: full list incl. toll');
 check(text().includes('Ayesha') && text().includes('Change'), 'admin: chosen AI voice folded with Change');
 check(!text().includes('Language'), 'admin: no Language card');
+check(!text().includes('Try with a vehicle'), 'admin: no Try with a vehicle');
+check(text().includes('2 keys, 1 without credit'), 'admin: key count and empty key shown');
+await act(async () => button('Change').click());
+await flush();
+check(text().includes('Key 1  …aaaa') && text().includes('No credit') && text().includes('Key 2  …bbbb'), 'admin: key list');
+await act(async () => button('Remove key 1').click());
+await flush();
+check(state.cloudPut && state.cloudPut.removeKeys[0] === 'k1' && state.cloudPut.key === '', 'admin: remove key sends its id');
+const keyInput = [...document.querySelectorAll('input')].find((i) => i.placeholder === 'Add another API key (backup)');
+check(keyInput, 'admin: add another key field');
 check(!text().includes('Driver mode') && !text().includes('My GPS'), 'admin: no driver mode');
 check(text().includes('Road data'), 'admin: road data link');
 const speakers = document.querySelectorAll('button[aria-label^="Hear"]');

@@ -206,13 +206,14 @@ public class RoadVoice {
         return owners;
     }
 
-    /** accounts grouped by their road alert settings (accounts without a phone are left out) */
+    /** accounts grouped by their road alert settings (accounts without a road-capable phone are left out) */
     public List<Group> groups(long deviceId) {
         Set<String> serverOff = serverOff();
         Server server = cacheManager != null ? cacheManager.getServer() : null;
         Map<Prefs, Set<Long>> result = new LinkedHashMap<>();
         for (User user : accounts(deviceId)) {
-            if (!user.hasAttribute("notificationTokens")) {
+            // only accounts with a phone whose app knows road alerts (see XmartAccountResource.push)
+            if (!user.hasAttribute("notificationTokens") || !user.hasAttribute("xm.road.tokens")) {
                 continue;
             }
             result.computeIfAbsent(prefs(user, serverOff, server), k -> new TreeSet<>()).add(user.getId());

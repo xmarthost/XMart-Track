@@ -58,12 +58,14 @@ public class XmartVoiceResource extends BaseResource {
         result.put("region", settings.region());
         result.put("voice", settings.voice());
         result.put("hasKey", settings.key() != null && !settings.key().isEmpty());
+        // several keys: the next one is used when one has no credit left (only the last 4 characters are shown)
+        result.put("keys", cloudVoice.keyInfo());
         return result;
     }
 
     @PUT
     @Path("cloud")
-    public Response save(XmartCloudVoice.Settings settings) throws Exception {
+    public Response save(XmartCloudVoice.Update settings) throws Exception {
         permissionsService.checkAdmin(getUserId());
         cloudVoice.setSettings(settings);
         return Response.noContent().build();
