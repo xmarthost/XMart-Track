@@ -61,7 +61,7 @@ All JSON. "admin" = `permissionsService.checkAdmin`.
 | POST | `/import` | admin | `text/csv` camera CSV (format below) + query `city=Lahore` -> new data version `{version, count}` |
 | GET | `/versions` | admin | `[{version, date, count, active}]` |
 | POST | `/versions/{n}/activate` | admin | 204 (go back / forward) |
-| POST | `/position` | user with access to the device | `{deviceId, latitude, longitude, speed (km/h), course, accuracy, time (ms)}` driver mode |
+| POST | `/position` | user with access to the device | `{deviceId, latitude, longitude, speed (km/h), course, accuracy, time (ms)}` driver mode (not used by the app since v2.42.2) |
 | POST | `/test` | any user | `{deviceId, type}` -> speaks a sample road alert of that feature to the caller's phones |
 | GET | `/stats` | admin | `{cameras, points, reports, broadcasts, version, trafficCallsThisMonth}` |
 

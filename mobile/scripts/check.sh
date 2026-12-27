@@ -33,4 +33,8 @@ for f in glob.glob('src/**/*.jsx', recursive=True):
         print(f'{f}: JSX component not imported: {sorted(missing)}')
 sys.exit(1 if bad else 0)
 PY
+python3 scripts/check-imports.py
+# render the Voice Alerts screen (customer + admin) in Node: catches crashes when the screen opens
+(cd scripts/screen-test && { [ -d node_modules/jsdom ] || npm install --silent --no-audit --no-fund >/dev/null; } \
+  && node build.mjs && node node_modules/.out.mjs)
 echo "mobile check passed"

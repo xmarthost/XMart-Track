@@ -88,16 +88,6 @@ module.exports = {
           defaultChannel: 'xm_alerts',
         },
       ],
-      // road alerts: "Camera here" / police check reports and driver mode use the phone's GPS while the app is open
-      // (foreground only, no background location)
-      [
-        'expo-location',
-        {
-          locationWhenInUsePermission: 'Shows your position on the map, shares police check / camera reports at your place and times road alerts in driver mode.',
-          isAndroidBackgroundLocationEnabled: false,
-          isIosBackgroundLocationEnabled: false,
-        },
-      ],
       // voice alerts: the phone speaks overspeed, geofence, engine and alarm alerts (Me -> Voice alerts)
       './plugins/withVoiceAlerts',
     ],

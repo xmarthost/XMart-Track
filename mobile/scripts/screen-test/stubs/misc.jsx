@@ -1,0 +1,13 @@
+import React from 'react';
+export const MaterialIcons = ({ name }) => React.createElement('i', null, name);
+export const router = { push: (p) => (globalThis.pushed = p), back() {} };
+export const createAudioPlayer = ({ uri }) => { globalThis.played.push(uri); return { play() {}, remove() {} }; };
+export const useSafeAreaInsets = () => ({ top: 0, bottom: 24, left: 0, right: 0 });
+export const speak = (text, opts) => globalThis.spokenTexts.push(text);
+export const stop = () => {};
+export const getAvailableVoicesAsync = async () => [{ identifier: 'ur-pk-x-net', name: 'u', language: 'ur-PK', quality: 300 }];
+export const getItem = () => null;
+export const getItemAsync = async () => null;
+export const setItemAsync = async () => {};
+export const setItem = () => {};
+export const deleteItemAsync = async () => {};

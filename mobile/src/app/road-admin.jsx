@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
-import * as Location from 'expo-location';
 import { useApp } from '../state/AppState';
 import { isAdmin } from '../state/role';
 import { colors } from '../state/status';
@@ -75,24 +74,6 @@ export default function RoadAdmin() {
       setMessage(approve ? 'Approved: it is active for every vehicle.' : 'Rejected.');
     } catch (error) {
       setMessage(`Not saved: ${error?.message || 'try again'}`);
-    }
-  };
-
-  const useGps = async () => {
-    setSendMessage('Finding your position…');
-    try {
-      const permission = await Location.requestForegroundPermissionsAsync();
-      if (permission.status !== 'granted') {
-        setSendMessage('Location permission is off for XMart Track.');
-        return;
-      }
-      const here = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
-      const point = [here.coords.longitude, here.coords.latitude];
-      setCenter(point);
-      cameraRef.current?.easeTo?.({ center: point, zoom: 14, duration: 400 });
-      setSendMessage('');
-    } catch (error) {
-      setSendMessage(`No GPS position: ${error?.message || 'try again'}`);
     }
   };
 
@@ -227,9 +208,8 @@ export default function RoadAdmin() {
           </View>
         </View>
         <Text style={ui.help}>{`${center[1].toFixed(5)}, ${center[0].toFixed(5)}`}</Text>
-        <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
-          <Button title="My GPS" icon="my-location" outline onPress={useGps} style={{ flex: 1 }} />
-          <Button title="Send" icon="campaign" onPress={sendBroadcast} style={{ flex: 1 }} />
+        <View style={{ marginTop: 8 }}>
+          <Button title="Send" icon="campaign" onPress={sendBroadcast} />
         </View>
         {sendMessage ? <Text style={[ui.help, { marginTop: 6 }]}>{sendMessage}</Text> : null}
         {broadcasts.map((b) => (

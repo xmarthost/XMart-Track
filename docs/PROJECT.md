@@ -208,9 +208,12 @@ grep -a "353701092411038" /opt/xmart-track/logs/tracker-server.log | tail -50
   `xm.road.off`; admin: server `xm.voice.default` + road settings `serverOff`, customers do not see those, GET
   `/api/xmart/road/features`). Road alerts follow My vehicles (voice-cars.json) like every voice alert ("I drive this
   car" removed). Camera mode / first / lead: server attributes `xm.road.camera|first|lead` (a user attribute still wins).
-  Admin speaker per row = `/api/xmart/voice/cloud/preview` (road keys too; returns the text and the AI error). Driver mode (`components/RoadDriver.jsx`), map buttons
-  (`components/RoadMapButtons.jsx`), admin screen `app/road-admin.jsx`. Location features are hidden in the Play
-  build (`LOCATION_FEATURES` in `api/road.js`, owner's choice). Web: Settings -> Road alerts (`settings/RoadAlertsPage.jsx`).
+  Admin speaker per row = `/api/xmart/voice/cloud/preview` (road keys too; returns the text and the AI error). Admin screen `app/road-admin.jsx`.
+  v2.42.2: the app never uses the phone's GPS (owner's choice): driver mode, the map "Camera here" / report buttons
+  and "My GPS" were removed with expo-location. New camera places come from the owner (third-party app) and go into
+  `road/cameras-<city>.csv` in an update, or the web page import. Web: Settings -> Road alerts (`settings/RoadAlertsPage.jsx`).
+- Mobile checks: `scripts/check.sh` also runs `scripts/check-imports.py` (every imported name must be exported;
+  v2.42.0 crashed the Voice Alerts screen because ROAD_GROUPS had been deleted).
 - Tests: `src/test/java/org/traccar/road/` incl. `RoadRealTripTest` (15 km Lahore drive on the real data, 22 cameras ->
   5 messages).
 

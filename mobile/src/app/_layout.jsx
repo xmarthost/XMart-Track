@@ -13,7 +13,6 @@ import { clearSnapshot, loadSnapshot } from '../state/snapshot';
 import { colors } from '../state/status';
 import EventBanner from '../components/EventBanner';
 import UpdatePrompt from '../components/UpdatePrompt';
-import RoadDriver from '../components/RoadDriver';
 
 installLogCapture();
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -172,7 +171,6 @@ function Gate() {
       </Stack>
       <EventBanner />
       {ready && <UpdatePrompt />}
-      {ready && <RoadDriver />}
       {!ready && (
         <View style={StyleSheet.absoluteFill}>
           <Welcome />

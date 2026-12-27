@@ -3,14 +3,13 @@ import { router } from 'expo-router';
 import { Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { createAudioPlayer } from 'expo-audio';
-import * as Location from 'expo-location';
 import { api, apiJson, getBase } from '../api/server';
 import { useApp } from '../state/AppState';
 import { colors } from '../state/status';
 import { Button, Card, Chips, SwitchRow, ui, useContentStyle } from '../components/ui';
 import { isAdmin } from '../state/role';
 import VoiceCars from '../components/VoiceCars';
-import { LOCATION_FEATURES, ROAD_GROUPS, loadDriverMode, roadApi, saveDriverMode } from '../api/road';
+import { ROAD_GROUPS, ROAD_KEYS as ROAD_KEY_LIST, roadApi } from '../api/road';
 import { ALL_TYPES, VOICE_TYPES, phoneVoice, phoneVoices, speakSample, speakText, speakWithVoice, spoken } from '../state/voiceText';
 
 const TYPES_KEY = 'xm.voice';
@@ -19,7 +18,7 @@ const CAMERA_MODES = [
   { value: 'every', label: 'Every camera' },
   { value: 'off', label: 'Off' },
 ];
-const ROAD_KEYS = new Set(ROAD_GROUPS.flatMap((g) => g.items.map((i) => i.key)));
+const ROAD_KEYS = new Set(ROAD_KEY_LIST);
 const PROVIDERS = [
   { value: 'off', label: 'Off (phone voice)' },
   { value: 'elevenlabs', label: 'ElevenLabs AI' },
@@ -105,7 +104,6 @@ export default function VoiceAlerts() {
   const [roadOffAll, setRoadOffAll] = useState(new Set());
   const [roadSettings, setRoadSettings] = useState(null);
   const [roadServer, setRoadServer] = useState({ camera: 'smart', first: 3, lead: 45 });
-  const [driver, setDriver] = useState(false);
   const [testNote, setTestNote] = useState({ key: '', text: '' });
 
   useEffect(() => {
@@ -136,7 +134,6 @@ export default function VoiceAlerts() {
           setRoadOffAll(new Set(data?.serverOff || []));
         })
         .catch(() => {});
-      loadDriverMode().then(setDriver);
       api('api/xmart/voice/cloud')
         .then((data) => {
           setCloud(data);
@@ -437,27 +434,6 @@ export default function VoiceAlerts() {
         <Chips options={[1, 2, 3, 4, 5].map((n) => ({ value: n, label: String(n) }))} value={roadServer.first} onChange={(first) => setRoadServer({ ...roadServer, first })} />
         <Text style={[ui.label, { marginTop: 10 }]}>Warn before a camera</Text>
         <Chips options={[30, 45, 60].map((n) => ({ value: n, label: `${n} s` }))} value={roadServer.lead} onChange={(lead) => setRoadServer({ ...roadServer, lead })} />
-        {LOCATION_FEATURES ? (
-          <View style={{ marginTop: 6 }}>
-            <SwitchRow
-              label="Driver mode (this phone's GPS while the app is open)"
-              value={driver}
-              onValueChange={async (on) => {
-                if (on) {
-                  // asked here once (not in the background service, that would loop)
-                  const permission = await Location.requestForegroundPermissionsAsync().catch(() => null);
-                  if (permission?.status !== 'granted') {
-                    setMessage('Driver mode needs the location permission (phone Settings → Apps → XMart Track → Permissions).');
-                    return;
-                  }
-                }
-                setDriver(on);
-                await saveDriverMode(on);
-              }}
-            />
-            <Text style={ui.help}>Only for one vehicle: choose exactly one under My vehicles.</Text>
-          </View>
-        ) : null}
       </Card>
 
       <Card title="Online Urdu AI voice" subtitle={cloudOn && !pickCloud ? undefined : 'The server makes the sound and every phone plays the same AI voice. Needs the API key of the service.'}>

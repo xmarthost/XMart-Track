@@ -1,0 +1,7 @@
+{
+  "name": "xm-screen-test",
+  "private": true,
+  "type": "module",
+  "description": "Renders app screens in Node with React DOM + stubbed native modules (run by ../check.sh)",
+  "devDependencies": { "esbuild": "^0.28.2", "jsdom": "^31.3.0", "react": "19.3.0", "react-dom": "19.3.0" }
+}

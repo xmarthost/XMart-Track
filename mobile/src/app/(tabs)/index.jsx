@@ -3,13 +3,11 @@ import { ActivityIndicator, BackHandler, FlatList, Image, Modal, Platform, Press
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router, useFocusEffect, useNavigation } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
-import { isAdmin, isManager } from '../../state/role';
+import { isManager } from '../../state/role';
 import { useApp } from '../../state/AppState';
 import { colors, getState, stateInfo } from '../../state/status';
 import VehicleSheet from '../../components/VehicleSheet';
 import MapButtons from '../../components/MapButtons';
-import RoadMapButtons from '../../components/RoadMapButtons';
-import { LOCATION_FEATURES } from '../../api/road';
 import PullToRefresh from '../../components/PullToRefresh';
 import CustomerPicker from '../../components/CustomerPicker';
 import TrackMap from '../../map/TrackMap';
@@ -43,8 +41,6 @@ const looks = {
   simple: { header: true, buttons: 'big', sheet: 'large' },
   pro: { header: true, buttons: 'column', sheet: 'pro' },
 };
-// where the road alert buttons sit (left side, below the layout's own map buttons)
-const ROAD_BUTTONS_TOP = { sides: 270, column: 14, bar: 64, big: 14 };
 const BAR_SPACE = 84; // the Full Map option bar and its margin
 const homeLabel = { classic: 'List', list: 'List', fullmap: 'Vehicles', pro: 'Vehicles', dashboard: 'Dashboard', split: 'Split', simple: 'Vehicles' };
 
@@ -465,13 +461,6 @@ export default function Monitor() {
             onList={() => setView('list')}
             top={proOpen ? PRO_TOP_HEIGHT + 20 : undefined}
           />
-          )}
-          {/* road alerts: police check / camera reports (everyone), "Camera here" (administrator) */}
-          {view === 'map' && LOCATION_FEATURES && (
-            <RoadMapButtons
-              admin={isAdmin(user)}
-              top={proOpen ? PRO_TOP_HEIGHT + 20 : ROAD_BUTTONS_TOP[look.buttons] ?? 14}
-            />
           )}
           {layout === 'fullmap' && view === 'map' && (
             <View style={styles.floatTop} pointerEvents="box-none">
