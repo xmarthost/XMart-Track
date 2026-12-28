@@ -1,5 +1,5 @@
-- Voice alerts per phone: choose the cars you want to hear on your phone, so family members on one login each hear only their own car
-- Engine stop / resume right from the vehicle's More screen, with the tracker's reply shown there
-- Spoken voice alerts on iPhone while the app is open (overspeed, geofence, engine, alarms)
-- Business counters ready as soon as the app opens
-- Small fixes and improvements
+- Vehicle alerts now arrive as iPhone notifications, also when the app is closed (ignition, overspeed, geofence, offline, alarms, cameras ahead)
+- Voice alerts: the notification speaks the alert in a natural Urdu voice
+- Choose which vehicles this iPhone hears (Voice alerts -> My vehicles)
+- Short or normal alert length (Voice alerts -> Alert length)
+- Cameras are told again after a U-turn; small fixes and improvements
