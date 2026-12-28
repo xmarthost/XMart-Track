@@ -19,4 +19,6 @@ open items): `docs/PROJECT.md`. Read it first in a new session.
   that update. Every app push (mobile/ or VERSION) already keeps an iOS copy on GitHub (`ios-v<n>`, unsigned IPA) - that is enough until then.
   When the owner says to publish on the App Store / Play Store, run the store workflow on branch `xmart-web-ui` at its
   latest commit, so the store gets the same newest version as the latest APK (version comes from `VERSION`).
+- Never push a change in `.github/workflows/` while an app build is still running: GitHub then refuses that build's
+  vX.Y.Z release (403). Put workflow changes in the same push as the VERSION bump.
   Same for Play Store (`android-play.yml`).
