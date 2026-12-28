@@ -16,5 +16,7 @@ open items): `docs/PROJECT.md`. Read it first in a new session.
 - Do not change tracker settings by SMS without a clear reason; the 2026-11 tracking problem was the
   tracker itself (see docs/ANALYSIS-2026-11-22.md).
 - Apple: never run `ios-appstore.yml` (upload to App Store Connect) or submit for review unless the owner says so for
-  that update. Every app push already keeps an iOS copy on GitHub (`ios-v<n>`, unsigned IPA) - that is enough until then.
+  that update. Every app push (mobile/ or VERSION) already keeps an iOS copy on GitHub (`ios-v<n>`, unsigned IPA) - that is enough until then.
+  When the owner says to publish on the App Store / Play Store, run the store workflow on branch `xmart-web-ui` at its
+  latest commit, so the store gets the same newest version as the latest APK (version comes from `VERSION`).
   Same for Play Store (`android-play.yml`).
