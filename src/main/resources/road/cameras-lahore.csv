@@ -182,3 +182,4 @@ no,status,lat,lon,cameras_seen,photo_date,source,photo_id,photo_link
 181,safe_city,31.423960,74.318920,1,2024-08-05,mapillary,1165800188031946,https://www.mapillary.com/app/?pKey=1165800188031946&focus=photo
 182,safe_city,31.421864,74.281235,1,2024-07-27,mapillary,479906654754923,https://www.mapillary.com/app/?pKey=479906654754923&focus=photo
 183,safe_city,31.382660,74.182280,1,2017-08-20,mapillary,599046918154011,https://www.mapillary.com/app/?pKey=599046918154011&focus=photo
+184,safe_city,31.388194,74.168623,2,2026-12-28,owner,,
