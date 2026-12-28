@@ -246,7 +246,9 @@ public class NotificatorFirebase extends Notificator {
             var aps = Aps.builder()
                     .setAlert(ApsAlert.builder()
                             .setTitle(title)
-                            .setBody(XmartVoice.pick(texts, english ? "en" : "ur", brief))
+                            // the short text to read: the full one spells the number out for the voice
+                            // ("ایل اِی اے..."), and the title already names the vehicle
+                            .setBody(XmartVoice.pick(texts, english ? "en" : "ur", true))
                             .build())
                     .setSound("default")
                     .setMutableContent(sound);
