@@ -137,4 +137,50 @@ public class XmartCloudVoiceKeysTest {
         assertFalse(XmartCloudVoice.outOfCredit("connect timed out"));
     }
 
+    @Test
+    public void testSavedSoundsAreReusedAndCanBeDeleted() throws Exception {
+        List<String> calls = new ArrayList<>();
+        List<String> texts = new ArrayList<>();
+        Config config = mock(Config.class);
+        when(config.getString(Keys.MEDIA_PATH)).thenReturn(folder.toString());
+        XmartCloudVoice cloud = new XmartCloudVoice(config);
+        cloud.setEngine((settings, voice, text) -> {
+            calls.add(settings.key());
+            texts.add(text);
+            return new byte[] {1, 2, 3};
+        });
+        cloud.setSettings(new XmartCloudVoice.Update("uplift", "key-one-aaaa", "", "v_ur_1", null));
+        String engineOn = "اطلاع: گاڑی، ایل اِی اے، کا انجن اسٹارٹ کر دیا گیا ہے۔";
+        String first = cloud.synthesize(engineOn);
+        // the same sentence again (any customer, any day): the saved sound, no AI call
+        assertEquals(first, cloud.synthesize(engineOn));
+        assertEquals(1, calls.size());
+        assertEquals(1L, cloud.savedInfo().get("files"));
+
+        // numbers go to the AI as Urdu words
+        cloud.synthesize("آپ کی رفتار 85 ہے، یہاں حد 120 ہے۔");
+        assertEquals("آپ کی رفتار پچاسی ہے، یہاں حد ایک سو بیس ہے۔", texts.get(1));
+
+        // one sentence made again
+        assertTrue(cloud.forget(engineOn, null));
+        cloud.synthesize(engineOn);
+        assertEquals(3, calls.size());
+
+        // all deleted: made again the next time
+        assertEquals(2, cloud.clearSaved());
+        assertEquals(0L, cloud.savedInfo().get("files"));
+        cloud.synthesize(engineOn);
+        assertEquals(4, calls.size());
+    }
+
+    @Test
+    public void testUrduNumbers() {
+        assertEquals("صفر", XmartCloudVoice.urduNumber(0));
+        assertEquals("پچانوے", XmartCloudVoice.urduNumber(95));
+        assertEquals("ایک سو", XmartCloudVoice.urduNumber(100));
+        assertEquals("ایک سو پینتیس", XmartCloudVoice.urduNumber(135));
+        assertEquals("دو ہزار پانچ سو", XmartCloudVoice.urduNumber(2500));
+        assertEquals("Speed 95", XmartCloudVoice.forVoice("Speed 95")); // English stays as it is
+    }
+
 }

@@ -116,7 +116,7 @@ public class RoadDataTest {
                 assertFalse(texts.get(language).isBlank());
             }
         }
-        assertEquals("آگے سیف سٹی کیمرہ ہے، 40 سیکنڈ میں۔ سیٹ بیلٹ لگا لیں۔",
+        assertEquals("آگے سیف سٹی کیمرہ ہے، 40 سیکنڈ میں۔ سِیٹ بیلٹ لگا لیں۔",
                 RoadTexts.camera(40, true, false).get("ur"));
     }
 }

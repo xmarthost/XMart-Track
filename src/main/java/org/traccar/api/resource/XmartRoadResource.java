@@ -469,7 +469,7 @@ public class XmartRoadResource extends BaseResource {
                 "आज ऑफ़िस के रास्ते पर 15 मिनट ज़्यादा लगेंगे।",
                 "The way to the office takes 15 minutes more today."};
             case SEAT_BELT -> new String[] {
-                "سفر شروع۔ سیٹ بیلٹ لگا لیں۔",
+                "سفر شروع۔ سِیٹ بیلٹ لگا لیں۔",
                 "सफ़र शुरू। सीट बेल्ट लगा लें।",
                 "Trip started. Please fasten your seat belt."};
             case NEW_CITY -> new String[] {

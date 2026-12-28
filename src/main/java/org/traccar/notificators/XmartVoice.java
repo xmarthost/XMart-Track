@@ -20,6 +20,7 @@ import org.traccar.model.User;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -101,7 +102,7 @@ public final class XmartVoice {
     }
 
     private static final String[] LETTERS_UR = {
-        "اے", "بی", "سی", "ڈی", "ای", "ایف", "جی", "ایچ", "آئی", "جے", "کے", "ایل", "ایم",
+        "اے", "بی", "سی", "ڈی", "اِی", "ایف", "جی", "ایچ", "آئی", "جے", "کے", "ایل", "ایم",
         "این", "او", "پی", "کیو", "آر", "ایس", "ٹی", "یو", "وی", "ڈبلیو", "ایکس", "وائی", "زیڈ"};
     private static final String[] LETTERS_HI = {
         "ए", "बी", "सी", "डी", "ई", "एफ़", "जी", "एच", "आई", "जे", "के", "एल", "एम",
@@ -155,14 +156,23 @@ public final class XmartVoice {
             return "";
         }
         if (!name.matches(".*\\d.*")) {
-            return name.trim().replaceAll("[-_/#]+", " ").replaceAll("\\s+", " ");
+            List<String> words = new ArrayList<>();
+            for (String token : name.trim().replaceAll("[-_/#]+", " ").split("\\s+")) {
+                String word = word(token, language);
+                // short capital codes (DHA, GT) are spelled; other words stay as they are
+                words.add(word != null ? word : token.matches("[A-Z]{2,4}") ? letters(token, language) : token);
+            }
+            return String.join(" ", words);
         }
         String pause = "ur".equals(language) ? "، " : ", ";
         List<String> groups = new ArrayList<>();
         String spaced = name.replaceAll("[-_/.#,:]+", " ")
                 .replaceAll("(?<=[A-Za-z])(?=\\d)|(?<=\\d)(?=[A-Za-z])", " ").trim();
         for (String token : spaced.split("\\s+")) {
-            if (token.matches("[A-Za-z]{1,4}")) {
+            String word = word(token, language);
+            if (word != null) {
+                groups.add(word);
+            } else if (token.matches("[A-Za-z]{1,4}")) {
                 groups.add(letters(token, language));
             } else if (token.matches("\\d+")) {
                 groups.add(digits(token, language));
@@ -171,6 +181,108 @@ public final class XmartVoice {
             }
         }
         return String.join(pause, groups);
+    }
+
+    /** common English words in geofence / vehicle names, said as words (not spelled: "AREA" is not "A R E A") */
+    private static final Map<String, String[]> WORDS = Map.ofEntries(
+            Map.entry("area", new String[] {"ایریا", "एरिया"}),
+            Map.entry("home", new String[] {"ہوم", "होम"}),
+            Map.entry("house", new String[] {"ہاؤس", "हाउस"}),
+            Map.entry("office", new String[] {"آفس", "ऑफ़िस"}),
+            Map.entry("zone", new String[] {"زون", "ज़ोन"}),
+            Map.entry("road", new String[] {"روڈ", "रोड"}),
+            Map.entry("town", new String[] {"ٹاؤن", "टाउन"}),
+            Map.entry("city", new String[] {"سٹی", "सिटी"}),
+            Map.entry("park", new String[] {"پارک", "पार्क"}),
+            Map.entry("parking", new String[] {"پارکنگ", "पार्किंग"}),
+            Map.entry("school", new String[] {"سکول", "स्कूल"}),
+            Map.entry("shop", new String[] {"شاپ", "शॉप"}),
+            Map.entry("factory", new String[] {"فیکٹری", "फ़ैक्टरी"}),
+            Map.entry("market", new String[] {"مارکیٹ", "मार्केट"}),
+            Map.entry("gate", new String[] {"گیٹ", "गेट"}),
+            Map.entry("block", new String[] {"بلاک", "ब्लॉक"}),
+            Map.entry("phase", new String[] {"فیز", "फ़ेज़"}),
+            Map.entry("sector", new String[] {"سیکٹر", "सेक्टर"}),
+            Map.entry("society", new String[] {"سوسائٹی", "सोसाइटी"}),
+            Map.entry("colony", new String[] {"کالونی", "कॉलोनी"}),
+            Map.entry("garden", new String[] {"گارڈن", "गार्डन"}),
+            Map.entry("chowk", new String[] {"چوک", "चौक"}),
+            Map.entry("bazar", new String[] {"بازار", "बाज़ार"}),
+            Map.entry("bazaar", new String[] {"بازار", "बाज़ार"}),
+            Map.entry("mall", new String[] {"مال", "मॉल"}),
+            Map.entry("plaza", new String[] {"پلازہ", "प्लाज़ा"}),
+            Map.entry("hospital", new String[] {"ہسپتال", "हस्पताल"}),
+            Map.entry("site", new String[] {"سائٹ", "साइट"}),
+            Map.entry("branch", new String[] {"برانچ", "ब्रांच"}),
+            Map.entry("main", new String[] {"مین", "मेन"}),
+            Map.entry("new", new String[] {"نیو", "न्यू"}),
+            Map.entry("old", new String[] {"اولڈ", "ओल्ड"}),
+            Map.entry("depot", new String[] {"ڈپو", "डिपो"}),
+            Map.entry("car", new String[] {"کار", "कार"}),
+            Map.entry("van", new String[] {"وین", "वैन"}),
+            Map.entry("bike", new String[] {"بائیک", "बाइक"}),
+            Map.entry("truck", new String[] {"ٹرک", "ट्रक"}));
+
+    private static String word(String token, String language) {
+        String[] words = WORDS.get(token.toLowerCase(Locale.ROOT));
+        if (words == null) {
+            return null;
+        }
+        return switch (language) {
+            case "ur" -> words[0];
+            case "hi" -> words[1];
+            default -> token;
+        };
+    }
+
+    /**
+     * The geofence name without the vehicle's own number ("LEA 19961 Area" for LEA-19961 is just "Area"), so the
+     * number is not said twice. Null when nothing is left.
+     */
+    static String placeWithoutVehicle(String geofence, String vehicle) {
+        if (geofence == null || geofence.isBlank()) {
+            return null;
+        }
+        String spacedPlace = geofence.replaceAll("[-_/.#,:]+", " ")
+                .replaceAll("(?<=[A-Za-z])(?=\\d)|(?<=\\d)(?=[A-Za-z])", " ").trim();
+        if (vehicle != null && vehicle.matches(".*\\d{3,}.*")) {
+            Set<String> own = new HashSet<>();
+            String digits = null;
+            for (String token : vehicle.replaceAll("[-_/.#,:]+", " ")
+                    .replaceAll("(?<=[A-Za-z])(?=\\d)|(?<=\\d)(?=[A-Za-z])", " ").trim().split("\\s+")) {
+                own.add(token.toUpperCase(Locale.ROOT));
+                if (token.matches("\\d{3,}") && (digits == null || token.length() > digits.length())) {
+                    digits = token;
+                }
+            }
+            boolean hasNumber = digits != null && geofence.replaceAll("[^0-9]", "").contains(digits);
+            if (hasNumber) {
+                List<String> left = new ArrayList<>();
+                for (String token : spacedPlace.split("\\s+")) {
+                    String upper = token.toUpperCase(Locale.ROOT);
+                    if (!own.contains(upper) && !(token.matches("\\d+") && digits.contains(token))) {
+                        left.add(token);
+                    }
+                }
+                spacedPlace = String.join(" ", left);
+            }
+        }
+        return spacedPlace.isBlank() ? null : spacedPlace;
+    }
+
+    /**
+     * The speed said in an alert: to the nearest 5 km/h (87 -> 85, 88 -> 90), so the same sentence and its saved
+     * AI sound serve every vehicle at about that speed; never at or under the limit (82 with limit 80 -> 85).
+     */
+    public static long spokenSpeed(long speed, long limit) {
+        if (speed <= 0) {
+            return speed;
+        }
+        long rounded = Math.round(speed / 5.0) * 5;
+        if (limit > 0 && speed > limit && rounded <= limit) {
+            rounded = (limit / 5 + 1) * 5;
+        }
+        return rounded;
     }
 
     private record AlarmWords(String ur, String hi, String en) { }
@@ -210,11 +322,13 @@ public final class XmartVoice {
     }
 
     static Map<String, String> texts(
-            String kind, String vehicle, long speed, long limit, String geofence, String alarm) {
+            String kind, String vehicle, long actualSpeed, long limit, String geofence, String alarm) {
         String ur = spoken(vehicle, "ur");
         String hi = spoken(vehicle, "hi");
         String en = spoken(vehicle, "en");
-        boolean hasPlace = geofence != null && !geofence.isBlank();
+        String place = placeWithoutVehicle(geofence, vehicle);
+        boolean hasPlace = place != null;
+        long speed = spokenSpeed(actualSpeed, limit);
         Map<String, String> result = new HashMap<>();
         switch (kind) {
             case "overspeed" -> {
@@ -233,23 +347,23 @@ public final class XmartVoice {
             }
             case "geofenceEnter" -> {
                 result.put("ur", "توجہ فرمائیں! گاڑی، " + ur + "، "
-                        + "جیو فینس" + (hasPlace ? "، " + spoken(geofence, "ur") + "،" : "")
+                        + "جیو فینس" + (hasPlace ? " " + spoken(place, "ur") : "")
                         + " میں داخل ہو چکی ہے۔");
                 result.put("hi", "तवज्जो फ़रमाइए! गाड़ी, " + hi + ", "
-                        + "जियो फ़ेंस" + (hasPlace ? ", " + spoken(geofence, "hi") + "," : "")
+                        + "जियो फ़ेंस" + (hasPlace ? " " + spoken(place, "hi") : "")
                         + " में दाख़िल हो चुकी है।");
                 result.put("en", "Attention please. Vehicle " + en + " has entered the geofence"
-                        + (hasPlace ? ", " + spoken(geofence, "en") : "") + ".");
+                        + (hasPlace ? " " + spoken(place, "en") : "") + ".");
             }
             case "geofenceExit" -> {
                 result.put("ur", "توجہ فرمائیں! گاڑی، " + ur + "، "
-                        + "جیو فینس" + (hasPlace ? "، " + spoken(geofence, "ur") + "،" : "")
+                        + "جیو فینس" + (hasPlace ? " " + spoken(place, "ur") : "")
                         + " سے باہر نکل چکی ہے۔");
                 result.put("hi", "तवज्जो फ़रमाइए! गाड़ी, " + hi + ", "
-                        + "जियो फ़ेंस" + (hasPlace ? ", " + spoken(geofence, "hi") + "," : "")
+                        + "जियो फ़ेंस" + (hasPlace ? " " + spoken(place, "hi") : "")
                         + " से बाहर निकल चुकी है।");
                 result.put("en", "Attention please. Vehicle " + en + " has left the geofence"
-                        + (hasPlace ? ", " + spoken(geofence, "en") : "") + ".");
+                        + (hasPlace ? " " + spoken(place, "en") : "") + ".");
             }
             case "ignitionOn" -> {
                 result.put("ur", "اطلاع: گاڑی، " + ur + "، کا انجن اسٹارٹ کر دیا گیا ہے۔");

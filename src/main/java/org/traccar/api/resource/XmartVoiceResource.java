@@ -24,6 +24,7 @@ import org.traccar.road.RoadTexts;
 import jakarta.annotation.security.PermitAll;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.POST;
@@ -60,6 +61,8 @@ public class XmartVoiceResource extends BaseResource {
         result.put("hasKey", settings.key() != null && !settings.key().isEmpty());
         // several keys: the next one is used when one has no credit left (only the last 4 characters are shown)
         result.put("keys", cloudVoice.keyInfo());
+        // sounds already made once and kept (no AI credit used when they are spoken again)
+        result.put("saved", cloudVoice.savedInfo());
         return result;
     }
 
@@ -83,7 +86,16 @@ public class XmartVoiceResource extends BaseResource {
         }
     }
 
-    public record Preview(String vehicle, String type, String voice) {
+    /** fresh = delete this sentence's saved sound first, so the AI makes it again */
+    public record Preview(String vehicle, String type, String voice, Boolean fresh) {
+    }
+
+    /** deletes all saved sounds; the AI makes each again the next time it is spoken (uses credit again) */
+    @DELETE
+    @Path("cloud/saved")
+    public Map<String, Object> clearSaved() throws Exception {
+        permissionsService.checkAdmin(getUserId());
+        return Map.of("deleted", cloudVoice.clearSaved());
     }
 
     /** a test sentence in the chosen online voice; returns the link of the MP3 */
@@ -98,6 +110,9 @@ public class XmartVoiceResource extends BaseResource {
                 : XmartVoice.sample(preview.type(), vehicle);
         if (!cloudVoice.enabled() && (preview.voice() == null || preview.voice().isBlank())) {
             return Map.of("ok", false, "text", text, "error", "Online voice is off: the phone voice speaks.");
+        }
+        if (Boolean.TRUE.equals(preview.fresh())) {
+            cloudVoice.forget(text, preview.voice());
         }
         String name = cloudVoice.synthesize(text, preview.voice());
         if (name == null) {

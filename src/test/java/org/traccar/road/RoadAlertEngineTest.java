@@ -70,6 +70,26 @@ public class RoadAlertEngineTest {
     }
 
     @Test
+    public void testCameraToldAgainAfterUTurn() {
+        World world = canal();
+        world.voice.prefs = new RoadVoice.Prefs("smart", 3, 45, Set.of());
+        // one camera for both sides of the road (no direction), as the owner added in Lahore
+        world.store.points(List.of(RoadTestKit.point("both", RoadPoint.CAMERA, 2000, 10, -1, 0)));
+        world.at(0, 50, 90);
+        world.drive(50, 3000 / (50 / 3.6), 10); // east, past the camera
+        assertEquals(1, world.voice.of(RoadFeature.CAMERA).size());
+        // U-turn a few minutes later: back west past the same camera (the other side of the road)
+        for (int i = 0; i < 3000 / (50 / 3.6) / 10; i++) {
+            world.time += 10_000;
+            world.at(world.x - 50 / 3.6 * 10, 50, 270);
+        }
+        assertEquals(2, world.voice.of(RoadFeature.CAMERA).size());
+        assertTrue(RoadAlertEngine.opposite(90, 270));
+        assertFalse(RoadAlertEngine.opposite(90, 100));
+        assertFalse(RoadAlertEngine.opposite(-1, 270));
+    }
+
+    @Test
     public void testBudget() {
         World world = canal();
         // limit 60 at the cameras, the car drives 50
@@ -203,7 +223,7 @@ public class RoadAlertEngineTest {
         world.drive(134, 60, 10);
         List<Sent> alerts = world.voice.of(RoadFeature.MOTORWAY);
         assertEquals(1, alerts.size());
-        assertTrue(alerts.get(0).texts().get("en").contains("limit is 120, you are at 134"));
+        assertTrue(alerts.get(0).texts().get("en").contains("limit is 120, you are at 135"));
         world.drive(134, 120, 10); // not again within 3 minutes
         assertEquals(1, world.voice.of(RoadFeature.MOTORWAY).size());
         world.drive(134, 90, 10);

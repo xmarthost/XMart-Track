@@ -20,5 +20,7 @@ open items): `docs/PROJECT.md`. Read it first in a new session.
   When the owner says to publish on the App Store / Play Store, run the store workflow on branch `xmart-web-ui` at its
   latest commit, so the store gets the same newest version as the latest APK (version comes from `VERSION`).
   Same for Play Store (`android-play.yml`).
+- Ask the owner before starting any APK / app build or release: do the work on a `claude/...` branch (no workflow runs
+  there), then ask "APK banaun?"; only after yes merge into `xmart-web-ui` and push.
 - Never push a change in `.github/workflows/` while an app build is still running: GitHub then refuses that build's
   vX.Y.Z release (403). Put workflow changes in the same push as the VERSION bump.

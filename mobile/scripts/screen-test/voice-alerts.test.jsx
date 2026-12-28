@@ -20,7 +20,8 @@ const reset = (admin, cloudOk) => {
     if (path === 'api/xmart/road/features') return { off: state.serverOff };
     if (path === 'api/xmart/road/settings' && method === 'GET') return { serverOff: state.serverOff, trafficKey: '', hasTrafficKey: false };
     if (path === 'api/xmart/road/settings') { state.saved = body; return null; }
-    if (path === 'api/xmart/voice/cloud' && method === 'GET') return { provider: 'uplift', hasKey: true, voice: 'v_ur_1', region: '', keys: [{ id: 'k1', hint: '…aaaa', paused: true, error: 'quota' }, { id: 'k2', hint: '…bbbb', paused: false, error: null }] };
+    if (path === 'api/xmart/voice/cloud' && method === 'GET') return { provider: 'uplift', hasKey: true, voice: 'v_ur_1', region: '', keys: [{ id: 'k1', hint: '…aaaa', paused: true, error: 'quota' }, { id: 'k2', hint: '…bbbb', paused: false, error: null }], saved: { files: 12, bytes: 2097152 } };
+    if (path === 'api/xmart/voice/cloud/saved' && method === 'DELETE') { state.cleared = true; return { deleted: 12 }; }
     if (path === 'api/xmart/voice/cloud') { state.cloudPut = body; return null; }
     if (path === 'api/xmart/voice/cloud/voices') return [{ name: 'v_ur_1', label: 'Ayesha', gender: 'female' }];
     if (path === 'api/xmart/voice/cloud/preview') return cloudOk ? { ok: true, text: 'x', url: 'api/xmart/voice/audio/a.mp3' } : { ok: false, text: 'آگے کیمرہ ہے', error: 'No credit' };
@@ -73,6 +74,13 @@ await flush();
 check(state.cloudPut && state.cloudPut.removeKeys[0] === 'k1' && state.cloudPut.key === '', 'admin: remove key sends its id');
 const keyInput = [...document.querySelectorAll('input')].find((i) => i.placeholder === 'Add another API key (backup)');
 check(keyInput, 'admin: add another key field');
+check(text().includes('Saved sounds: 12 (2.0 MB)'), 'admin: saved sounds shown');
+await act(async () => button('Delete saved sounds (record again)').click());
+await flush();
+check(!state.cleared, 'admin: delete asks first');
+await act(async () => button('Yes, delete them').click());
+await flush();
+check(state.cleared && text().includes('12 saved sounds deleted'), 'admin: saved sounds deleted');
 check(!text().includes('Driver mode') && !text().includes('My GPS'), 'admin: no driver mode');
 check(text().includes('Road data'), 'admin: road data link');
 const speakers = document.querySelectorAll('button[aria-label^="Hear"]');

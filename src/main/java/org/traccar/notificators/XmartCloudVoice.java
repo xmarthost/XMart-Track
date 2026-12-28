@@ -47,6 +47,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Natural online Urdu voices for voice alerts (Google Cloud Text-to-Speech or Microsoft Azure Speech). The
@@ -286,6 +288,108 @@ public class XmartCloudVoice {
         });
     }
 
+    private static final String[] URDU_NUMBERS = (
+            "صفر ایک دو تین چار پانچ چھ سات آٹھ نو دس گیارہ بارہ تیرہ چودہ پندرہ سولہ سترہ اٹھارہ انیس بیس اکیس"
+            + " بائیس تئیس چوبیس پچیس چھبیس ستائیس اٹھائیس انتیس تیس اکتیس بتیس تینتیس چونتیس پینتیس چھتیس سینتیس"
+            + " اڑتیس انتالیس چالیس اکتالیس بیالیس تینتالیس چوالیس پینتالیس چھیالیس سینتالیس اڑتالیس انچاس پچاس"
+            + " اکاون باون ترپن چون پچپن چھپن ستاون اٹھاون انسٹھ ساٹھ اکسٹھ باسٹھ تریسٹھ چونسٹھ پینسٹھ چھیاسٹھ"
+            + " سڑسٹھ اڑسٹھ انہتر ستر اکہتر بہتر تہتر چوہتر پچھتر چھہتر ستتر اٹھہتر اناسی اسی اکیاسی بیاسی تراسی"
+            + " چوراسی پچاسی چھیاسی ستاسی اٹھاسی نواسی نوے اکیانوے بانوے ترانوے چورانوے پچانوے چھیانوے ستانوے"
+            + " اٹھانوے ننانوے").split(" ");
+
+    /** 95 -> "پچانوے", 120 -> "ایک سو بیس", 1500 -> "ایک ہزار پانچ سو" */
+    static String urduNumber(long n) {
+        if (n < 0 || n >= 100_000) {
+            return String.valueOf(n);
+        }
+        if (n < 100) {
+            return URDU_NUMBERS[(int) n];
+        }
+        List<String> words = new ArrayList<>();
+        if (n >= 1000) {
+            words.add(urduNumber(n / 1000) + " ہزار");
+            n %= 1000;
+        }
+        if (n >= 100) {
+            words.add(URDU_NUMBERS[(int) (n / 100)] + " سو");
+            n %= 100;
+        }
+        if (n > 0) {
+            words.add(URDU_NUMBERS[(int) n]);
+        }
+        return String.join(" ", words);
+    }
+
+    /**
+     * What the AI voice is given: numbers in an Urdu sentence as Urdu words (AI voices often read "95" in English
+     * or digit by digit).
+     */
+    static String forVoice(String text) {
+        if (text == null || !text.matches("(?s).*[\\u0600-\\u06FF].*")) {
+            return text;
+        }
+        Matcher m = Pattern.compile("\\d{1,5}").matcher(text);
+        StringBuilder result = new StringBuilder();
+        while (m.find()) {
+            m.appendReplacement(result, urduNumber(Long.parseLong(m.group())));
+        }
+        m.appendTail(result);
+        return result.toString();
+    }
+
+    /** the saved sound of a sentence (null when the voice is off) */
+    private String nameOf(Settings current, String voice, String text) {
+        return hash(current.provider() + "|" + voice + "|" + forVoice(text));
+    }
+
+    /** saved sounds: how many files and how many bytes */
+    public Map<String, Long> savedInfo() {
+        long files = 0;
+        long bytes = 0;
+        if (Files.isDirectory(cache)) {
+            try (var list = Files.list(cache)) {
+                for (Path file : list.filter(f -> f.toString().endsWith(".mp3")).toList()) {
+                    files++;
+                    bytes += Files.size(file);
+                }
+            } catch (IOException e) {
+                LOGGER.warn("Saved voices could not be counted: {}", e.getMessage());
+            }
+        }
+        return Map.of("files", files, "bytes", bytes);
+    }
+
+    /** deletes every saved sound (each is made again by the AI the next time it is needed); returns how many */
+    public int clearSaved() {
+        int count = 0;
+        if (Files.isDirectory(cache)) {
+            try (var list = Files.list(cache)) {
+                for (Path file : list.filter(f -> f.toString().endsWith(".mp3") || f.toString().endsWith(".part"))
+                        .toList()) {
+                    Files.deleteIfExists(file);
+                    count++;
+                }
+            } catch (IOException e) {
+                LOGGER.warn("Saved voices could not be deleted: {}", e.getMessage());
+            }
+        }
+        return count;
+    }
+
+    /** deletes the saved sound of one sentence, so the next time it is made again */
+    public boolean forget(String text, String voiceName) {
+        Settings current = getSettings();
+        String voice = voiceName != null && !voiceName.isEmpty() ? voiceName : current.voice();
+        if (text == null || voice == null) {
+            return false;
+        }
+        try {
+            return Files.deleteIfExists(cache.resolve(nameOf(current, voice, text) + ".mp3"));
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
     public String synthesize(String text, String voiceName) {
         Settings current = getSettings();
         boolean chosenHere = voiceName != null && !voiceName.isEmpty();
@@ -295,7 +399,8 @@ public class XmartCloudVoice {
                 || text == null || text.isBlank()) {
             return null;
         }
-        String name = hash(current.provider() + "|" + voice + "|" + text);
+        String name = nameOf(current, voice, text);
+        String spokenText = forVoice(text);
         Path target = cache.resolve(name + ".mp3");
         if (Files.exists(target)) {
             return name;
@@ -310,7 +415,7 @@ public class XmartCloudVoice {
         for (String key : order) {
             String id = keyId(key);
             try {
-                byte[] audio = engine.make(current.withKey(key), voiceFor(current, key, voice, chosenHere), text);
+                byte[] audio = engine.make(current.withKey(key), voiceFor(current, key, voice, chosenHere), spokenText);
                 Files.createDirectories(cache);
                 Path part = cache.resolve(name + ".part");
                 Files.write(part, audio);

@@ -83,12 +83,18 @@ final class RoadTripState {
     /** a camera spot as one account group saw it */
     static final class Mark {
         protected final long time;
+        protected final double course;     // travel direction when the camera was first seen (deg, -1 unknown)
         protected boolean told;
         protected boolean speedTold;
         protected boolean reminder;
 
         Mark(long time) {
+            this(time, -1);
+        }
+
+        Mark(long time, double course) {
             this.time = time;
+            this.course = course;
         }
     }
 

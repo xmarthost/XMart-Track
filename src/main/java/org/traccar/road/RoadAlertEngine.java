@@ -123,6 +123,7 @@ public class RoadAlertEngine {
         private List<RoadIndex.Spot> cameras = List.of();
         private final Map<String, List<RoadIndex.Spot>> spots = new LinkedHashMap<>();
         private RoadLimits.Limit limit;
+        private double course = -1;       // travel direction (deg), -1 unknown
         private boolean motorway;
         private boolean fog;
     }
@@ -415,6 +416,7 @@ public class RoadAlertEngine {
             Ctx ctx = new Ctx();
             ctx.fix = fix;
             ctx.time = time;
+            ctx.course = courseValid ? course : -1;
             ctx.st = st;
             ctx.graph = graph;
             ctx.speedMs = fix.speed() / 3.6;
@@ -852,19 +854,27 @@ public class RoadAlertEngine {
     }
 
     /** the mark of a camera spot (any member) still inside the 15 min repeat block, else null */
-    private static RoadTripState.Mark markOf(RoadTripState.Group g, RoadIndex.Spot spot, long time) {
+    /**
+     * The camera was already seen in the last minutes in the same travel direction. Coming back the other way (after
+     * a U-turn, on the other side of the road) is a new approach and is told again.
+     */
+    static RoadTripState.Mark markOf(RoadTripState.Group g, RoadIndex.Spot spot, long time, double course) {
         for (RoadIndex.Ahead a : spot.members()) {
             RoadTripState.Mark mark = g.spots.get(a.point().getId());
-            if (mark != null && time - mark.time < REPEAT) {
+            if (mark != null && time - mark.time < REPEAT && !opposite(mark.course, course)) {
                 return mark;
             }
         }
         return null;
     }
 
-    private static RoadTripState.Mark mark(RoadTripState.Group g, RoadIndex.Spot spot, long time) {
-        RoadTripState.Mark existing = markOf(g, spot, time);
-        RoadTripState.Mark mark = existing != null ? existing : new RoadTripState.Mark(time);
+    static boolean opposite(double before, double now) {
+        return before >= 0 && now >= 0 && RoadGraph.angleDiff(before, now) > 120;
+    }
+
+    private static RoadTripState.Mark mark(RoadTripState.Group g, RoadIndex.Spot spot, long time, double course) {
+        RoadTripState.Mark existing = markOf(g, spot, time, course);
+        RoadTripState.Mark mark = existing != null ? existing : new RoadTripState.Mark(time, course);
         for (RoadIndex.Ahead a : spot.members()) {
             g.spots.put(a.point().getId(), mark);
         }
@@ -882,6 +892,7 @@ public class RoadAlertEngine {
         boolean every = "every".equals(prefs.camera());
         boolean cameraOn = !"off".equals(prefs.camera()) && prefs.on(RoadFeature.CAMERA);
         int speed = (int) Math.round(ctx.fix.speed());
+        double course = ctx.course;
         for (RoadIndex.Spot spot : ctx.cameras) {
             double t = spot.along() / ctx.speedMs;
             if (t > window) {
@@ -893,7 +904,7 @@ public class RoadAlertEngine {
             int limit = spot.limit() > 0 ? spot.limit() : ctx.limit.kmh();
             boolean over = limit > 0 && ctx.fix.speed() > limit + ctx.tolerance;
             int seconds = roundSeconds(t);
-            RoadTripState.Mark known = markOf(g, spot, time);
+            RoadTripState.Mark known = markOf(g, spot, time, course);
             if (known == null) {
                 if (t < 20) {
                     continue; // too late: it would only confuse
@@ -918,7 +929,7 @@ public class RoadAlertEngine {
                 if (over && prefs.on(RoadFeature.CAMERA_SPEED)) {
                     add(out, prefs, RoadFeature.CAMERA_SPEED, P_CAMERA_SPEED,
                             RoadTexts.cameraSpeed(seconds, speed, limit), null, () -> {
-                                RoadTripState.Mark mark = mark(g, spot, time);
+                                RoadTripState.Mark mark = mark(g, spot, time, course);
                                 mark.told = true;
                                 mark.speedTold = true;
                                 g.lastCameraAlert = time;
@@ -931,7 +942,7 @@ public class RoadAlertEngine {
                     boolean withNote = note;
                     add(out, prefs, RoadFeature.CAMERA, P_CAMERA, RoadTexts.camera(seconds, belt, withNote), null,
                             () -> {
-                                mark(g, spot, time).told = true;
+                                mark(g, spot, time, course).told = true;
                                 g.lastCameraAlert = time;
                                 if (countIt) {
                                     g.budget++;
@@ -941,7 +952,7 @@ public class RoadAlertEngine {
                                 }
                             });
                 } else {
-                    mark(g, spot, time); // passed quietly, still watched for over speed
+                    mark(g, spot, time, course); // passed quietly, still watched for over speed
                 }
             } else if (over && prefs.on(RoadFeature.CAMERA_SPEED)) {
                 if (!known.speedTold && t >= 20) {

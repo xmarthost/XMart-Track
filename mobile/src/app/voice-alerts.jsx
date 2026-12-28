@@ -241,6 +241,19 @@ export default function VoiceAlerts() {
     }
   };
 
+  const [confirmClear, setConfirmClear] = useState(false);
+  // every saved AI sound is deleted; each is made again (with credit) the next time it is spoken
+  const clearSaved = async () => {
+    setConfirmClear(false);
+    try {
+      const result = await apiJson('api/xmart/voice/cloud/saved', 'DELETE');
+      setCloud(await api('api/xmart/voice/cloud'));
+      setCloudMessage(`${result?.deleted ?? 0} saved sounds deleted. They are made again when needed.`);
+    } catch (error) {
+      setCloudMessage(`Not deleted: ${error?.message || 'try again'}`);
+    }
+  };
+
   const hearCloud = async (voiceName, type = 'overspeed') => {
     setCloudMessage('Making the sound…');
     try {
@@ -427,6 +440,21 @@ export default function VoiceAlerts() {
                   </View>
                 ))}
                 {keys.length ? <Text style={ui.help}>Several keys: when one has no credit left, the next one is used by itself.</Text> : null}
+                {cloud.saved ? (
+                  <View style={{ marginTop: 12 }}>
+                    <Text style={ui.help}>
+                      {`Saved sounds: ${cloud.saved.files || 0} (${((cloud.saved.bytes || 0) / 1048576).toFixed(1)} MB). A sentence is made by the AI once and then played again from the server, for every customer, without using credit. A changed sentence is made new by itself.`}
+                    </Text>
+                    {confirmClear ? (
+                      <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+                        <Button title="Yes, delete them" onPress={clearSaved} />
+                        <Button title="Cancel" outline onPress={() => setConfirmClear(false)} />
+                      </View>
+                    ) : (
+                      <Button title="Delete saved sounds (record again)" outline onPress={() => setConfirmClear(true)} />
+                    )}
+                  </View>
+                ) : null}
                 <TextInput
                   style={[ui.input, { marginTop: 10 }]}
                   placeholder={cloud.hasKey ? 'Add another API key (backup)' : 'API key'}

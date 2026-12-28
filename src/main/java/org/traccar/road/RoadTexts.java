@@ -36,7 +36,7 @@ public final class RoadTexts {
         return result;
     }
 
-    private static final String BELT_UR = " سیٹ بیلٹ لگا لیں۔";
+    private static final String BELT_UR = " سِیٹ بیلٹ لگا لیں۔";
     private static final String BELT_HI = " सीट बेल्ट लगा लें।";
     private static final String BELT_EN = " Please wear your seat belt.";
 
@@ -55,7 +55,8 @@ public final class RoadTexts {
     }
 
     /** over the limit near a camera (always told) */
-    public static Map<String, String> cameraSpeed(int seconds, int speed, int limit) {
+    public static Map<String, String> cameraSpeed(int seconds, int actual, int limit) {
+        int speed = (int) XmartVoice.spokenSpeed(actual, limit);
         return of(
                 "آگے " + seconds + " سیکنڈ میں کیمرہ ہے۔ آپ کی رفتار " + speed + " ہے، یہاں حد " + limit
                         + " ہے۔ اوور اسپیڈ کا چالان ہو سکتا ہے، براہِ مہربانی رفتار کم کر لیں۔",
@@ -65,7 +66,8 @@ public final class RoadTexts {
                         + ". You may get an over-speed fine, please slow down.");
     }
 
-    public static Map<String, String> cameraReminder(int speed, int limit) {
+    public static Map<String, String> cameraReminder(int actual, int limit) {
+        int speed = (int) XmartVoice.spokenSpeed(actual, limit);
         return of(
                 "رفتار ابھی بھی " + speed + " ہے، حد " + limit + " ہے۔",
                 "रफ़्तार अभी भी " + speed + " है, हद " + limit + " है।",
@@ -79,7 +81,8 @@ public final class RoadTexts {
                 cameras + " cameras in the next " + km + " kilometres, please mind your speed.");
     }
 
-    public static Map<String, String> roadLimit(int limit, int speed) {
+    public static Map<String, String> roadLimit(int limit, int actual) {
+        int speed = (int) XmartVoice.spokenSpeed(actual, limit);
         return of(
                 "اس سڑک پر حد " + limit + " ہے، آپ " + speed + " پر ہیں۔ براہِ مہربانی رفتار کم کر لیں۔",
                 "इस सड़क पर हद " + limit + " है, आप " + speed + " पर हैं। बराए मेहरबानी रफ़्तार कम कर लें।",
@@ -87,7 +90,8 @@ public final class RoadTexts {
     }
 
     /** motorway over speed (plan 2B wording) */
-    public static Map<String, String> motorway(int limit, int speed) {
+    public static Map<String, String> motorway(int limit, int actual) {
+        int speed = (int) XmartVoice.spokenSpeed(actual, limit);
         return of(
                 "موٹروے پر حد " + limit + " ہے، آپ " + speed + " پر ہیں۔ موٹروے پولیس کہیں بھی رفتار چیک کر سکتی ہے،"
                         + " چالان سے بچنے کے لیے رفتار کم کر لیں۔",
@@ -181,7 +185,7 @@ public final class RoadTexts {
     }
 
     public static Map<String, String> seatBelt() {
-        return of("سفر شروع ہو گیا ہے۔ براہِ مہربانی سیٹ بیلٹ لگا لیں۔",
+        return of("سفر شروع ہو گیا ہے۔ براہِ مہربانی سِیٹ بیلٹ لگا لیں۔",
                 "सफ़र शुरू हो गया है। बराए मेहरबानी सीट बेल्ट लगा लें।",
                 "Your trip has started. Please wear your seat belt.");
     }
