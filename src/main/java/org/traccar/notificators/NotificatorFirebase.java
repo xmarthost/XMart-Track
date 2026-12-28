@@ -28,6 +28,7 @@ import com.google.firebase.messaging.AndroidConfig;
 import com.google.firebase.messaging.AndroidNotification;
 import com.google.firebase.messaging.ApnsConfig;
 import com.google.firebase.messaging.Aps;
+import com.google.firebase.messaging.ApsAlert;
 import com.google.firebase.messaging.BatchResponse;
 import com.google.firebase.messaging.FirebaseMessaging;
 import com.google.firebase.messaging.MessagingErrorCode;
@@ -193,47 +194,88 @@ public class NotificatorFirebase extends Notificator {
         });
     }
 
-    // the data-only message the app speaks (XmVoiceMessagingService), even when it is closed
+    // the data-only message the app speaks (XmVoiceMessagingService), even when it is closed; iPhones get a
+    // visible notification whose sound is the AI voice instead (XmartIosPush)
     private void sendSpeech(User user, long deviceId, Map<String, String> texts, long ttl,
             Map<String, String> extra, List<String> tokens) {
         Server server = cacheManager.getServer();
         // Voice alerts -> Alert length: short ("Ignition on") or the full sentence (default)
         boolean brief = XmartVoice.shortStyle(server, user);
-        var voice = MulticastMessage.builder()
-                .setAndroidConfig(AndroidConfig.builder()
-                        .setPriority(AndroidConfig.Priority.HIGH)
-                        .setTtl(ttl)
-                        .build())
-                // the phone speaks only for the vehicles chosen on that phone (Voice alerts -> My vehicles)
-                .putData("xmDeviceId", String.valueOf(deviceId))
-                .putData("xmUserId", String.valueOf(user.getId()))
-                .putData("xmSpeakUr", XmartVoice.pick(texts, "ur", brief))
-                .putData("xmSpeakHi", XmartVoice.pick(texts, "hi", brief))
-                .putData("xmSpeakEn", XmartVoice.pick(texts, "en", brief))
-                .putData("xmSpeakLang", "en".equals(XmartVoice.setting(server, user, XmartVoice.KEY_LANGUAGE))
-                        ? "en" : "ur");
-        String voiceName = XmartVoice.setting(server, user, XmartVoice.KEY_VOICE);
-        if (voiceName != null && !voiceName.isEmpty()) {
-            voice.putData("xmSpeakVoice", voiceName);
-        }
+        boolean english = "en".equals(XmartVoice.setting(server, user, XmartVoice.KEY_LANGUAGE));
+        List<String> iphones = XmartIosPush.voiceTokens(user, tokens, deviceId);
+        List<String> phones = tokens.stream().filter(token -> !XmartIosPush.isIos(user, token)).toList();
         // natural online Urdu voice (administrator's choice): the phone plays this MP3 instead of its own voice
-        if (cloudVoice.enabled()) {
-            boolean english = "en".equals(XmartVoice.setting(server, user, XmartVoice.KEY_LANGUAGE));
-            String audio = english ? null : cloudVoice.synthesize(XmartVoice.pick(texts, "ur", brief));
-            String webUrl = cacheManager.getConfig().getString(Keys.WEB_URL);
-            if (audio != null && webUrl != null) {
-                voice.putData("xmSpeakUrl", webUrl.replaceAll("/+$", "") + "/api/xmart/voice/audio/" + audio);
+        String audio = cloudVoice.enabled() && !english
+                ? cloudVoice.synthesize(XmartVoice.pick(texts, "ur", brief)) : null;
+        String webUrl = cacheManager.getConfig().getString(Keys.WEB_URL);
+        String audioUrl = audio != null && webUrl != null
+                ? webUrl.replaceAll("/+$", "") + "/api/xmart/voice/audio/" + audio : null;
+
+        if (!phones.isEmpty()) {
+            var voice = MulticastMessage.builder()
+                    .setAndroidConfig(AndroidConfig.builder()
+                            .setPriority(AndroidConfig.Priority.HIGH)
+                            .setTtl(ttl)
+                            .build())
+                    // the phone speaks only for the vehicles chosen on that phone (Voice alerts -> My vehicles)
+                    .putData("xmDeviceId", String.valueOf(deviceId))
+                    .putData("xmUserId", String.valueOf(user.getId()))
+                    .putData("xmSpeakUr", XmartVoice.pick(texts, "ur", brief))
+                    .putData("xmSpeakHi", XmartVoice.pick(texts, "hi", brief))
+                    .putData("xmSpeakEn", XmartVoice.pick(texts, "en", brief))
+                    .putData("xmSpeakLang", english ? "en" : "ur");
+            String voiceName = XmartVoice.setting(server, user, XmartVoice.KEY_VOICE);
+            if (voiceName != null && !voiceName.isEmpty()) {
+                voice.putData("xmSpeakVoice", voiceName);
             }
+            if (audioUrl != null) {
+                voice.putData("xmSpeakUrl", audioUrl);
+            }
+            extra.forEach(voice::putData);
+            addTokens(voice, phones);
+            firebaseMessaging.sendEachForMulticastAsync(voice.build());
         }
-        extra.forEach(voice::putData);
+
+        if (!iphones.isEmpty()) {
+            // the WAV is made before the push goes, so the phone only downloads it (it has a few seconds)
+            boolean sound = audio != null && cloudVoice.wav(audio) != null;
+            Device device = deviceId > 0 ? cacheManager.getObject(Device.class, deviceId) : null;
+            String title = extra.containsKey("xmTitle") ? extra.get("xmTitle")
+                    : texts.get("title") != null && !texts.get("title").isEmpty() ? texts.get("title")
+                    : device != null ? "\uD83D\uDE98 " + device.getName() : "XMart Track";
+            var aps = Aps.builder()
+                    .setAlert(ApsAlert.builder()
+                            .setTitle(title)
+                            .setBody(XmartVoice.pick(texts, english ? "en" : "ur", brief))
+                            .build())
+                    .setSound("default")
+                    .setMutableContent(sound);
+            var ios = MulticastMessage.builder()
+                    .setApnsConfig(ApnsConfig.builder()
+                            .setAps(aps.build())
+                            .putHeader("apns-priority", "10")
+                            .putHeader("apns-expiration", String.valueOf((System.currentTimeMillis() + ttl) / 1000))
+                            .build())
+                    .putData("xmDeviceId", String.valueOf(deviceId))
+                    .putData("xmUserId", String.valueOf(user.getId()))
+                    .putData("xmVoice", "1");
+            if (sound) {
+                ios.putData("xmSoundUrl", audioUrl + ".wav");
+            }
+            extra.forEach(ios::putData);
+            addTokens(ios, iphones);
+            firebaseMessaging.sendEachForMulticastAsync(ios.build());
+        }
+    }
+
+    private static void addTokens(MulticastMessage.Builder message, List<String> tokens) {
         for (String token : tokens) {
             if (token.length() == 22) {
-                voice.addFid(token);
+                message.addFid(token);
             } else {
-                voice.addToken(token);
+                message.addToken(token);
             }
         }
-        firebaseMessaging.sendEachForMulticastAsync(voice.build());
     }
 
     @Override
@@ -245,6 +287,13 @@ public class NotificatorFirebase extends Notificator {
         List<String> registrationTokens = new ArrayList<>(
                 Arrays.asList(user.getString("notificationTokens").split("[, ]")));
         registrationTokens.sort(Comparator.comparing(token -> token.length() == 22));
+        // an iPhone that hears this event as a voice notification does not get it twice
+        if (event != null && XmartVoice.wanted(cacheManager.getServer(), user, event)) {
+            registrationTokens.removeAll(XmartIosPush.voiceTokens(user, registrationTokens, event.getDeviceId()));
+            if (registrationTokens.isEmpty()) {
+                return CompletableFuture.completedFuture(null);
+            }
+        }
 
         // vehicle alerts must ring right away: high priority (delivered in doze) on the app's
         // "xm_alerts" channel, which the XMart Track app creates with sound and vibration
@@ -334,11 +383,13 @@ public class NotificatorFirebase extends Notificator {
                         }
                     }
                     if (!failedTokens.isEmpty()) {
-                        registrationTokens.removeAll(failedTokens);
-                        if (registrationTokens.isEmpty()) {
+                        // all the account's tokens (iPhones left out of this message too), less the dead ones
+                        List<String> kept = new ArrayList<>(XmartIosPush.list(user.getString("notificationTokens")));
+                        kept.removeAll(failedTokens);
+                        if (kept.isEmpty()) {
                             user.removeAttribute("notificationTokens");
                         } else {
-                            user.set("notificationTokens", String.join(",", registrationTokens));
+                            user.set("notificationTokens", String.join(",", kept));
                         }
                         try {
                             storage.updateObject(user, new Request(

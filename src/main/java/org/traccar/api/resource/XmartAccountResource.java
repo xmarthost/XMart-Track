@@ -19,6 +19,7 @@ import org.traccar.helper.SessionHelper;
 import org.traccar.model.ManagedUser;
 import org.traccar.model.ObjectOperation;
 import org.traccar.model.User;
+import org.traccar.notificators.XmartIosPush;
 import org.traccar.session.cache.CacheManager;
 import org.traccar.storage.StorageException;
 import org.traccar.storage.query.Columns;
@@ -42,6 +43,7 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * Account switching like WanWay: a dealer / admin enters a customer's account and the session remembers who
@@ -58,7 +60,8 @@ public class XmartAccountResource extends BaseResource {
     public static final String ROAD_TOKENS = "xm.road.tokens";
 
     /** road = the app speaks road alerts (v2.42.3+); older apps (e.g. the Play Store one) do not send it */
-    public record PushToken(String token, Boolean road) {
+    /** ios = an iPhone (voice alerts as visible notifications); cars = the vehicles that phone hears (null = all) */
+    public record PushToken(String token, Boolean road, Boolean ios, List<Long> cars) {
     }
 
     @Inject
@@ -145,7 +148,8 @@ public class XmartAccountResource extends BaseResource {
             if (user.getId() == target) {
                 result = user;
             }
-            if (applyToken(user, user.getId() == target, token, road)) {
+            if (applyToken(user, user.getId() == target, token, road,
+                    body.ios() != null && body.ios(), body.cars())) {
                 storage.updateObject(user, new Request(
                         new Columns.Include("attributes"), new Condition.Equals("id", user.getId())));
                 cacheManager.invalidateObject(true, User.class, user.getId(), ObjectOperation.UPDATE);
@@ -159,34 +163,61 @@ public class XmartAccountResource extends BaseResource {
      * account. Returns whether the user changed.
      */
     static boolean applyToken(User user, boolean mine, String token, boolean road) {
+        return applyToken(user, mine, token, road, false, null);
+    }
+
+    static boolean applyToken(User user, boolean mine, String token, boolean road, boolean ios, List<Long> cars) {
         List<String> tokens = list(user.getString(TOKENS));
         List<String> roadTokens = list(user.getString(ROAD_TOKENS));
+        List<String> iosTokens = list(user.getString(XmartIosPush.TOKENS));
+        String carsKey = XmartIosPush.carsKey(token);
         boolean changed = false;
         if (mine) {
             if (!tokens.contains(token)) {
                 tokens.add(token);
                 changed = true;
             }
-            if (road != roadTokens.contains(token)) {
-                if (road) {
-                    roadTokens.add(token);
+            changed |= toggle(roadTokens, token, road);
+            changed |= toggle(iosTokens, token, ios);
+            String chosen = ios && cars != null
+                    ? String.join(",", cars.stream().map(String::valueOf).toList()) : null;
+            if (!Objects.equals(chosen, user.getString(carsKey))) {
+                if (chosen != null) {
+                    user.set(carsKey, chosen);
                 } else {
-                    roadTokens.removeIf(token::equals);
+                    user.removeAttribute(carsKey);
                 }
                 changed = true;
             }
-        } else if (tokens.contains(token) || roadTokens.contains(token)) {
+        } else if (tokens.contains(token) || roadTokens.contains(token) || iosTokens.contains(token)) {
             tokens.removeIf(token::equals);
             roadTokens.removeIf(token::equals);
+            iosTokens.removeIf(token::equals);
+            user.removeAttribute(carsKey);
             changed = true;
         }
         if (changed) {
             // only phones still registered for push
             roadTokens.retainAll(tokens);
+            iosTokens.retainAll(tokens);
             setList(user, TOKENS, tokens);
             setList(user, ROAD_TOKENS, roadTokens);
+            setList(user, XmartIosPush.TOKENS, iosTokens);
         }
         return changed;
+    }
+
+    /** adds or removes the token; returns whether the list changed */
+    private static boolean toggle(List<String> list, String token, boolean on) {
+        if (on == list.contains(token)) {
+            return false;
+        }
+        if (on) {
+            list.add(token);
+        } else {
+            list.removeIf(token::equals);
+        }
+        return true;
     }
 
     private static List<String> list(String value) {

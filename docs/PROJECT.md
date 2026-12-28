@@ -30,6 +30,11 @@ A GPS vehicle tracking platform for Pakistan, run by XMart (dealer / reseller mo
   GitHub is still `main`; changing it to `xmart-web-ui` in Settings → General makes hand-started workflows such
   as "Google Play (AAB)" appear in the Actions list).
 - Live server: https://xmarttrack.site (Ubuntu VPS). Android package / iOS bundle: `site.xmarttrack.app`.
+- iPhone push (v2.46.0): Firebase iOS app with the APNs key (Development + Production) uploaded in Firebase;
+  `mobile/GoogleService-Info.plist`; React Native Firebase messaging on iOS only (`mobile/react-native.config.js`,
+  `mobile/plugins/withFirebaseIos.js`, `ios.useFrameworks: dynamic`). Voice alerts on iPhone: the extension
+  `mobile/targets/voice-sound` (App Group `group.site.xmarttrack.app`) plays the server's WAV copy of the AI sound
+  (`api/xmart/voice/audio/<hash>.wav`) as the notification sound; server side `XmartIosPush`.
 - Users: admin → dealers (accounts with `userLimit` ≠ 0, can create customers) → customers. Accounts never
   expire; each vehicle has its own expiry.
 

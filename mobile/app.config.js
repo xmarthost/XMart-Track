@@ -32,11 +32,19 @@ module.exports = {
     backgroundColor: '#F4F8FD',
     ios: {
       bundleIdentifier: 'site.xmarttrack.app',
+      // Apple team (App Store workflow secret); signs the app and its voice sound extension
+      ...(process.env.APPLE_TEAM_ID ? { appleTeamId: process.env.APPLE_TEAM_ID } : {}),
       buildNumber: String(process.env.APP_VERSION_CODE || 1),
       supportsTablet: false,
       infoPlist: {
         NSLocationWhenInUseUsageDescription: 'Shows your position on the map next to your vehicles.',
         ITSAppUsesNonExemptEncryption: false,
+      },
+      // Firebase project for iPhone push (APNs key is in Firebase); same project as Android
+      googleServicesFile: './GoogleService-Info.plist',
+      entitlements: {
+        // the voice sound extension saves the AI voice where the notification can play it (shared folder)
+        'com.apple.security.application-groups': ['group.site.xmarttrack.app'],
       },
     },
     android: {
@@ -65,6 +73,10 @@ module.exports = {
             enableMinifyInReleaseBuilds: false,
             enableShrinkResourcesInReleaseBuilds: false,
           },
+          // React Native Firebase (iPhone push) gets Firebase through Swift packages, which need this
+          ios: {
+            useFrameworks: 'dynamic',
+          },
         },
       ],
       'expo-secure-store',
@@ -86,8 +98,15 @@ module.exports = {
           icon: './assets/notification-icon.png',
           color: '#007080',
           defaultChannel: 'xm_alerts',
+          // App Store / TestFlight push (Firebase sends through Apple's production servers)
+          mode: 'production',
+          enableBackgroundRemoteNotifications: true,
         },
       ],
+      // iPhone push through Firebase (iOS parts only)
+      './plugins/withFirebaseIos',
+      // iPhone extension that plays the AI voice as the notification sound (targets/voice-sound)
+      '@bacons/apple-targets',
       // voice alerts: the phone speaks overspeed, geofence, engine and alarm alerts (Me -> Voice alerts)
       './plugins/withVoiceAlerts',
     ],

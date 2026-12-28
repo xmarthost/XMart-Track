@@ -4,3 +4,4 @@ export async function apiJson(path, method, body) { globalThis.calls.push([metho
 export const useApp = () => globalThis.appState;
 export async function loadVoiceCars() { return null; }
 export async function saveVoiceCars() {}
+export async function syncVoiceCars() {}

@@ -5,6 +5,8 @@
   "dependencies": {
     "@expo/vector-icons": "^15.0.2",
     "@maplibre/maplibre-react-native": "^11.5.1",
+    "@react-native-firebase/app": "^27.2.0",
+    "@react-native-firebase/messaging": "^27.2.0",
     "expo": "~58.0.26",
     "expo-audio": "~58.0.12",
     "expo-battery": "~58.0.4",
@@ -36,5 +38,8 @@
     "prebuild": "expo prebuild --platform android",
     "export": "expo export --platform android"
   },
-  "private": true
+  "private": true,
+  "devDependencies": {
+    "@bacons/apple-targets": "^5.0.0"
+  }
 }

@@ -363,7 +363,7 @@ export default function VoiceAlerts() {
           title="Voice alerts"
           subtitle={
             Platform.OS === 'ios'
-              ? 'Spoken out loud while XMart Track is open. Closed: you get the normal notification.'
+              ? 'Spoken out loud while XMart Track is open. Closed: a notification that speaks the alert (sound on, no silent mode).'
               : 'Spoken out loud, also when XMart Track is closed.'
           }
         >

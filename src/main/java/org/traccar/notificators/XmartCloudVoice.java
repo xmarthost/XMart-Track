@@ -209,6 +209,42 @@ public class XmartCloudVoice {
         }
     }
 
+    /**
+     * The iPhone copy of a saved sound: WAV (16 kHz mono PCM), the format an iOS notification sound may have
+     * (no MP3). Made once with ffmpeg next to the MP3 and kept like it; null without ffmpeg or the MP3.
+     */
+    public Path wav(String hash) {
+        Path mp3 = file(hash);
+        if (mp3 == null || !Files.exists(mp3)) {
+            return null;
+        }
+        Path target = cache.resolve(hash + ".wav");
+        if (Files.exists(target)) {
+            return target;
+        }
+        Path part = cache.resolve(hash + ".wav.part");
+        try {
+            Process process = new ProcessBuilder("ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+                    "-i", mp3.toString(), "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", "-t", "29",
+                    "-f", "wav", part.toString()).redirectErrorStream(true).start();
+            process.getInputStream().readAllBytes();
+            if (process.waitFor() == 0 && Files.size(part) > 44) {
+                Files.move(part, target, StandardCopyOption.REPLACE_EXISTING);
+                return target;
+            }
+        } catch (IOException e) {
+            LOGGER.warn("iPhone voice sound not made (ffmpeg): {}", e.getMessage());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        try {
+            Files.deleteIfExists(part);
+        } catch (IOException ignored) {
+            // nothing left to clean
+        }
+        return null;
+    }
+
     public Path file(String hash) {
         return hash != null && hash.matches("[0-9a-f]{64}") ? cache.resolve(hash + ".mp3") : null;
     }
@@ -364,10 +400,13 @@ public class XmartCloudVoice {
         int count = 0;
         if (Files.isDirectory(cache)) {
             try (var list = Files.list(cache)) {
-                for (Path file : list.filter(f -> f.toString().endsWith(".mp3") || f.toString().endsWith(".part"))
+                for (Path file : list.filter(f -> f.toString().endsWith(".mp3") || f.toString().endsWith(".wav")
+                        || f.toString().endsWith(".part"))
                         .toList()) {
-                    Files.deleteIfExists(file);
-                    count++;
+                    // counted: the sounds themselves (an iPhone copy goes with its MP3)
+                    if (Files.deleteIfExists(file) && file.toString().endsWith(".mp3")) {
+                        count++;
+                    }
                 }
             } catch (IOException e) {
                 LOGGER.warn("Saved voices could not be deleted: {}", e.getMessage());
@@ -384,7 +423,9 @@ public class XmartCloudVoice {
             return false;
         }
         try {
-            return Files.deleteIfExists(cache.resolve(nameOf(current, voice, text) + ".mp3"));
+            String name = nameOf(current, voice, text);
+            Files.deleteIfExists(cache.resolve(name + ".wav"));
+            return Files.deleteIfExists(cache.resolve(name + ".mp3"));
         } catch (IOException e) {
             return false;
         }

@@ -5,20 +5,45 @@ import * as Notifications from 'expo-notifications';
 import { router } from 'expo-router';
 import { apiJson } from '../api/server';
 import { logInfo, logWarn } from './log';
+import { loadVoiceCars } from './snapshot';
 
 // Channel the server's Firebase messages use ("xm_alerts"): loud, vibrating, shown as a pop-up.
 export const CHANNEL_ID = 'xm_alerts';
 const TOKENS = 'notificationTokens';
 
-// Notifications that arrive while the app is open are shown too, with sound.
+// Notifications that arrive while the app is open are shown too, with sound. An iPhone voice alert is not: the
+// open app shows its own banner and speaks it (EventBanner), so it would be heard twice.
 Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowBanner: true,
-    shouldShowList: true,
-    shouldPlaySound: true,
-    shouldSetBadge: false,
-  }),
+  handleNotification: async (notification) => {
+    const voice = Platform.OS === 'ios' && notification?.request?.content?.data?.xmVoice === '1';
+    return {
+      shouldShowBanner: !voice,
+      shouldShowList: true,
+      shouldPlaySound: !voice,
+      shouldSetBadge: false,
+    };
+  },
 });
+
+// iPhone: the Firebase token (React Native Firebase, iOS only). Expo's own token on iOS is Apple's raw token,
+// which the server's Firebase cannot use.
+async function iosFirebaseToken() {
+  // eslint-disable-next-line global-require
+  const messaging = require('@react-native-firebase/messaging');
+  const instance = messaging.getMessaging();
+  if (!messaging.isDeviceRegisteredForRemoteMessages(instance)) {
+    await messaging.registerDeviceForRemoteMessages(instance);
+  }
+  return messaging.getToken(instance);
+}
+
+// what the server needs to know about this phone: road = speaks road alerts; on an iPhone also the vehicles
+// chosen under Voice alerts -> My vehicles, because a closed iPhone app cannot choose by itself
+async function pushBody(token, user) {
+  if (Platform.OS !== 'ios') return { token, road: true };
+  const cars = user?.id ? await loadVoiceCars(user.id) : null;
+  return { token, road: true, ios: true, cars };
+}
 
 async function ensureChannel() {
   if (Platform.OS !== 'android') return;
@@ -37,12 +62,12 @@ async function ensureChannel() {
 const splitTokens = (value) => (value || '').split(/[,\s]+/).filter(Boolean);
 
 let currentToken = null;
+let refreshWatched = false;
 
 // Asks for permission, gets this phone's Firebase token and stores it on the user, where the
 // server's Firebase notificator reads it. Returns the updated user (or null when nothing changed).
 export async function registerPush(user) {
-  // iPhone push needs an Apple developer account and APNs key in Firebase; Android only for now
-  if (Platform.OS !== 'android') return null;
+  if (Platform.OS !== 'android' && Platform.OS !== 'ios') return null;
   try {
     await ensureChannel();
     let { status } = await Notifications.getPermissionsAsync();
@@ -53,14 +78,27 @@ export async function registerPush(user) {
       logWarn('push', 'notification permission not granted');
       return null;
     }
-    const { data: token } = await Notifications.getDevicePushTokenAsync();
+    const token = Platform.OS === 'ios'
+      ? await iosFirebaseToken()
+      : (await Notifications.getDevicePushTokenAsync()).data;
+    if (!token) return null;
+    if (Platform.OS === 'ios' && !refreshWatched) {
+      // Firebase can give the iPhone a new token; the server must have the new one
+      refreshWatched = true;
+      // eslint-disable-next-line global-require
+      const messaging = require('@react-native-firebase/messaging');
+      messaging.onTokenRefresh(messaging.getMessaging(), (fresh) => {
+        currentToken = fresh;
+        pushBody(fresh, user).then((body) => apiJson('api/xmart/account/push', 'POST', body)).catch(() => {});
+      });
+    }
     currentToken = token;
     // the server gives this phone's token to the person who signed in and takes it off every other
     // account (a phone that was inside a customer's account must not keep ringing with their alerts)
     try {
       // road: this app speaks road alerts (cameras, motorway...). Apps without it (e.g. an older Play Store
       // version) never send it, so the server does not send them road alerts.
-      const updated = await apiJson('api/xmart/account/push', 'POST', { token, road: true });
+      const updated = await apiJson('api/xmart/account/push', 'POST', await pushBody(token, user));
       logInfo('push', 'token registered');
       return updated?.id === user.id ? updated : null;
     } catch (error) {
@@ -79,6 +117,16 @@ export async function registerPush(user) {
   } catch (error) {
     logWarn('push', 'registration failed', error);
     return null;
+  }
+}
+
+// iPhone: after Voice alerts -> My vehicles changed, the server learns which vehicles this phone hears.
+export async function syncVoiceCars(user) {
+  if (Platform.OS !== 'ios' || !currentToken || !user) return;
+  try {
+    await apiJson('api/xmart/account/push', 'POST', await pushBody(currentToken, user));
+  } catch (error) {
+    logWarn('push', 'vehicles for voice not sent', error);
   }
 }
 

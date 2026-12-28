@@ -2,6 +2,9 @@ package org.traccar.api.resource;
 
 import org.junit.jupiter.api.Test;
 import org.traccar.model.User;
+import org.traccar.notificators.XmartIosPush;
+
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -37,6 +40,32 @@ public class XmartAccountPushTest {
         assertNull(owner.getString(XmartAccountResource.ROAD_TOKENS));
         User other = new User();
         assertFalse(XmartAccountResource.applyToken(other, false, "old-play-phone", true));
+    }
+
+    @Test
+    public void testIphoneTokensAndTheirVehicles() {
+        User owner = new User();
+        // an iPhone that hears vehicles 5 and 7 only
+        assertTrue(XmartAccountResource.applyToken(owner, true, "iphone", true, true, List.of(5L, 7L)));
+        assertEquals("iphone", owner.getString(XmartIosPush.TOKENS));
+        assertTrue(XmartIosPush.hears(owner, "iphone", 5));
+        assertFalse(XmartIosPush.hears(owner, "iphone", 6));
+        assertEquals(List.of("iphone"), XmartIosPush.voiceTokens(owner, List.of("iphone", "android"), 7));
+        assertEquals(List.of(), XmartIosPush.voiceTokens(owner, List.of("iphone", "android"), 6));
+        // same again: nothing changes
+        assertFalse(XmartAccountResource.applyToken(owner, true, "iphone", true, true, List.of(5L, 7L)));
+        // every vehicle again
+        assertTrue(XmartAccountResource.applyToken(owner, true, "iphone", true, true, null));
+        assertTrue(XmartIosPush.hears(owner, "iphone", 6));
+        // an Android phone is no iPhone
+        assertTrue(XmartAccountResource.applyToken(owner, true, "android", true));
+        assertFalse(XmartIosPush.isIos(owner, "android"));
+        // the iPhone signs in elsewhere: all of it goes
+        assertTrue(XmartAccountResource.applyToken(owner, true, "iphone", true, true, List.of(5L)));
+        assertTrue(XmartAccountResource.applyToken(owner, false, "iphone", true, true, null));
+        assertNull(owner.getString(XmartIosPush.TOKENS));
+        assertNull(owner.getString(XmartIosPush.carsKey("iphone")));
+        assertEquals("android", owner.getString("notificationTokens"));
     }
 
 }

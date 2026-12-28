@@ -128,13 +128,16 @@ public class XmartVoiceResource extends BaseResource {
     @PermitAll
     @GET
     @Path("audio/{name}")
-    @Produces("audio/mpeg")
+    @Produces({"audio/mpeg", "audio/wav"})
     public Response audio(@PathParam("name") String name) {
-        var file = cloudVoice.file(name);
+        // <hash>.wav: the iPhone copy (notification sound), made from the MP3 when first asked
+        boolean wav = name != null && name.endsWith(".wav");
+        var file = wav ? cloudVoice.wav(name.substring(0, name.length() - 4)) : cloudVoice.file(name);
         if (file == null || !Files.exists(file)) {
             throw new NotFoundException();
         }
-        return Response.ok(file.toFile(), "audio/mpeg").header("Cache-Control", "max-age=86400").build();
+        return Response.ok(file.toFile(), wav ? "audio/wav" : "audio/mpeg")
+                .header("Cache-Control", "max-age=86400").build();
     }
 
 }

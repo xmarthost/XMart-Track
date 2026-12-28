@@ -1,14 +1,17 @@
 package org.traccar.notificators;
 
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.traccar.config.Config;
 import org.traccar.config.Keys;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -181,6 +184,33 @@ public class XmartCloudVoiceKeysTest {
         assertEquals("ایک سو پینتیس", XmartCloudVoice.urduNumber(135));
         assertEquals("دو ہزار پانچ سو", XmartCloudVoice.urduNumber(2500));
         assertEquals("Speed 95", XmartCloudVoice.forVoice("Speed 95")); // English stays as it is
+    }
+
+    @Test
+    public void testIphoneCopyIsWav() throws Exception {
+        Assumptions.assumeTrue(new ProcessBuilder("ffmpeg", "-version").start().waitFor() == 0);
+        Config config = mock(Config.class);
+        when(config.getString(Keys.MEDIA_PATH)).thenReturn(folder.toString());
+        XmartCloudVoice cloud = new XmartCloudVoice(config);
+        Path tone = folder.resolve("tone.mp3");
+        Process make = new ProcessBuilder("ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi",
+                "-i", "sine=frequency=440:duration=1", tone.toString()).start();
+        assertEquals(0, make.waitFor());
+        byte[] mp3 = Files.readAllBytes(tone);
+        cloud.setEngine((settings, voice, text) -> mp3);
+        cloud.setSettings(new XmartCloudVoice.Update("uplift", "key-one-aaaa", "", "v_ur_1", null));
+        String name = cloud.synthesize("اگنیشن آن۔");
+        Path wav = cloud.wav(name);
+        assertNotNull(wav);
+        byte[] head = Arrays.copyOf(Files.readAllBytes(wav), 12);
+        assertEquals("RIFF", new String(head, 0, 4, StandardCharsets.US_ASCII));
+        assertEquals("WAVE", new String(head, 8, 4, StandardCharsets.US_ASCII));
+        // made once, then the saved copy
+        assertEquals(wav, cloud.wav(name));
+        assertNull(cloud.wav("0".repeat(64)));
+        // deleting the saved sounds takes the iPhone copy too
+        assertEquals(1, cloud.clearSaved());
+        assertFalse(Files.exists(wav));
     }
 
 }

@@ -3,6 +3,7 @@ import { Pressable, Text, TextInput, View } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { colors } from '../state/status';
 import { loadVoiceCars, saveVoiceCars } from '../state/snapshot';
+import { syncVoiceCars } from '../state/push';
 import { Button, Card, ui } from './ui';
 
 // "My vehicles": which vehicles THIS phone speaks voice alerts for. Saved on the phone only, so family members
@@ -46,6 +47,7 @@ export default function VoiceCars({ user, devices }) {
     const ids = allPicked ? null : [...picked];
     try {
       await saveVoiceCars(user.id, ids);
+      syncVoiceCars(user); // iPhone: the server chooses which voice alerts this phone gets
       setSaved(ids);
       setOpen(false);
       setMessage(ids === null ? 'Saved: this phone speaks for all vehicles.' : `Saved: this phone speaks for ${ids.length} vehicle${ids.length === 1 ? '' : 's'}.`);
