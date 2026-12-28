@@ -24,7 +24,14 @@ import {
 import SaveIcon from '@mui/icons-material/Save';
 import UploadIcon from '@mui/icons-material/Upload';
 import RefreshIcon from '@mui/icons-material/Refresh';
-import { DRIVER_FEATURES, OWNER_FEATURES, ROAD_TYPES, formatTime, roadFetch } from './roadApi';
+import {
+  CITIES,
+  DRIVER_FEATURES,
+  OWNER_FEATURES,
+  ROAD_TYPES,
+  formatTime,
+  roadFetch,
+} from './roadApi';
 
 const PROVIDERS = [
   ['fleet', 'Own fleet (free)'],
@@ -457,7 +464,7 @@ const DataTab = () => {
               select
               sx={{ minWidth: 150 }}
             >
-              {['Lahore', 'Islamabad', 'Rawalpindi'].map((c) => (
+              {CITIES.filter((c) => c !== 'Motorway').map((c) => (
                 <MenuItem key={c} value={c}>
                   {c}
                 </MenuItem>

@@ -78,6 +78,8 @@ All JSON. "admin" = `permissionsService.checkAdmin`.
   highway motorway..tertiary (+ _link). Shared node index = junction.
 - `cities.json`: `[{ "name": "Lahore", "ur": "لاہور", "polygon": [[lat, lon], ...] }]` for Lahore, Islamabad,
   Rawalpindi (simplified boundaries).
+- v2.44.0 camera files: also karachi, gujranwala, gujrat, sheikhupura, sialkot, faisalabad, rahim-yar-khan, sahiwal,
+  sargodha (docs/research/PAKISTAN-CITIES-CAMERAS.md). Unsure rows and Karachi BRT CCTV are not loaded.
 - `speed-limits.json`: `[RoadLimitRule]` = table 2A with the owner's lower numbers + defaults by city.
 
 ## Voice text style

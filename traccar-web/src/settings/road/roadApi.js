@@ -54,7 +54,21 @@ export const typeColor = (type) => POINT_TYPES.find((t) => t.key === type)?.colo
 
 export const typeLabel = (type) => POINT_TYPES.find((t) => t.key === type)?.label || type;
 
-export const CITIES = ['Lahore', 'Islamabad', 'Rawalpindi', 'Motorway'];
+export const CITIES = [
+  'Lahore',
+  'Islamabad',
+  'Rawalpindi',
+  'Karachi',
+  'Gujranwala',
+  'Gujrat',
+  'Sheikhupura',
+  'Sialkot',
+  'Faisalabad',
+  'Rahim Yar Khan',
+  'Sahiwal',
+  'Sargodha',
+  'Motorway',
+];
 
 export const DRIVER_FEATURES = [
   ['camera', 'Camera alerts'],

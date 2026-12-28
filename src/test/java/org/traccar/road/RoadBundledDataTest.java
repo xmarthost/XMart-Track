@@ -8,12 +8,16 @@ import java.io.BufferedInputStream;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.function.Predicate;
 import java.util.zip.GZIPInputStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** The real bundled data (src/main/resources/road): roads load, snap, and the owner's speed table applies. */
@@ -94,6 +98,40 @@ public class RoadBundledDataTest {
                 assertTrue(cameras.stream().allMatch(c -> c.getLatitude() > 33.4 && c.getLatitude() < 33.85), city);
             }
         }
+    }
+
+    @Test
+    public void testMoreCitiesCameras() throws Exception {
+        // city file -> {count, min lat, max lat, min lon, max lon}
+        Map<String, double[]> cities = Map.of(
+                "gujranwala", new double[] {112, 31.95, 32.3, 74.0, 74.35},
+                "karachi", new double[] {62, 24.6, 25.3, 66.8, 67.5},
+                "gujrat", new double[] {22, 32.45, 32.7, 73.95, 74.2},
+                "sheikhupura", new double[] {18, 31.6, 31.8, 73.85, 74.1},
+                "sialkot", new double[] {18, 32.4, 32.6, 74.4, 74.65},
+                "faisalabad", new double[] {13, 31.2, 31.6, 72.9, 73.25},
+                "rahim-yar-khan", new double[] {6, 28.3, 28.5, 70.1, 70.4},
+                "sahiwal", new double[] {1, 30.55, 30.75, 73.0, 73.25},
+                "sargodha", new double[] {1, 31.95, 32.2, 72.6, 72.85});
+        Set<String> ids = new HashSet<>();
+        for (var entry : cities.entrySet()) {
+            String file = "cameras-" + entry.getKey() + ".csv";
+            double[] want = entry.getValue();
+            try (InputStream input = getClass().getClassLoader().getResourceAsStream("road/" + file)) {
+                assertNotNull(input, file);
+                String city = RoadCsv.cityFromFileName(file);
+                var cameras = RoadCsv.parseCameras(new InputStreamReader(input, StandardCharsets.UTF_8), city);
+                assertEquals((int) want[0], cameras.size(), file);
+                for (RoadPoint c : cameras) {
+                    assertTrue(c.getLatitude() > want[1] && c.getLatitude() < want[2]
+                            && c.getLongitude() > want[3] && c.getLongitude() < want[4], c.getId());
+                    assertTrue(ids.add(c.getId()), "same id twice: " + c.getId());
+                }
+            }
+        }
+        assertEquals("Rahim Yar Khan", RoadCsv.cityFromFileName("cameras-rahim-yar-khan.csv"));
+        // the bus lane CCTV (no challan) is not loaded
+        assertNull(getClass().getClassLoader().getResource("road/cameras-karachi-brt.csv"));
     }
 
     @Test

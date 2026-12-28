@@ -82,7 +82,8 @@ public interface RoadStoreBundled {
                     LOGGER.warn("Road data folder could not be listed: {}", e.getMessage());
                 }
                 // known names, in case the folder could not be listed
-                for (String city : List.of("lahore", "islamabad", "rawalpindi")) {
+                for (String city : List.of("lahore", "islamabad", "rawalpindi", "karachi", "gujranwala", "gujrat",
+                        "sheikhupura", "sialkot", "faisalabad", "rahim-yar-khan", "sahiwal", "sargodha")) {
                     if (loader().getResource("road/cameras-" + city + ".csv") != null) {
                         names.add("cameras-" + city + ".csv");
                     }
