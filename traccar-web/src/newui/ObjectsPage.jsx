@@ -30,10 +30,12 @@ import HistoryIcon from '@mui/icons-material/History';
 import { STATUS_ROWS, iconState, liveStatus, statusColor, statusLabel } from './liveState';
 import { vehicleIconUrl, vehicleTypeLabel, vehicleTypeOf } from './vehicleTypes';
 import { ago, pkt } from './format';
-import { useDeviceReadonly } from '../common/util/permissions';
+import { useDeviceReadonly, useManager } from '../common/util/permissions';
 import fetchOrThrow from '../common/util/fetchOrThrow';
 import { devicesActions } from '../store';
 import QuickAddDeviceDialog from '../common/components/xmart/QuickAddDeviceDialog';
+import TransferDialog from '../common/components/xmart/TransferDialog';
+import SwapHorizIcon from '@mui/icons-material/SwapHoriz';
 
 const useStyles = makeStyles()((theme) => ({
   root: {
@@ -122,6 +124,8 @@ const ObjectsPage = () => {
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const readonly = useDeviceReadonly();
+  const manager = useManager();
+  const [transferring, setTransferring] = useState(false);
 
   const allDevices = useSelector((state) => state.devices.items);
   const customer = useSelector((state) => state.devices.customer);
@@ -304,6 +308,16 @@ const ObjectsPage = () => {
           />
         )}
         <div style={{ flex: 1 }} />
+        {manager && selected.length > 0 && (
+          <Button
+            size="small"
+            variant="contained"
+            startIcon={<SwapHorizIcon />}
+            onClick={() => setTransferring(true)}
+          >
+            Transfer ({selected.length})
+          </Button>
+        )}
         {!readonly && selected.length > 0 && (
           <Button
             size="small"
@@ -486,6 +500,12 @@ const ObjectsPage = () => {
         </DialogActions>
       </Dialog>
       <QuickAddDeviceDialog open={adding} onClose={() => setAdding(false)} />
+      <TransferDialog
+        open={transferring}
+        deviceIds={selected}
+        onClose={() => setTransferring(false)}
+        onDone={() => setSelected([])}
+      />
     </div>
   );
 };

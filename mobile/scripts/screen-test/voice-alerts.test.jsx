@@ -55,6 +55,12 @@ await act(async () => { const off = boxes.filter((b) => !b.checked).pop(); off.c
 await flush();
 const put = calls.find((c) => c[0] === 'PUT' && c[1] === 'api/users/5');
 check(put, 'customer: switch saves the account');
+check(text().indexOf('Alert length') >= 0 && text().indexOf('Alert length') < text().indexOf('My vehicles'), 'customer: Alert length at the top');
+await act(async () => button('Short').click());
+await flush();
+const stylePut = calls.filter((c) => c[0] === 'PUT' && c[1] === 'api/users/5').pop();
+check(stylePut && stylePut[2].attributes['xm.voiceStyle'] === 'short', 'customer: short alerts saved for the account');
+check(text().includes('Ignition on.'), 'customer: short example shown');
 await act(async () => root.render(null));
 
 // ---- admin, AI voice works ----
@@ -93,9 +99,16 @@ check(played.includes('https://server/api/xmart/voice/audio/a.mp3'), 'admin: AI 
 await act(async () => button('Hear Overspeed')?.click());
 await flush();
 check(calls.filter((c) => c[1] === 'api/xmart/voice/cloud/preview').length >= 1, 'admin: vehicle alert speaker');
+check(text().indexOf('Alert length') >= 0 && text().indexOf('Alert length') < text().indexOf('Alerts for all accounts'), 'admin: Alert length at the top');
+await act(async () => button('Short').click());
+await flush();
+await act(async () => button('Hear Safe City camera ahead').click());
+await flush();
+check(calls.filter((c) => c[1] === 'api/xmart/voice/cloud/preview').pop()[2].style === 'short', 'admin: speaker plays the short alert');
 await act(async () => button('Save for all accounts').click());
 await flush();
 check(state.saved && Array.isArray(state.saved.serverOff), 'admin: road switches saved to road settings');
+check(calls.filter((c) => c[0] === 'PUT' && c[1] === 'api/server').pop()[2].attributes['xm.voice.style'] === 'short', 'admin: short saved for all accounts');
 check(calls.some((c) => c[0] === 'PUT' && c[1] === 'api/server'), 'admin: server attributes saved');
 await act(async () => button('Push to all').click());
 await flush();

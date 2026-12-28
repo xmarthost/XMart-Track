@@ -197,6 +197,8 @@ public class NotificatorFirebase extends Notificator {
     private void sendSpeech(User user, long deviceId, Map<String, String> texts, long ttl,
             Map<String, String> extra, List<String> tokens) {
         Server server = cacheManager.getServer();
+        // Voice alerts -> Alert length: short ("Ignition on") or the full sentence (default)
+        boolean brief = XmartVoice.shortStyle(server, user);
         var voice = MulticastMessage.builder()
                 .setAndroidConfig(AndroidConfig.builder()
                         .setPriority(AndroidConfig.Priority.HIGH)
@@ -205,9 +207,9 @@ public class NotificatorFirebase extends Notificator {
                 // the phone speaks only for the vehicles chosen on that phone (Voice alerts -> My vehicles)
                 .putData("xmDeviceId", String.valueOf(deviceId))
                 .putData("xmUserId", String.valueOf(user.getId()))
-                .putData("xmSpeakUr", texts.get("ur"))
-                .putData("xmSpeakHi", texts.get("hi"))
-                .putData("xmSpeakEn", texts.get("en"))
+                .putData("xmSpeakUr", XmartVoice.pick(texts, "ur", brief))
+                .putData("xmSpeakHi", XmartVoice.pick(texts, "hi", brief))
+                .putData("xmSpeakEn", XmartVoice.pick(texts, "en", brief))
                 .putData("xmSpeakLang", "en".equals(XmartVoice.setting(server, user, XmartVoice.KEY_LANGUAGE))
                         ? "en" : "ur");
         String voiceName = XmartVoice.setting(server, user, XmartVoice.KEY_VOICE);
@@ -217,7 +219,7 @@ public class NotificatorFirebase extends Notificator {
         // natural online Urdu voice (administrator's choice): the phone plays this MP3 instead of its own voice
         if (cloudVoice.enabled()) {
             boolean english = "en".equals(XmartVoice.setting(server, user, XmartVoice.KEY_LANGUAGE));
-            String audio = english ? null : cloudVoice.synthesize(texts.get("ur"));
+            String audio = english ? null : cloudVoice.synthesize(XmartVoice.pick(texts, "ur", brief));
             String webUrl = cacheManager.getConfig().getString(Keys.WEB_URL);
             if (audio != null && webUrl != null) {
                 voice.putData("xmSpeakUrl", webUrl.replaceAll("/+$", "") + "/api/xmart/voice/audio/" + audio);

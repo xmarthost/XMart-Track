@@ -119,4 +119,23 @@ public class RoadDataTest {
         assertEquals("آگے سیف سٹی کیمرہ ہے، 40 سیکنڈ میں۔ سِیٹ بیلٹ لگا لیں۔",
                 RoadTexts.camera(40, true, false).get("ur"));
     }
+
+    @Test
+    public void testEveryRoadAlertHasAShortForm() {
+        for (RoadFeature feature : RoadFeature.values()) {
+            Map<String, String> texts = RoadTexts.sample(feature, "LEA-4521");
+            for (String language : new String[] {"ur", "hi", "en"}) {
+                String brief = texts.get(language + ".short");
+                assertNotNull(brief, feature + " " + language);
+                assertTrue(brief.length() < texts.get(language).length(), feature + " " + language);
+            }
+        }
+        assertEquals("آگے کیمرہ۔", RoadTexts.camera(40, false, false).get("ur.short"));
+        assertEquals("Camera! Speed 85, limit 60.", RoadTexts.cameraSpeed(40, 87, 60).get("en.short"));
+        assertEquals("سِیٹ بیلٹ لگا لیں۔", RoadTexts.seatBelt().get("ur.short"));
+        // rush + route in one message: both short
+        var joined = RoadTexts.join(RoadTexts.rush(3, "Jail Road", 12, false), RoadTexts.route(true, "Mall Road", 8));
+        assertEquals("Traffic ahead, 12 extra minutes. Turn left, 8 minutes faster.", joined.get("en.short"));
+    }
+
 }

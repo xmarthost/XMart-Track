@@ -8,6 +8,7 @@ import org.traccar.model.User;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -95,6 +96,35 @@ public class XmartVoiceTest {
         assertEquals(XmartVoice.texts("overspeed", "LEA-4521", 86, 60, null, null).get("ur"),
                 XmartVoice.texts("overspeed", "LEA-4521", 87, 60, null, null).get("ur"));
         assertTrue(XmartVoice.texts("overspeed", "LEA-4521", 87, 60, null, null).get("ur").contains(" 85 "));
+    }
+
+    @Test
+    public void testShortAlerts() {
+        var on = XmartVoice.texts("ignitionOn", "LEA 19961", 0, 0, null, null);
+        assertEquals("اگنیشن آن۔", XmartVoice.pick(on, "ur", true));
+        assertEquals("Ignition on.", XmartVoice.pick(on, "en", true));
+        assertTrue(XmartVoice.pick(on, "ur", false).contains("ایک نو نو چھ ایک")); // normal: the full sentence
+        assertEquals("اگنیشن آف۔", XmartVoice.pick(XmartVoice.texts("ignitionOff", "LEA", 0, 0, null, null), "ur", true));
+        assertEquals("Over speed, 85, limit 60.",
+                XmartVoice.pick(XmartVoice.texts("overspeed", "LEA", 87, 60, null, null), "en", true));
+        assertEquals("Geofence home left.",
+                XmartVoice.pick(XmartVoice.texts("geofenceExit", "LEA 19961", 0, 0, "19961 home", null), "en", true));
+        // every alert kind has a short form in all three languages
+        for (String kind : new String[] {"overspeed", "geofenceEnter", "geofenceExit", "ignitionOn", "ignitionOff",
+                "offline", "alarm"}) {
+            var texts = XmartVoice.texts(kind, "LEA", 90, 60, "Home", "sos");
+            for (String language : new String[] {"ur", "hi", "en"}) {
+                assertNotNull(texts.get(language + ".short"), kind + " " + language);
+            }
+        }
+        // the administrator's choice for everyone, the account's own first
+        var server = new Server();
+        var user = new User();
+        assertFalse(XmartVoice.shortStyle(server, user));
+        server.set("xm.voice.style", "short");
+        assertTrue(XmartVoice.shortStyle(server, user));
+        user.set(XmartVoice.KEY_STYLE, "medium");
+        assertFalse(XmartVoice.shortStyle(server, user));
     }
 
 }

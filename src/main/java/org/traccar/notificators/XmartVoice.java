@@ -40,6 +40,20 @@ public final class XmartVoice {
     public static final String KEY_LANGUAGE = "xm.voiceLanguage";
     /** the phone voice chosen on the Voice Alerts screen (Android voice name), empty = the phone's default */
     public static final String KEY_VOICE = "xm.voiceName";
+    /** alert length: "short" (just what happened, e.g. "Ignition on") or "medium" (default, full sentence) */
+    public static final String KEY_STYLE = "xm.voiceStyle";
+    public static final String SHORT = "short";
+
+    /** the account's own length, else the administrator's for everyone (server xm.voice.style), else medium */
+    public static boolean shortStyle(Server server, User user) {
+        return SHORT.equals(setting(server, user, KEY_STYLE));
+    }
+
+    /** the text to speak in this language: the short one when the account chose short and there is one */
+    public static String pick(Map<String, String> texts, String language, boolean shortStyle) {
+        String brief = shortStyle ? texts.get(language + ".short") : null;
+        return brief != null ? brief : texts.get(language);
+    }
 
     public static final List<String> TYPES = List.of(
             "overspeed", "geofenceEnter", "geofenceExit", "ignitionOn", "ignitionOff", "alarm");
@@ -97,7 +111,8 @@ public final class XmartVoice {
         if (own != null && !own.isEmpty()) {
             return own;
         }
-        String serverKey = KEY_LANGUAGE.equals(key) ? "xm.voice.language" : "xm.voice.name";
+        String serverKey = KEY_LANGUAGE.equals(key) ? "xm.voice.language"
+                : KEY_STYLE.equals(key) ? "xm.voice.style" : "xm.voice.name";
         return server != null ? server.getString(serverKey) : null;
     }
 
@@ -317,8 +332,19 @@ public final class XmartVoice {
 
     /** the Urdu test sentence for the Voice Alerts screen (online voices) */
     public static String sample(String type, String vehicle) {
+        return sample(type, vehicle, false);
+    }
+
+    public static String sample(String type, String vehicle, boolean shortStyle) {
         String kind = type == null || type.isEmpty() ? "overspeed" : type;
-        return texts(kind, vehicle, 95, 80, "Home", Position.ALARM_POWER_CUT).get("ur");
+        return pick(texts(kind, vehicle, 95, 80, "Home", Position.ALARM_POWER_CUT), "ur", shortStyle);
+    }
+
+    /** the short form of an alert: keys "ur.short", "hi.short", "en.short" */
+    public static void brief(Map<String, String> result, String ur, String hi, String en) {
+        result.put("ur.short", ur);
+        result.put("hi.short", hi);
+        result.put("en.short", en);
     }
 
     static Map<String, String> texts(
@@ -344,6 +370,9 @@ public final class XmartVoice {
                 result.put("en", String.format(Locale.US,
                         "Attention please. Vehicle, %s, is now driving at %d kilometres per hour%s. Please slow down.",
                         en, speed, limit > 0 ? String.format(Locale.US, ", while the limit is %d", limit) : ""));
+                brief(result, "اوور اسپیڈ، " + speed + (limit > 0 ? "، حد " + limit : "") + "۔",
+                        "ओवर स्पीड, " + speed + (limit > 0 ? ", हद " + limit : "") + "।",
+                        "Over speed, " + speed + (limit > 0 ? ", limit " + limit : "") + ".");
             }
             case "geofenceEnter" -> {
                 result.put("ur", "توجہ فرمائیں! گاڑی، " + ur + "، "
@@ -354,6 +383,9 @@ public final class XmartVoice {
                         + " में दाख़िल हो चुकी है।");
                 result.put("en", "Attention please. Vehicle " + en + " has entered the geofence"
                         + (hasPlace ? " " + spoken(place, "en") : "") + ".");
+                brief(result, "جیو فینس" + (hasPlace ? " " + spoken(place, "ur") : "") + " میں داخل۔",
+                        "जियो फ़ेंस" + (hasPlace ? " " + spoken(place, "hi") : "") + " में दाख़िल।",
+                        "Geofence" + (hasPlace ? " " + spoken(place, "en") : "") + " entered.");
             }
             case "geofenceExit" -> {
                 result.put("ur", "توجہ فرمائیں! گاڑی، " + ur + "، "
@@ -364,21 +396,27 @@ public final class XmartVoice {
                         + " से बाहर निकल चुकी है।");
                 result.put("en", "Attention please. Vehicle " + en + " has left the geofence"
                         + (hasPlace ? " " + spoken(place, "en") : "") + ".");
+                brief(result, "جیو فینس" + (hasPlace ? " " + spoken(place, "ur") : "") + " سے باہر۔",
+                        "जियो फ़ेंस" + (hasPlace ? " " + spoken(place, "hi") : "") + " से बाहर।",
+                        "Geofence" + (hasPlace ? " " + spoken(place, "en") : "") + " left.");
             }
             case "ignitionOn" -> {
                 result.put("ur", "اطلاع: گاڑی، " + ur + "، کا انجن اسٹارٹ کر دیا گیا ہے۔");
                 result.put("hi", "इत्तिला: गाड़ी, " + hi + ", का इंजन स्टार्ट कर दिया गया है।");
                 result.put("en", "Notice. Vehicle " + en + ": the engine has been started.");
+                brief(result, "اگنیشن آن۔", "इग्निशन ऑन।", "Ignition on.");
             }
             case "ignitionOff" -> {
                 result.put("ur", "اطلاع: گاڑی، " + ur + "، کا انجن بند کر دیا گیا ہے۔");
                 result.put("hi", "इत्तिला: गाड़ी, " + hi + ", का इंजन बंद कर दिया गया है।");
                 result.put("en", "Notice. Vehicle " + en + ": the engine has been switched off.");
+                brief(result, "اگنیشن آف۔", "इग्निशन ऑफ़।", "Ignition off.");
             }
             case "offline" -> {
                 result.put("ur", "اطلاع: گاڑی، " + ur + "، کا رابطہ منقطع ہو گیا ہے۔ ٹریکر آف لائن ہے۔");
                 result.put("hi", "इत्तिला: गाड़ी, " + hi + ", का राब्ता मुनक़ते हो गया है। ट्रैकर ऑफ़लाइन है।");
                 result.put("en", "Notice. Vehicle " + en + " has gone offline.");
+                brief(result, "ٹریکر آف لائن۔", "ट्रैकर ऑफ़लाइन।", "Tracker offline.");
             }
             default -> {
                 AlarmWords words = ALARMS.getOrDefault(alarm, ANY_ALARM);
@@ -388,6 +426,7 @@ public final class XmartVoice {
                         + " का अलार्म मौसूल हुआ है। बराए करम फ़ौरन तवज्जो दीजिए।");
                 result.put("en", "Warning! Vehicle " + en + " reports a " + words.en()
                         + " alarm. Please check at once.");
+                brief(result, words.ur() + " کا الارم!", words.hi() + " का अलार्म!", words.en() + " alarm!");
             }
         }
         return result;

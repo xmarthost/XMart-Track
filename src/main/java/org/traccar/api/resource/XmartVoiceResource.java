@@ -87,7 +87,7 @@ public class XmartVoiceResource extends BaseResource {
     }
 
     /** fresh = delete this sentence's saved sound first, so the AI makes it again */
-    public record Preview(String vehicle, String type, String voice, Boolean fresh) {
+    public record Preview(String vehicle, String type, String voice, Boolean fresh, String style) {
     }
 
     /** deletes all saved sounds; the AI makes each again the next time it is spoken (uses credit again) */
@@ -106,8 +106,9 @@ public class XmartVoiceResource extends BaseResource {
         String vehicle = preview.vehicle() != null && !preview.vehicle().isBlank() ? preview.vehicle() : "LEA-4521";
         // road alert features (camera, motorway, rush...) and the classic voice alert types
         var road = RoadFeature.of(preview.type() != null ? preview.type() : "");
-        String text = road.isPresent() ? RoadTexts.sample(road.get(), vehicle).get("ur")
-                : XmartVoice.sample(preview.type(), vehicle);
+        boolean brief = XmartVoice.SHORT.equals(preview.style());
+        String text = road.isPresent() ? XmartVoice.pick(RoadTexts.sample(road.get(), vehicle), "ur", brief)
+                : XmartVoice.sample(preview.type(), vehicle, brief);
         if (!cloudVoice.enabled() && (preview.voice() == null || preview.voice().isBlank())) {
             return Map.of("ok", false, "text", text, "error", "Online voice is off: the phone voice speaks.");
         }

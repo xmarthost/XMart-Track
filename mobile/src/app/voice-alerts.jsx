@@ -75,6 +75,16 @@ const Heading = ({ title }) => <Text style={[ui.label, { marginTop: 12, marginBo
 // Customer: My vehicles + one list of switches (vehicle alerts and road alerts). Nothing else.
 // Administrator: the same list for all accounts with a speaker per alert (plays the AI voice), the voices,
 // the road options and the road data.
+// Alert length: short = only what happened ("Ignition on", "Camera ahead"); normal = the full sentence (default)
+const STYLES = [
+  { value: 'short', label: 'Short' },
+  { value: 'medium', label: 'Normal (full sentence)' },
+];
+const STYLE_EXAMPLE = {
+  short: 'Example: "Ignition on." / "Camera ahead." / "Over speed, 85, limit 60."',
+  medium: 'Example: "Notice: vehicle L E A 4 5 2 1, the engine has been started."',
+};
+
 export default function VoiceAlerts() {
   const { user, setUser, devices } = useApp();
   const contentStyle = useContentStyle();
@@ -101,6 +111,8 @@ export default function VoiceAlerts() {
   const [roadSettings, setRoadSettings] = useState(null);
   const [roadServer, setRoadServer] = useState({ camera: 'smart', first: 3, lead: 45 });
   const [testNote, setTestNote] = useState({ key: '', text: '' });
+  // alert length for all accounts (administrator) and this account's own choice
+  const [style, setStyle] = useState('medium');
 
   useEffect(() => {
     api('api/server')
@@ -115,6 +127,7 @@ export default function VoiceAlerts() {
           lead: Number(a['xm.road.lead'] || 45),
         });
         setChosen(a['xm.voice.name'] || '');
+        setStyle(a['xm.voice.style'] === 'short' ? 'short' : 'medium');
       })
       .catch(() => setServer(null));
     phoneVoices().then(setVoices);
@@ -154,19 +167,19 @@ export default function VoiceAlerts() {
   // the speaker of one alert row: the selected AI voice from the server; the phone voice only when there is none
   const test = async (type) => {
     const road = ROAD_KEYS.has(type);
-    if (!cloudOn && !road) {
+    if (!cloudOn && !road && style !== 'short') {
       phoneSpeak(type);
       return;
     }
     setTestNote({ key: type, text: cloudOn ? 'Making the sound…' : '' });
     try {
-      const result = await apiJson('api/xmart/voice/cloud/preview', 'POST', { vehicle: name || '', type, voice: cloudOn ? cloud.voice : '' });
+      const result = await apiJson('api/xmart/voice/cloud/preview', 'POST', { vehicle: name || '', type, voice: cloudOn ? cloud.voice : '', style });
       if (result?.ok) {
         playUrl(`${getBase()}/${result.url}`);
         setTestNote({ key: '', text: '' });
         return;
       }
-      if (road) speakText(result?.text, chosenVoice);
+      if (road || style === 'short') speakText(result?.text, chosenVoice);
       else phoneSpeak(type);
       setTestNote({ key: type, text: cloudOn ? `Phone voice used. ${result?.error || ''}`.trim() : '' });
     } catch (error) {
@@ -183,6 +196,22 @@ export default function VoiceAlerts() {
     setMessage('');
     try {
       const attributes = { ...user.attributes, [TYPES_KEY]: next.length ? next.join(',') : 'none' };
+      setUser(await apiJson(`api/users/${user.id}`, 'PUT', { ...user, attributes }));
+    } catch (error) {
+      setMessage(`Not saved: ${error?.message || 'try again'}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // this account's alert length (user attribute xm.voiceStyle); none = the administrator's choice
+  const ownStyle = user?.attributes?.['xm.voiceStyle'];
+  const myStyle = ownStyle === 'short' || ownStyle === 'medium' ? ownStyle : style;
+  const setMyStyle = async (value) => {
+    setBusy(true);
+    setMessage('');
+    try {
+      const attributes = { ...user.attributes, 'xm.voiceStyle': value };
       setUser(await apiJson(`api/users/${user.id}`, 'PUT', { ...user, attributes }));
     } catch (error) {
       setMessage(`Not saved: ${error?.message || 'try again'}`);
@@ -285,6 +314,7 @@ export default function VoiceAlerts() {
       put('xm.voice.off', allOff || undefined);
       put('xm.voice.language', 'ur');
       put('xm.voice.name', chosenVoice?.id);
+      put('xm.voice.style', style === 'short' ? 'short' : undefined);
       put('xm.road.camera', roadServer.camera === 'smart' ? undefined : roadServer.camera);
       put('xm.road.first', roadServer.first === 3 ? undefined : String(roadServer.first));
       put('xm.road.lead', roadServer.lead === 45 ? undefined : String(roadServer.lead));
@@ -295,11 +325,12 @@ export default function VoiceAlerts() {
         setRoadSettings(next);
       }
       // the administrator's own account follows the same settings
-      if (own !== undefined) {
+      if (own !== undefined || user.attributes?.['xm.voiceStyle'] !== undefined) {
         const mine = { ...user.attributes };
         delete mine[TYPES_KEY];
         delete mine['xm.voiceLanguage'];
         delete mine['xm.voiceName'];
+        delete mine['xm.voiceStyle'];
         setUser(await apiJson(`api/users/${user.id}`, 'PUT', { ...user, attributes: mine }));
       }
       if (pushToEveryone) {
@@ -323,6 +354,10 @@ export default function VoiceAlerts() {
   if (!admin) {
     return (
       <ScrollView contentContainerStyle={[contentStyle, { padding: 12 }]} keyboardShouldPersistTaps="handled">
+        <Card title="Alert length" subtitle="Short: only what happened. Normal: the full sentence with the vehicle number.">
+          <Chips options={STYLES} value={myStyle} onChange={(value) => !busy && setMyStyle(value)} />
+          <Text style={ui.help}>{STYLE_EXAMPLE[myStyle]}</Text>
+        </Card>
         <VoiceCars user={user} devices={devices} />
         <Card
           title="Voice alerts"
@@ -361,6 +396,12 @@ export default function VoiceAlerts() {
 
   return (
     <ScrollView contentContainerStyle={[contentStyle, { padding: 12 }]} keyboardShouldPersistTaps="handled">
+      <Card title="Alert length" subtitle="For all accounts (each customer can choose their own). Tap a speaker below to hear it.">
+        <Chips options={STYLES} value={style} onChange={setStyle} />
+        <Text style={ui.help}>{STYLE_EXAMPLE[style]}</Text>
+        <Text style={ui.help}>Short alerts have no vehicle number, so one saved AI sound serves every vehicle (less credit).</Text>
+      </Card>
+
       <VoiceCars user={user} devices={devices} />
 
       <Card title="Alerts for all accounts" subtitle="Customers see only these switches (and can turn them off for their own account). Tap a speaker to hear an alert once.">

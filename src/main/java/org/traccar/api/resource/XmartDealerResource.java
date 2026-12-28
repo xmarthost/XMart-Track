@@ -361,7 +361,8 @@ public class XmartDealerResource extends BaseResource {
         int changed = 0;
         for (User user : storage.getObjects(User.class, new Request(new Columns.All()))) {
             if (user.hasAttribute(XmartVoice.KEY_TYPES) || user.hasAttribute(XmartVoice.KEY_LANGUAGE)
-                    || user.hasAttribute(XmartVoice.KEY_VOICE)) {
+                    || user.hasAttribute(XmartVoice.KEY_VOICE) || user.hasAttribute(XmartVoice.KEY_STYLE)) {
+                user.removeAttribute(XmartVoice.KEY_STYLE);
                 user.removeAttribute(XmartVoice.KEY_TYPES);
                 user.removeAttribute(XmartVoice.KEY_LANGUAGE);
                 user.removeAttribute(XmartVoice.KEY_VOICE);
