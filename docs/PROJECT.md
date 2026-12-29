@@ -356,3 +356,19 @@ git clone https://github.com/xmarthost/XMart-Track.git && cd XMart-Track && git 
 - v2.37.0: voice is sent by NotificationManager.speak() for every voice event to the vehicle's accounts (no push alert
   needed); no server default = all types (XmartVoice.ALL, incl. offline). Speed limit = device / server attribute
   `speedLimit` (knots), set in the app (vehicle settings; Me → Voice Alerts for all). Register on/off = server `registration`.
+
+## WhatsApp accounts and dealer apps (v2.47.0)
+
+- Settings → WhatsApp accounts (`traccar-web/src/settings/WhatsappAccountsPage.jsx`, API `api/xmart/whatsapp`,
+  `XmartWhatsappResource`). Code in `src/main/java/org/traccar/whatsapp/`: `WaStore` (setups in
+  `media/whatsapp/account-<owner>.json`, owner 0 = main; secrets AES-GCM with `media/whatsapp/secret.key`, files 600;
+  send log `log-<owner>.json`; Chatwoot contact/conversation ids `contacts-<owner>.json`), `WaTemplates` (11 templates
+  `xt_*`, ur + en), `WaOfficial` (Meta Graph templates create/sync, Chatwoot send, webhook, recheck every 5 min),
+  `WaRouter` (who sends: nearest own setup in the chain, `off` = none; our own customers = main setup; dealers'
+  customers without a setup = main XMart Sender only while `dealersUseSender` is not false; never main official).
+- `NotificatorXmartWhatsapp` asks `WaRouter`; XMart Sender unchanged for the main account (server `xm.wa.*`), a dealer
+  may have own sender account/secret. `xm.rights.noWhatsapp` still switches WhatsApp off first.
+- Chatwoot webhook: `https://<server>/api/xmart/whatsapp/webhook/<owner>` (HMAC `X-Chatwoot-Signature`, 5 min), only
+  that setup's inbox is used. Owner steps and rules: `docs/WORKPLAN-WHATSAPP-DEALER-APPS.md`.
+- Dealer apps: `mobile/brands/README.md` (`XMART_BRAND`, `scripts/apply-brand.sh`, workflow `android-brand.yml`, manual
+  only). No dealer app has been built; `example-dealer` is a sample.

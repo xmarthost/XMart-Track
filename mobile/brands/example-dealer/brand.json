@@ -1,0 +1,8 @@
+{
+  "name": "Example Tracker",
+  "androidPackage": "com.example.tracker",
+  "server": "https://xmarttrack.site",
+  "splashColor": "#0A4A55",
+  "notificationColor": "#007080",
+  "apkName": "ExampleTracker"
+}

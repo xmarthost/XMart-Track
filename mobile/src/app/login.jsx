@@ -15,6 +15,7 @@ import { router } from 'expo-router';
 import { getBase, login, publicServer, register } from '../api/server';
 import { useApp } from '../state/AppState';
 import { colors } from '../state/status';
+import { brand, isDealerBrand } from '../state/brand';
 
 export default function Login() {
   const { setUser } = useApp();
@@ -73,9 +74,13 @@ export default function Login() {
         <View style={styles.logoTile}>
           <Image source={require('../../assets/icon.png')} style={styles.logo} />
         </View>
-        <Text style={styles.title}>
-          XMart <Text style={{ color: '#7DD3DC' }}>Track</Text>
-        </Text>
+        {isDealerBrand ? (
+          <Text style={styles.title}>{brand.name}</Text>
+        ) : (
+          <Text style={styles.title}>
+            XMart <Text style={{ color: '#7DD3DC' }}>Track</Text>
+          </Text>
+        )}
         <View style={styles.card}>
           <Text style={styles.cardTitle}>{registering ? 'Create account' : 'Sign in'}</Text>
           {registering && (

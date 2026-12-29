@@ -6,10 +6,12 @@ import * as IntentLauncher from 'expo-intent-launcher';
 import { MaterialIcons } from '@expo/vector-icons';
 import { colors } from '../state/status';
 import { logInfo, logWarn } from '../state/log';
+import { brand } from '../state/brand';
 import { Button } from './ui';
 
-// Every APK build publishes update.json and XMartTrack.apk on the "android-latest" GitHub release.
-const RELEASE = 'https://github.com/xmarthost/XMart-Track/releases/download/android-latest';
+// Every APK build publishes update.json and XMartTrack.apk on the "android-latest" GitHub release
+// (a dealer's own app: its own release, see brands/README.md).
+const RELEASE = brand.updateRelease;
 const INSTALL_FLAGS = 0x10000000 | 0x00000001; // FLAG_ACTIVITY_NEW_TASK | FLAG_GRANT_READ_URI_PERMISSION
 
 const currentBuild = () => Number(Constants.expoConfig?.android?.versionCode || 0);
@@ -45,6 +47,7 @@ export default function UpdatePrompt() {
   useEffect(() => {
     if (Platform.OS !== 'android') return; // the APK update is for Android; iPhone installs a new IPA
     if (Constants.expoConfig?.extra?.store === 'play') return; // Google Play updates the Play version
+    if (!RELEASE) return; // this app has no GitHub update channel
     fetchUpdate()
       .then((info) => {
         const build = Number(info?.versionCode || 0);
@@ -60,7 +63,7 @@ export default function UpdatePrompt() {
     try {
       const target = `${FileSystem.cacheDirectory}XMartTrack-${update.versionCode}.apk`;
       await FileSystem.deleteAsync(target, { idempotent: true });
-      const task = FileSystem.createDownloadResumable(`${RELEASE}/XMartTrack.apk`, target, {}, (p) => {
+      const task = FileSystem.createDownloadResumable(`${RELEASE}/${brand.apkName}`, target, {}, (p) => {
         if (p.totalBytesExpectedToWrite > 0) setProgress(p.totalBytesWritten / p.totalBytesExpectedToWrite);
       });
       const result = await task.downloadAsync();

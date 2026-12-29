@@ -1,0 +1,87 @@
+name: Dealer Android APK
+
+# A dealer's own Android app (mobile/brands/<brand>): same code and server, own name, logo and package.
+# Runs only when started by hand (Actions -> Dealer Android APK -> Run workflow). See mobile/brands/README.md.
+on:
+  workflow_dispatch:
+    inputs:
+      brand:
+        description: 'Brand folder in mobile/brands (e.g. pk-tracks)'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    env:
+      XMART_BRAND: ${{ inputs.brand }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check brand
+        run: |
+          [[ "$XMART_BRAND" =~ ^[a-z0-9-]+$ ]] || { echo "brand: lowercase letters, digits and - only"; exit 1; }
+          [ "$XMART_BRAND" != "example-dealer" ] || { echo "example-dealer is a sample only"; exit 1; }
+          scripts/apply-brand.sh "$XMART_BRAND"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Android project
+        env:
+          GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
+          APP_VERSION_CODE: ${{ github.run_number }}
+        run: npx expo prebuild --platform android --no-install
+
+      - name: Build release APK
+        working-directory: mobile/android
+        env:
+          APP_VERSION_CODE: ${{ github.run_number }}
+        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a -Pandroid.enableMinifyInReleaseBuilds=false
+
+      - name: Name the APK and its update file
+        env:
+          BUILD: ${{ github.run_number }}
+        run: |
+          APK="$(node -p "require('./app.config.js').expo.extra.brand.apkName")"
+          echo "APK=$APK" >> "$GITHUB_ENV"
+          cp android/app/build/outputs/apk/release/app-release.apk "$APK"
+          git log -1 --format=%s > notes.txt
+          jq -Rn --argjson build "$BUILD" --arg name "$(cat ../VERSION)" \
+            '{versionCode: $build, versionName: $name, notes: [inputs | select(length > 0)]}' notes.txt > update.json
+          cat update.json
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.brand }}-apk
+          path: mobile/${{ env.APK }}
+
+      - name: Release brand-${{ inputs.brand }}-latest
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: brand-${{ inputs.brand }}-latest
+          name: Dealer app ${{ inputs.brand }} (latest)
+          prerelease: true
+          make_latest: false
+          body: |
+            Dealer app "${{ inputs.brand }}", version ${{ github.run_number }}. Same server and accounts as XMart Track.
+            Download the APK below and install it on the phone.
+          files: |
+            mobile/${{ env.APK }}
+            mobile/update.json

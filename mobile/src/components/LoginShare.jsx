@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialIcons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import { getBase } from '../api/server';
+import { brand } from '../state/brand';
 import { colors } from '../state/status';
 import { Button } from './ui';
 
@@ -17,11 +18,11 @@ export const makePassword = () => {
 
 export const loginText = ({ name, login, password }) =>
   [
-    `XMart Track login for ${name}`,
+    `${brand.name} login for ${name}`,
     `Website: ${getBase()}`,
     `Username: ${login}`,
     `Password: ${password}`,
-    'App: search "XMart Track" or ask your dealer for the app link.',
+    `App: search "${brand.name}" or ask your dealer for the app link.`,
   ].join('\n');
 
 // After a new customer account is created: the username and password to copy or send at once.

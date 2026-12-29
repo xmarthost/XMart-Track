@@ -20,11 +20,28 @@ const androidPermissions = playStore
   ? ['POST_NOTIFICATIONS', 'VIBRATE', 'RECEIVE_BOOT_COMPLETED', 'WAKE_LOCK']
   : ['ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION', 'POST_NOTIFICATIONS', 'VIBRATE', 'REQUEST_IGNORE_BATTERY_OPTIMIZATIONS', 'RECEIVE_BOOT_COMPLETED', 'WAKE_LOCK', 'REQUEST_INSTALL_PACKAGES'];
 
+// XMART_BRAND=<folder in brands/> builds a dealer's own Android app from the same code: own name, package,
+// icons and colours, same server and accounts (see brands/README.md). Not set: the XMart Track app.
+const brandId = (process.env.XMART_BRAND || '').trim();
+const brand = (() => {
+  if (!brandId) return null;
+  if (!/^[a-z0-9-]+$/.test(brandId)) throw new Error(`XMART_BRAND "${brandId}": use lowercase letters, digits and -`);
+  const file = path.join(__dirname, 'brands', brandId, 'brand.json');
+  const value = JSON.parse(fs.readFileSync(file, 'utf8'));
+  for (const key of ['name', 'androidPackage']) {
+    if (!value[key]) throw new Error(`${file}: "${key}" is missing`);
+  }
+  if (!/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/.test(value.androidPackage)) {
+    throw new Error(`${file}: androidPackage "${value.androidPackage}" is not a valid package name`);
+  }
+  return value;
+})();
+
 module.exports = {
   expo: {
-    name: 'XMart Track',
+    name: brand ? brand.name : 'XMart Track',
     slug: 'xmart-track',
-    scheme: 'xmarttrack',
+    scheme: brand ? brand.scheme || brandId.replace(/-/g, '') : 'xmarttrack',
     version: appVersion,
     orientation: 'portrait',
     icon: './assets/icon.png',
@@ -48,7 +65,7 @@ module.exports = {
       },
     },
     android: {
-      package: 'site.xmarttrack.app',
+      package: brand ? brand.androidPackage : 'site.xmarttrack.app',
       versionCode: Number(process.env.APP_VERSION_CODE || 1),
       adaptiveIcon: {
         foregroundImage: './assets/adaptive-icon.png',
@@ -60,7 +77,11 @@ module.exports = {
         ? { blockedPermissions: ['android.permission.REQUEST_INSTALL_PACKAGES', 'android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS', 'android.permission.ACCESS_FINE_LOCATION', 'android.permission.ACCESS_COARSE_LOCATION', 'android.permission.ACCESS_BACKGROUND_LOCATION', 'android.permission.SYSTEM_ALERT_WINDOW'] }
         : {}),
       // Firebase project for push notifications (server sends through Firebase Cloud Messaging)
-      googleServicesFile: './google-services.json',
+      // a dealer app needs its package added to the same Firebase project (then this file lists it too)
+      googleServicesFile:
+        brand && fs.existsSync(path.join(__dirname, 'brands', brandId, 'google-services.json'))
+          ? `./brands/${brandId}/google-services.json`
+          : './google-services.json',
     },
     plugins: [
       'expo-router',
@@ -85,7 +106,7 @@ module.exports = {
       [
         'expo-splash-screen',
         {
-          backgroundColor: '#0A4A55',
+          backgroundColor: brand?.splashColor || '#0A4A55',
           image: './assets/splash-icon.png',
           // the logo sits in the middle 54% so Android 12+ (round splash area) shows all of it
           imageWidth: 260,
@@ -96,7 +117,7 @@ module.exports = {
         'expo-notifications',
         {
           icon: './assets/notification-icon.png',
-          color: '#007080',
+          color: brand?.notificationColor || '#007080',
           defaultChannel: 'xm_alerts',
           // App Store / TestFlight push (Firebase sends through Apple's production servers)
           mode: 'production',
@@ -111,7 +132,18 @@ module.exports = {
       './plugins/withVoiceAlerts',
     ],
     extra: {
-      server: process.env.XMART_SERVER || 'https://xmarttrack.site',
+      server: process.env.XMART_SERVER || brand?.server || 'https://xmarttrack.site',
+      // the app's name, update channel and APK name (src/state/brand.js)
+      brand: brand
+        ? {
+            id: brandId,
+            name: brand.name,
+            updateRelease: brand.updateRelease === undefined
+              ? `https://github.com/xmarthost/XMart-Track/releases/download/brand-${brandId}-latest`
+              : brand.updateRelease,
+            apkName: `${brand.apkName || brandId}.apk`,
+          }
+        : { id: 'xmart' },
       googleKey,
       store: playStore ? 'play' : 'github',
     },
