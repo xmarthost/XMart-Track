@@ -318,6 +318,16 @@ public final class XmartVoice {
 
     private static final AlarmWords ANY_ALARM = new AlarmWords("خطرے", "ख़तरे", "danger");
 
+    /** the alarm's name in words ("ur", "hi" or "en"), e.g. "power cut"; any other alarm is "danger" */
+    public static String alarmName(String alarm, String lang) {
+        AlarmWords words = ALARMS.getOrDefault(alarm, ANY_ALARM);
+        return switch (lang) {
+            case "ur" -> words.ur();
+            case "hi" -> words.hi();
+            default -> words.en();
+        };
+    }
+
     /** ur, hi and en text for this alert (announcement style); null when it is not spoken. */
     public static Map<String, String> texts(Event event, String vehicle, Position position, String geofence) {
         String kind = kindOf(event);

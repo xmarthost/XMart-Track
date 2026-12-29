@@ -28,6 +28,11 @@ import org.traccar.notification.NotificationFormatter;
 import org.traccar.notification.NotificationMessage;
 import org.traccar.session.cache.CacheManager;
 import org.traccar.sms.XmartPhone;
+import org.traccar.storage.StorageException;
+import org.traccar.whatsapp.WaOfficial;
+import org.traccar.whatsapp.WaRouter;
+import org.traccar.whatsapp.WaStore;
+import org.traccar.whatsapp.WaTemplates;
 
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
@@ -39,7 +44,9 @@ import jakarta.ws.rs.client.Entity;
 import jakarta.ws.rs.core.Form;
 import java.io.StringReader;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -82,6 +89,9 @@ public class NotificatorXmartWhatsapp extends Notificator {
 
     private final Client client;
     private final CacheManager cacheManager;
+    private final WaRouter router;
+    private final WaOfficial official;
+    private final Map<String, Long> lastOfficial = new ConcurrentHashMap<>();
     private final XmartAlertSms alertSms;
     // a vehicle shared by several users would otherwise send its numbers one message per user
     private final Map<String, Long> recentlySent = new ConcurrentHashMap<>();
@@ -89,9 +99,11 @@ public class NotificatorXmartWhatsapp extends Notificator {
     @Inject
     public NotificatorXmartWhatsapp(
             NotificationFormatter notificationFormatter, Client client, CacheManager cacheManager,
-            XmartAlertSms alertSms) {
+            XmartAlertSms alertSms, WaRouter router, WaOfficial official) {
         super(notificationFormatter);
         this.client = client;
+        this.router = router;
+        this.official = official;
         this.cacheManager = cacheManager;
         this.alertSms = alertSms;
     }
@@ -230,13 +242,32 @@ public class NotificatorXmartWhatsapp extends Notificator {
                     "The test WhatsApp goes to your own phone number: add it to your account first")) : sms;
         }
         Server server = cacheManager.getServer();
-        String secret = server.getString(KEY_SECRET);
-        String account = server.getString(KEY_ACCOUNT);
+        WaRouter.Route route;
+        try {
+            route = router.route(user);
+        } catch (StorageException e) {
+            return sms.thenCompose(ignore -> CompletableFuture.failedFuture(e));
+        }
+        if (route == null) {
+            LOGGER.info("WhatsApp alert for user {} not sent: no WhatsApp set up for this account", user.getId());
+            return test ? CompletableFuture.failedFuture(new MessageException(
+                    "WhatsApp is switched off for this account or its dealer")) : sms;
+        }
+        if ("official".equals(route.provider())) {
+            return official(route.account(), server, user, event, position, device, numbers, test)
+                    .thenCombine(sms, (a, b) -> null);
+        }
+        // XMart Sender: the dealer's own WhatsApp account there, else the main one (server settings)
+        WaStore.Account setup = route.account();
+        boolean own = setup.ownerId() != 0 && !setup.get("senderAccount").isEmpty();
+        String secret = own ? setup.get("senderSecret", server.getString(KEY_SECRET)) : server.getString(KEY_SECRET);
+        String account = own ? setup.get("senderAccount") : server.getString(KEY_ACCOUNT);
         if (secret == null || secret.isBlank() || account == null || account.isBlank()) {
             return sms.thenCompose(ignore -> CompletableFuture.failedFuture(
                     new MessageException("XMart Sender WhatsApp is not configured")));
         }
-        String url = server.getString(KEY_URL, DEFAULT_URL);
+        String url = own ? setup.get("senderUrl", server.getString(KEY_URL, DEFAULT_URL))
+                : server.getString(KEY_URL, DEFAULT_URL);
         String text = buildMessage(server, user, event, position);
 
         CompletableFuture<?>[] futures = numbers.stream().map(number -> {
@@ -257,6 +288,99 @@ public class NotificatorXmartWhatsapp extends Notificator {
             });
         }).toArray(CompletableFuture[]::new);
         return CompletableFuture.allOf(futures).thenCombine(sms, (a, b) -> null);
+    }
+
+    /** a number as Meta wants it: +countrycode..., with the setup's country for numbers starting with 0 */
+    static String international(String number, String countryCode) {
+        String digits = number.replaceAll("[^0-9]", "");
+        String country = countryCode == null || countryCode.isBlank() ? "92" : countryCode.replaceAll("\\D", "");
+        if (digits.startsWith("00")) {
+            return "+" + digits.substring(2);
+        }
+        if (digits.startsWith("0")) {
+            return "+" + country + digits.substring(1);
+        }
+        if ("92".equals(country) && digits.length() == 10 && digits.startsWith("3")) {
+            return "+92" + digits;
+        }
+        return "+" + digits;
+    }
+
+    private boolean gapPassed(WaStore.Account setup, Event event, String number) {
+        int minutes;
+        try {
+            minutes = Integer.parseInt(setup.get("minGap", "0"));
+        } catch (NumberFormatException e) {
+            minutes = 0;
+        }
+        if (minutes <= 0) {
+            return true;
+        }
+        long now = System.currentTimeMillis();
+        String key = setup.ownerId() + "|" + event.getDeviceId() + "|" + event.getType() + "|" + number;
+        Long last = lastOfficial.get(key);
+        if (last != null && now - last < minutes * 60_000L) {
+            return false;
+        }
+        lastOfficial.put(key, now);
+        return true;
+    }
+
+    /** the template's values for this alert, in its language */
+    static List<String> values(WaTemplates.Template template, String language, String vehicle, String time,
+            String place, Event event, Position position, String geofence) {
+        String speed = position != null ? String.valueOf(Math.round(position.getSpeed() * 1.852)) : "-";
+        String alarm = event.getString(Position.KEY_ALARM);
+        String alarmName;
+        if ("en".equals(language) && alarm != null && CAMERA_ALARMS.containsKey(alarm)) {
+            alarmName = CAMERA_ALARMS.get(alarm).replaceFirst("^\\S+\\s+", "");
+        } else {
+            alarmName = XmartVoice.alarmName(alarm, language);
+        }
+        List<String> result = new ArrayList<>();
+        for (String variable : template.variables()) {
+            result.add(switch (variable) {
+                case "vehicle" -> vehicle;
+                case "speed" -> speed;
+                case "area" -> geofence != null ? geofence : "-";
+                case "alarm" -> alarmName;
+                case "place" -> place;
+                default -> time; // time, last signal
+            });
+        }
+        return result;
+    }
+
+    private CompletableFuture<Void> official(WaStore.Account setup, Server server, User user, Event event,
+            Position position, Device device, List<String> numbers, boolean test) {
+        String key = test ? WaTemplates.CONNECTED : event.getType();
+        WaTemplates.Template template = WaTemplates.forEvent(key);
+        if (template == null || !test && !setup.eventOn(key)) {
+            return CompletableFuture.completedFuture(null);
+        }
+        String language = setup.language();
+        SimpleDateFormat format = new SimpleDateFormat("dd-MM-yyyy hh:mm a", Locale.US);
+        format.setTimeZone(UserUtil.getTimezone(server, user));
+        String time = format.format(event.getEventTime() != null ? event.getEventTime() : new Date());
+        String place = "-";
+        String point = null;
+        if (position != null) {
+            point = String.format(Locale.US, "%.6f,%.6f", position.getLatitude(), position.getLongitude());
+            place = position.getAddress() != null && !position.getAddress().isBlank()
+                    ? position.getAddress() : point.replace(",", ", ");
+        }
+        Geofence geofence = event.getGeofenceId() > 0
+                ? cacheManager.getObject(Geofence.class, event.getGeofenceId()) : null;
+        String vehicle = device != null ? device.getName() : test ? "XMart Track" : "-";
+        List<String> values = values(template, language, vehicle, time, place, event, position,
+                geofence != null ? geofence.getName() : null);
+        String mapPoint = point;
+        CompletableFuture<?>[] futures = numbers.stream()
+                .map(number -> international(number, setup.get("countryCode", "92")))
+                .filter(number -> test || gapPassed(setup, event, number))
+                .map(number -> official.send(setup, number, key, template, values, mapPoint))
+                .toArray(CompletableFuture[]::new);
+        return CompletableFuture.allOf(futures);
     }
 
 }
