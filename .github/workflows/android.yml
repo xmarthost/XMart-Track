@@ -64,6 +64,8 @@ jobs:
           cat update.json
 
       - uses: actions/upload-artifact@v4
+        # a full Actions storage must not stop the release (the file is in the release anyway)
+        continue-on-error: true
         with:
           name: XMartTrack-apk
           path: mobile/XMartTrack.apk

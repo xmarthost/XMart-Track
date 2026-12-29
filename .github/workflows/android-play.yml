@@ -94,6 +94,8 @@ jobs:
           cp android/app/build/outputs/bundle/release/app-release.aab XMartTrack.aab
 
       - uses: actions/upload-artifact@v4
+        # a full Actions storage must not stop the release (the file is in the release anyway)
+        continue-on-error: true
         with:
           name: XMartTrack-play-aab
           path: mobile/XMartTrack.aab
