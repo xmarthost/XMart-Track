@@ -158,8 +158,15 @@ public class WaOfficial {
         throw last != null ? last : new IOException("No answer");
     }
 
-    private static String graph(WaStore.Account account) {
-        return "https://graph.facebook.com/" + account.get("graphVersion", "v23.0");
+    /** Meta's address; tests point it to a local server */
+    private String graphBase = "https://graph.facebook.com/";
+
+    void setGraphBase(String graphBase) {
+        this.graphBase = graphBase;
+    }
+
+    private String graph(WaStore.Account account) {
+        return graphBase + account.get("graphVersion", "v23.0").replaceAll("[^A-Za-z0-9.]", "");
     }
 
     private static Map<String, String> meta(WaStore.Account account) {

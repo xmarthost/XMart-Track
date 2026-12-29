@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import { Badge, Button, ButtonBase, Collapse, Tooltip, Typography } from '@mui/material';
 import { makeStyles } from 'tss-react/mui';
+import WhatsAppIcon from '@mui/icons-material/WhatsApp';
 import HomeIcon from '@mui/icons-material/HomeOutlined';
 import SpaceDashboardIcon from '@mui/icons-material/SpaceDashboardOutlined';
 import SupportAgentIcon from '@mui/icons-material/SupportAgentOutlined';
@@ -288,6 +289,7 @@ const NewSidebar = () => {
         here('/event') ||
         here('/settings/notification') ||
         here('/settings/sms-alerts') ||
+        here('/settings/whatsapp') ||
         here('/settings/road-alerts'),
       children: [
         { icon: <NotificationsActiveIcon />, label: 'Alarm Console', path: '/alarm-console' },
@@ -297,6 +299,11 @@ const NewSidebar = () => {
           icon: <SmsIcon />,
           label: 'SMS / WhatsApp Alerts',
           path: '/settings/sms-alerts',
+        },
+        admin && {
+          icon: <WhatsAppIcon />,
+          label: 'WhatsApp Accounts',
+          path: '/settings/whatsapp',
         },
         admin && {
           icon: <TrafficIcon />,

@@ -18,6 +18,7 @@ import CalculateIcon from '@mui/icons-material/Calculate';
 import KeyIcon from '@mui/icons-material/VpnKey';
 import BackupIcon from '@mui/icons-material/Backup';
 import SmsIcon from '@mui/icons-material/Sms';
+import WhatsAppIcon from '@mui/icons-material/WhatsApp';
 import TrafficIcon from '@mui/icons-material/Traffic';
 import { useLocation } from 'react-router-dom';
 import { useSelector } from 'react-redux';
@@ -62,6 +63,14 @@ const SettingsMenu = () => {
                 link="/settings/sms-alerts"
                 icon={<SmsIcon />}
                 selected={location.pathname === '/settings/sms-alerts'}
+              />
+            )}
+            {admin && (
+              <MenuItem
+                title={t('xmWhatsappAccounts')}
+                link="/settings/whatsapp"
+                icon={<WhatsAppIcon />}
+                selected={location.pathname === '/settings/whatsapp'}
               />
             )}
             {admin && (

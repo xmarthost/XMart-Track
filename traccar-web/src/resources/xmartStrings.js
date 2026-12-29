@@ -182,6 +182,7 @@ export default {
     xmApiSettings: 'API & Integrations',
     xmBackup: 'Backup & history',
     xmRoadAlerts: 'Road alerts',
+    xmWhatsappAccounts: 'WhatsApp accounts',
     xmApiSettingsHelp:
       'Configure API keys for map providers and other services. Keys are stored on the server and used for every user.',
     xmMapProviders: 'Map providers',
