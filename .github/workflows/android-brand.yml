@@ -71,6 +71,8 @@ jobs:
         with:
           name: ${{ inputs.brand }}-apk
           path: mobile/${{ env.APK }}
+          # 1 day only: the file is kept in the GitHub release; old copies filled the Actions storage
+          retention-days: 1
 
       - name: Release brand-${{ inputs.brand }}-latest
         uses: softprops/action-gh-release@v2

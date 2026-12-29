@@ -23,7 +23,8 @@ import java.util.Map;
 /**
  * The WhatsApp message templates XMart Track asks Meta to approve (official WhatsApp Business API), in Urdu
  * and English. {brand} is the account's brand name (footer and the welcome line), filled in when the template
- * is submitted. Every template except "connected" has a "View on map" button whose variable is "lat,lon".
+ * is submitted. Every template except "connected" has a "View on map" button that opens Google Maps at the
+ * vehicle's place (its variable is "lat,lon").
  */
 public final class WaTemplates {
 
@@ -74,17 +75,19 @@ public final class WaTemplates {
                             + "📍 مقام: {{4}}\n\nبراہِ کرم ڈرائیور کو رفتار کم کرنے کا کہیں۔ حفاظت سب سے پہلے! 🐢",
                     true, true),
             new Template(Event.TYPE_GEOFENCE_ENTER, "xt_geofence_enter", "Entered a geofence",
-                    List.of("vehicle", "area", "time"), List.of("LEA-1234", "Home", "29-12-2026 09:41 AM"),
-                    "📥 *Entered an Area*\n\n🚘 Vehicle: *{{1}}*\n🏁 Area: *{{2}}*\n🕒 Time: {{3}}\n\n"
+                    List.of("vehicle", "area", "time", "place"),
+                    List.of("LEA-1234", "Home", "29-12-2026 09:41 AM", "Main Boulevard, Gulberg, Lahore"),
+                    "📥 *Entered an Area*\n\n🚘 Vehicle: *{{1}}*\n🏁 Area: *{{2}}*\n🕒 Time: {{3}}\n📍 Location: {{4}}\n\n"
                             + "Your vehicle has arrived inside this area. ✅",
-                    "📥 *علاقے میں داخل*\n\n🚘 گاڑی: *{{1}}*\n🏁 علاقہ: *{{2}}*\n🕒 وقت: {{3}}\n\n"
+                    "📥 *علاقے میں داخل*\n\n🚘 گاڑی: *{{1}}*\n🏁 علاقہ: *{{2}}*\n🕒 وقت: {{3}}\n📍 مقام: {{4}}\n\n"
                             + "آپ کی گاڑی اس علاقے میں پہنچ گئی ہے۔ ✅",
                     true, true),
             new Template(Event.TYPE_GEOFENCE_EXIT, "xt_geofence_exit", "Left a geofence",
-                    List.of("vehicle", "area", "time"), List.of("LEA-1234", "Home", "29-12-2026 09:41 AM"),
-                    "📤 *Left an Area*\n\n🚘 Vehicle: *{{1}}*\n🏁 Area: *{{2}}*\n🕒 Time: {{3}}\n\n"
+                    List.of("vehicle", "area", "time", "place"),
+                    List.of("LEA-1234", "Home", "29-12-2026 09:41 AM", "Main Boulevard, Gulberg, Lahore"),
+                    "📤 *Left an Area*\n\n🚘 Vehicle: *{{1}}*\n🏁 Area: *{{2}}*\n🕒 Time: {{3}}\n📍 Location: {{4}}\n\n"
                             + "Your vehicle has just left this area. 👀",
-                    "📤 *علاقے سے باہر*\n\n🚘 گاڑی: *{{1}}*\n🏁 علاقہ: *{{2}}*\n🕒 وقت: {{3}}\n\n"
+                    "📤 *علاقے سے باہر*\n\n🚘 گاڑی: *{{1}}*\n🏁 علاقہ: *{{2}}*\n🕒 وقت: {{3}}\n📍 مقام: {{4}}\n\n"
                             + "آپ کی گاڑی ابھی اس علاقے سے باہر نکلی ہے۔ 👀",
                     true, true),
             new Template(Event.TYPE_ALARM, "xt_alarm", "Alarm (SOS, power cut, vibration, AI camera...)",
@@ -96,19 +99,21 @@ public final class WaTemplates {
                             + "براہِ کرم فوراً اپنی گاڑی کی خبر لیں۔ 🙏",
                     true, true),
             new Template(Event.TYPE_DEVICE_OFFLINE, "xt_device_offline", "Tracker offline",
-                    List.of("vehicle", "last signal"), List.of("LEA-1234", "29-12-2026 09:41 AM"),
-                    "📴 *Tracker Offline*\n\n🚘 Vehicle: *{{1}}*\n🕒 Last signal: {{2}}\n\n"
+                    List.of("vehicle", "last signal", "place"),
+                    List.of("LEA-1234", "29-12-2026 09:41 AM", "Main Boulevard, Gulberg, Lahore"),
+                    "📴 *Tracker Offline*\n\n🚘 Vehicle: *{{1}}*\n🕒 Last signal: {{2}}\n📍 Last location: {{3}}\n\n"
                             + "The tracker has stopped sending its location. The vehicle may be in a no-signal "
                             + "area or its power may be cut. 🔌",
-                    "📴 *ٹریکر آف لائن*\n\n🚘 گاڑی: *{{1}}*\n🕒 آخری سگنل: {{2}}\n\n"
+                    "📴 *ٹریکر آف لائن*\n\n🚘 گاڑی: *{{1}}*\n🕒 آخری سگنل: {{2}}\n📍 آخری مقام: {{3}}\n\n"
                             + "ٹریکر نے لوکیشن بھیجنا بند کر دیا ہے۔ گاڑی سگنل کے بغیر جگہ پر ہو سکتی ہے"
                             + " یا اس کی بجلی کٹ گئی ہو۔ 🔌",
                     true, true),
             new Template(Event.TYPE_DEVICE_ONLINE, "xt_device_online", "Tracker back online",
-                    List.of("vehicle", "time"), List.of("LEA-1234", "29-12-2026 09:41 AM"),
-                    "📶 *Tracker Back Online*\n\n🚘 Vehicle: *{{1}}*\n🕒 Time: {{2}}\n\n"
+                    List.of("vehicle", "time", "place"),
+                    List.of("LEA-1234", "29-12-2026 09:41 AM", "Main Boulevard, Gulberg, Lahore"),
+                    "📶 *Tracker Back Online*\n\n🚘 Vehicle: *{{1}}*\n🕒 Time: {{2}}\n📍 Location: {{3}}\n\n"
                             + "Live tracking has started again. 👍",
-                    "📶 *ٹریکر دوبارہ آن لائن*\n\n🚘 گاڑی: *{{1}}*\n🕒 وقت: {{2}}\n\n"
+                    "📶 *ٹریکر دوبارہ آن لائن*\n\n🚘 گاڑی: *{{1}}*\n🕒 وقت: {{2}}\n📍 مقام: {{3}}\n\n"
                             + "لائیو ٹریکنگ دوبارہ شروع ہو گئی ہے۔ 👍",
                     true, false),
             new Template(Event.TYPE_DEVICE_MOVING, "xt_vehicle_moving", "Vehicle started moving",

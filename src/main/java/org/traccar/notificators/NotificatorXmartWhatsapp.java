@@ -167,35 +167,61 @@ public class NotificatorXmartWhatsapp extends Notificator {
         return title;
     }
 
-    String buildMessage(Server server, User user, Event event, Position position) {
+    static String mapLink(Position position) {
+        if (position == null || position.getLatitude() == 0 && position.getLongitude() == 0) {
+            return "";
+        }
+        return String.format(Locale.US, "https://maps.google.com/maps?q=%.6f,%.6f",
+                position.getLatitude(), position.getLongitude());
+    }
+
+    String buildMessage(Server server, User user, Event event, Position position, boolean lastKnown, String brand) {
         Device device = cacheManager.getObject(Device.class, event.getDeviceId());
+        Geofence geofence = event.getGeofenceId() > 0
+                ? cacheManager.getObject(Geofence.class, event.getGeofenceId()) : null;
         // the administrator's own text for this alert (web / app: customer messages)
         String custom = server.getString(XmartMessages.key(XmartMessages.WHATSAPP, XmartMessages.typeOf(event)));
         if (custom != null && !custom.isBlank()) {
-            Geofence geofence = event.getGeofenceId() > 0
-                    ? cacheManager.getObject(Geofence.class, event.getGeofenceId()) : null;
-            return XmartMessages.fill(custom, XmartMessages.values(server, user, event, position, device, geofence));
+            String text = XmartMessages.fill(
+                    custom, XmartMessages.values(server, user, event, position, device, geofence));
+            // the Google Maps link always goes with the alert, also when the own text has no {map}
+            String map = mapLink(position);
+            return map.isEmpty() || text.contains(map) ? text : text + "\n🗺️ " + map;
         }
-        SimpleDateFormat dateFormat = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US);
+        SimpleDateFormat dateFormat = new SimpleDateFormat("dd-MM-yyyy hh:mm a", Locale.US);
         dateFormat.setTimeZone(UserUtil.getTimezone(server, user));
+        return compose(device != null ? device.getName() : "Vehicle", titleFor(event),
+                geofence != null ? geofence.getName() : null,
+                dateFormat.format(event.getEventTime() != null ? event.getEventTime() : new Date()),
+                event, position, lastKnown, brand);
+    }
 
-        String title = titleFor(event);
-
+    /** the WhatsApp text: vehicle, what happened, area, time, speed, place and its Google Maps link */
+    static String compose(String vehicle, String title, String area, String time, Event event, Position position,
+            boolean lastKnown, String brand) {
         StringBuilder message = new StringBuilder();
-        message.append("🚘 *").append(device != null ? device.getName() : "Vehicle").append("*\n");
+        message.append("🚘 *").append(vehicle).append("*\n");
         message.append(title).append('\n');
-        message.append("🕒 ").append(dateFormat.format(event.getEventTime())).append('\n');
+        if (area != null && !area.isBlank()) {
+            message.append("🏁 Area: ").append(area).append('\n');
+        }
+        message.append("🕒 Time: ").append(time).append('\n');
         if (position != null) {
-            if (Event.TYPE_DEVICE_OVERSPEED.equals(event.getType()) || position.getSpeed() > 0) {
+            if (!lastKnown && (Event.TYPE_DEVICE_OVERSPEED.equals(event.getType()) || position.getSpeed() > 0)) {
                 message.append(String.format(Locale.US, "⚡ Speed: %.0f km/h%n", position.getSpeed() * 1.852));
             }
+            String label = lastKnown ? "📍 Last location: " : "📍 Location: ";
             if (position.getAddress() != null && !position.getAddress().isBlank()) {
-                message.append("📍 ").append(position.getAddress()).append('\n');
+                message.append(label).append(position.getAddress()).append('\n');
+            } else if (lastKnown) {
+                message.append(label.trim()).append('\n');
             }
-            message.append(String.format(Locale.US, "🗺️ https://maps.google.com/maps?q=%.6f,%.6f",
-                    position.getLatitude(), position.getLongitude()));
+            String map = mapLink(position);
+            if (!map.isEmpty()) {
+                message.append("🗺️ Google Maps: ").append(map).append('\n');
+            }
         }
-        message.append("\n\n_XMart Track_");
+        message.append("\n_").append(brand == null || brand.isBlank() ? "XMart Track" : brand).append('_');
         return message.toString();
     }
 
@@ -242,6 +268,9 @@ public class NotificatorXmartWhatsapp extends Notificator {
                     "The test WhatsApp goes to your own phone number: add it to your account first")) : sms;
         }
         Server server = cacheManager.getServer();
+        // an alert without its own position (e.g. tracker offline) gets the vehicle's last known place and map link
+        boolean lastKnown = position == null && device != null && !test;
+        Position located = lastKnown ? cacheManager.getPosition(device.getId()) : position;
         WaRouter.Route route;
         try {
             route = router.route(user);
@@ -254,7 +283,7 @@ public class NotificatorXmartWhatsapp extends Notificator {
                     "WhatsApp is switched off for this account or its dealer")) : sms;
         }
         if ("official".equals(route.provider())) {
-            return official(route.account(), server, user, event, position, device, numbers, test)
+            return official(route.account(), server, user, event, located, device, numbers, test)
                     .thenCombine(sms, (a, b) -> null);
         }
         // XMart Sender: the dealer's own WhatsApp account there, else the main one (server settings)
@@ -268,7 +297,7 @@ public class NotificatorXmartWhatsapp extends Notificator {
         }
         String url = own ? setup.get("senderUrl", server.getString(KEY_URL, DEFAULT_URL))
                 : server.getString(KEY_URL, DEFAULT_URL);
-        String text = buildMessage(server, user, event, position);
+        String text = buildMessage(server, user, event, located, lastKnown, setup.get("brand"));
 
         CompletableFuture<?>[] futures = numbers.stream().map(number -> {
             Form form = new Form()
@@ -364,8 +393,9 @@ public class NotificatorXmartWhatsapp extends Notificator {
         String time = format.format(event.getEventTime() != null ? event.getEventTime() : new Date());
         String place = "-";
         String point = null;
-        if (position != null) {
-            point = String.format(Locale.US, "%.6f,%.6f", position.getLatitude(), position.getLongitude());
+        String link = mapLink(position);
+        if (!link.isEmpty()) {
+            point = link.substring(link.indexOf("q=") + 2);
             place = position.getAddress() != null && !position.getAddress().isBlank()
                     ? position.getAddress() : point.replace(",", ", ");
         }

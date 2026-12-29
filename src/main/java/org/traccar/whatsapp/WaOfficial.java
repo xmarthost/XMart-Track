@@ -360,7 +360,9 @@ public class WaOfficial {
         if (template.mapButton()) {
             Map<String, Object> button = new LinkedHashMap<>();
             button.put("type", "url");
-            button.put("parameter", mapPoint != null && !mapPoint.isBlank() ? mapPoint : "0,0");
+            // no position known at all: the map searches the vehicle's name instead of showing a wrong place
+            button.put("parameter", mapPoint != null && !mapPoint.isBlank() ? mapPoint
+                    : URLEncoder.encode(clean.isEmpty() ? "-" : clean.get(0), StandardCharsets.UTF_8));
             processed.put("buttons", List.of(button));
         }
         Map<String, Object> templateParams = new LinkedHashMap<>();

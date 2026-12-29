@@ -67,6 +67,8 @@ jobs:
         with:
           name: XMartTrack-apk
           path: mobile/XMartTrack.apk
+          # 1 day only: the file is kept in the GitHub release; old copies filled the Actions storage
+          retention-days: 1
 
       - name: Publish release
         uses: softprops/action-gh-release@v2

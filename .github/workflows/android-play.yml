@@ -97,6 +97,8 @@ jobs:
         with:
           name: XMartTrack-play-aab
           path: mobile/XMartTrack.aab
+          # 1 day only: the file is kept in the GitHub release; old copies filled the Actions storage
+          retention-days: 1
 
       - name: Keep this Play build on GitHub
         uses: softprops/action-gh-release@v2
