@@ -17,7 +17,7 @@ import java.util.Arrays;
 import java.util.Optional;
 
 /**
- * XMart road alerts: every voice feature (each one a switch on the app's Voice Alerts screen, on by default).
+ * XMart road alerts: every voice feature (each one a switch on the app's Voice Alerts screen; see Use).
  * driver = spoken only on phones chosen as "I drive this car"; owner features use the normal voice vehicle choice.
  */
 public enum RoadFeature {
@@ -28,29 +28,50 @@ public enum RoadFeature {
     POLICE("police", true),
     RUSH("rush", true),
     ROUTE("route", true),
-    USUAL_TRIP("usualTrip", true),
+    USUAL_TRIP("usualTrip", true, Use.REMOVED),
     SEAT_BELT("seatBelt", true),
     NEW_CITY("newCity", true),
-    SCHOOL("school", true),
-    BREAKER("breaker", true),
-    TOLL("toll", true),
-    RAILWAY("railway", true),
-    DANGER("danger", true),
-    FOG("fog", true),
+    SCHOOL("school", true, Use.REMOVED),
+    BREAKER("breaker", true, Use.REMOVED),
+    TOLL("toll", true, Use.REMOVED),
+    RAILWAY("railway", true, Use.REMOVED),
+    DANGER("danger", true, Use.REMOVED),
+    FOG("fog", true, Use.REMOVED),
     CLOSURE("closure", true),
-    LONG_DRIVE("longDrive", true),
-    HARSH("harsh", true),
-    NIGHT("night", false),
-    MAINTENANCE("maintenance", false),
-    DOCUMENTS("documents", false),
-    DAILY_SUMMARY("dailySummary", false);
+    LONG_DRIVE("longDrive", true, Use.REMOVED),
+    HARSH("harsh", true, Use.REMOVED),
+    NIGHT("night", false, Use.OPT_IN),
+    MAINTENANCE("maintenance", false, Use.REMOVED),
+    DOCUMENTS("documents", false, Use.REMOVED),
+    DAILY_SUMMARY("dailySummary", false, Use.REMOVED);
+
+    /**
+     * ON: on unless switched off; OPT_IN: off unless the account switched it on (user attribute xm.road.on);
+     * REMOVED: never spoken (owner's choice, 2026-12-30: too many alerts, e.g. the same toll plaza again and again
+     * while driving on the ring road).
+     */
+    public enum Use { ON, OPT_IN, REMOVED }
 
     private final String key;
     private final boolean driver;
+    private final Use use;
 
     RoadFeature(String key, boolean driver) {
+        this(key, driver, Use.ON);
+    }
+
+    RoadFeature(String key, boolean driver, Use use) {
         this.key = key;
         this.driver = driver;
+        this.use = use;
+    }
+
+    public Use use() {
+        return use;
+    }
+
+    public boolean removed() {
+        return use == Use.REMOVED;
     }
 
     public String key() {

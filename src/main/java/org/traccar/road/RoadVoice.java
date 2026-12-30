@@ -20,6 +20,7 @@ import org.traccar.config.Keys;
 import org.traccar.model.Server;
 import org.traccar.model.User;
 import org.traccar.notification.NotificatorManager;
+import org.traccar.notification.SpeedAlertLimit;
 import org.traccar.notificators.NotificatorFirebase;
 import org.traccar.notificators.XmartVoice;
 import org.traccar.session.cache.CacheManager;
@@ -48,6 +49,8 @@ public class RoadVoice {
     private static final Logger LOGGER = LoggerFactory.getLogger(RoadVoice.class);
 
     public static final String KEY_OFF = "xm.road.off";
+    /** features off by default that this account switched on (RoadFeature.Use.OPT_IN) */
+    public static final String KEY_ON = "xm.road.on";
     public static final String KEY_CAMERA = "xm.road.camera";
     public static final String KEY_FIRST = "xm.road.first";
     public static final String KEY_LEAD = "xm.road.lead";
@@ -122,8 +125,24 @@ public class RoadVoice {
      * An account's road settings; camera mode, alerts per trip and warning time not set on the account come from
      * the administrator's choice for everyone (server attributes with the same keys), else the defaults.
      */
+    /** whether this account does not want this feature (removed ones and opt-in ones not switched on count too) */
+    public static boolean userOff(User user, RoadFeature feature) {
+        return switch (feature.use()) {
+            case REMOVED -> true;
+            case OPT_IN -> !list(user.getString(KEY_ON)).contains(feature.key());
+            default -> list(user.getString(KEY_OFF)).contains(feature.key());
+        };
+    }
+
     public static Prefs prefs(User user, Set<String> serverOff, Server server) {
         Set<String> off = list(user.getString(KEY_OFF));
+        for (RoadFeature feature : RoadFeature.values()) {
+            if (userOff(user, feature)) {
+                off.add(feature.key());
+            } else {
+                off.remove(feature.key());
+            }
+        }
         if (serverOff != null) {
             off.addAll(serverOff);
         }
@@ -254,7 +273,13 @@ public class RoadVoice {
             return 0;
         }
         Set<String> serverOff = serverOff();
-        if (serverOff.contains(feature.key())) {
+        if (feature.removed() || serverOff.contains(feature.key())) {
+            return 0;
+        }
+        // speed warnings share the vehicle's speed alert limit (two in 10 minutes, then 15 minutes quiet)
+        if ((feature == RoadFeature.ROAD_LIMIT || feature == RoadFeature.MOTORWAY
+                || feature == RoadFeature.CAMERA_SPEED)
+                && !SpeedAlertLimit.allow(deviceId, System.currentTimeMillis())) {
             return 0;
         }
         List<User> users = accounts(deviceId);
@@ -272,7 +297,7 @@ public class RoadVoice {
         ZonedDateTime now = ZonedDateTime.now(ZONE);
         int count = 0;
         for (User user : users) {
-            if (list(user.getString(KEY_OFF)).contains(feature.key())) {
+            if (userOff(user, feature)) {
                 continue;
             }
             if (!feature.driver() && quiet(user.getString(KEY_QUIET), now)) {

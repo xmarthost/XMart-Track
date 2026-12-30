@@ -372,3 +372,12 @@ git clone https://github.com/xmarthost/XMart-Track.git && cd XMart-Track && git 
   that setup's inbox is used. Owner steps and rules: `docs/WORKPLAN-WHATSAPP-DEALER-APPS.md`.
 - Dealer apps: `mobile/brands/README.md` (`XMART_BRAND`, `scripts/apply-brand.sh`, workflow `android-brand.yml`, manual
   only). No dealer app has been built; `example-dealer` is a sample.
+
+## Fewer alerts (v2.48.0)
+
+- `RoadFeature.Use`: REMOVED features never speak (server checks in `RoadVoice.prefs/userOff/send`, so old apps too):
+  usualTrip, school, breaker, toll, railway, danger, fog, longDrive, harsh, maintenance, documents, dailySummary.
+  OPT_IN: night (on only when the user attribute `xm.road.on` lists it). App list `mobile/src/api/road.js`, web
+  `traccar-web/src/settings/road/roadApi.js`.
+- `org.traccar.notification.SpeedAlertLimit`: per vehicle, two speed alerts within 10 min, then 15 min quiet
+  (overspeed events in `NotificationManager.updateEvent`, road ROAD_LIMIT / MOTORWAY / CAMERA_SPEED in `RoadVoice.send`).

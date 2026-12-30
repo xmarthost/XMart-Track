@@ -13,7 +13,7 @@ const devices = { 1: { id: 1, name: 'LEA-19-961', uniqueId: '1' }, 2: { id: 2, n
 let state;
 const reset = (admin, cloudOk) => {
   globalThis.calls = []; globalThis.played = []; globalThis.spokenTexts = [];
-  state = { attrs: { 'xm.road.off': 'harsh' }, serverOff: ['toll'] };
+  state = { attrs: { 'xm.road.off': 'seatBelt' }, serverOff: ['newCity'] };
   globalThis.mock = (path, method, body) => {
     if (path === 'api/server' && method === 'GET') return { id: 1, attributes: { 'xm.voice.default': 'overspeed,geofenceEnter' } };
     if (path === 'api/server') return body;
@@ -43,13 +43,16 @@ reset(false, true);
 await act(async () => root.render(React.createElement(VoiceAlerts)));
 await flush();
 check(text().includes('My vehicles'), 'customer: My vehicles card');
-check(text().includes('Safe City camera ahead') && text().includes('Daily summary'), 'customer: road alerts in the list');
-check(!text().includes('Toll plaza ahead'), 'customer: alert switched off by admin (toll) is hidden');
+check(text().includes('Safe City camera ahead') && text().includes('Vehicle moving at night'), 'customer: road alerts in the list');
+check(!text().includes('Welcome to a new city'), 'customer: alert switched off by admin (new city) is hidden');
+check(['Daily summary', 'Toll plaza', 'Speed breaker', 'Railway', 'School', 'Dangerous turn', 'Fog', 'Long drive', 'Harsh', 'Maintenance', 'Token tax', 'Usual trip'].every((s) => !text().includes(s)), 'customer: removed alerts are gone');
+const nightRow = [...document.querySelectorAll('input[type=checkbox]')].find((b) => b.closest('div')?.parentElement?.textContent.includes('Vehicle moving at night'));
+check(!nightRow || !nightRow.checked, 'customer: night alert off by default');
 check(!text().includes('Online Urdu') && !text().includes('Language') && !text().includes('Push to all') && !text().includes('Warn before'), 'customer: no voice settings / options');
 check(!document.querySelector('button[aria-label^="Hear"]'), 'customer: no speaker buttons');
 check(!text().includes('I drive this car') && !text().includes('Driver mode'), 'customer: no I drive this car / driver mode');
 const boxes = [...document.querySelectorAll('input[type=checkbox]')];
-check(boxes.length > 20, `customer: ${boxes.length} switches`);
+check(boxes.length > 10, `customer: ${boxes.length} switches`);
 // harsh is off for this user: find a switch that's unchecked and toggle it on
 await act(async () => { const off = boxes.filter((b) => !b.checked).pop(); off.click(); });
 await flush();
@@ -67,7 +70,7 @@ await act(async () => root.render(null));
 reset(true, true);
 await act(async () => root.render(React.createElement(VoiceAlerts)));
 await flush();
-check(text().includes('Alerts for all accounts') && text().includes('Toll plaza ahead'), 'admin: full list incl. toll');
+check(text().includes('Alerts for all accounts') && text().includes('Welcome to a new city'), 'admin: full list incl. new city');
 check(text().includes('Ayesha') && text().includes('Change'), 'admin: chosen AI voice folded with Change');
 check(!text().includes('Language'), 'admin: no Language card');
 check(!text().includes('Try with a vehicle'), 'admin: no Try with a vehicle');
@@ -90,7 +93,7 @@ check(state.cleared && text().includes('12 saved sounds deleted'), 'admin: saved
 check(!text().includes('Driver mode') && !text().includes('My GPS'), 'admin: no driver mode');
 check(text().includes('Road data'), 'admin: road data link');
 const speakers = document.querySelectorAll('button[aria-label^="Hear"]');
-check(speakers.length >= 25, `admin: ${speakers.length} speakers`);
+check(speakers.length >= 15, `admin: ${speakers.length} speakers`);
 await act(async () => button('Hear Safe City camera ahead').click());
 await flush();
 const prev = calls.find((c) => c[1] === 'api/xmart/voice/cloud/preview');
@@ -121,7 +124,7 @@ await act(async () => root.render(null));
 reset(true, false);
 await act(async () => root.render(React.createElement(VoiceAlerts)));
 await flush();
-await act(async () => button('Hear Speed breaker').click());
+await act(async () => button('Hear Welcome to a new city').click());
 await flush();
 check(spokenTexts.includes('آگے کیمرہ ہے'), 'admin: AI failed -> phone speaks the server text');
 check(text().includes('No credit'), 'admin: reason shown');

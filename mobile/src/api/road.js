@@ -20,7 +20,9 @@ export const roadApi = {
   features: () => api(`${BASE}/features`),
 };
 
-// Feature keys (org.traccar.road.RoadFeature). Every road alert follows the phone's vehicle choice
+// Feature keys (org.traccar.road.RoadFeature). Removed 2026-12-30 (too many alerts): fog, toll plaza, usual trip,
+// school / hospital, speed breaker, railway, dangerous turn, long drive, harsh driving, maintenance, documents and
+// daily summary. optIn: off until the account switches it on (user attribute xm.road.on). Every road alert follows the phone's vehicle choice
 // (Voice alerts -> My vehicles), like the other voice alerts.
 export const ROAD_GROUPS = [
   {
@@ -38,8 +40,6 @@ export const ROAD_GROUPS = [
     items: [
       { key: 'motorway', label: 'Motorway over speed' },
       { key: 'police', label: 'Police speed check reported ahead' },
-      { key: 'fog', label: 'Fog / weather on the motorway' },
-      { key: 'toll', label: 'Toll plaza ahead' },
     ],
   },
   {
@@ -48,7 +48,6 @@ export const ROAD_GROUPS = [
     items: [
       { key: 'rush', label: 'Rush ahead and the delay' },
       { key: 'route', label: 'Other route before a jam' },
-      { key: 'usualTrip', label: 'Usual trip check at the start' },
       { key: 'closure', label: 'Road closed / admin message' },
     ],
   },
@@ -56,10 +55,6 @@ export const ROAD_GROUPS = [
     key: 'points',
     title: 'Road points',
     items: [
-      { key: 'school', label: 'School / hospital zone' },
-      { key: 'breaker', label: 'Speed breaker' },
-      { key: 'railway', label: 'Railway crossing' },
-      { key: 'danger', label: 'Dangerous turn / accident spot' },
       { key: 'newCity', label: 'Welcome to a new city' },
     ],
   },
@@ -68,8 +63,6 @@ export const ROAD_GROUPS = [
     title: 'Driving',
     items: [
       { key: 'seatBelt', label: 'Seat belt at the trip start' },
-      { key: 'longDrive', label: 'Long drive, take a break' },
-      { key: 'harsh', label: 'Harsh braking / sudden speed-up' },
     ],
   },
   {
@@ -77,10 +70,7 @@ export const ROAD_GROUPS = [
     title: 'Owner reports',
     owner: true,
     items: [
-      { key: 'night', label: 'Vehicle moving at night' },
-      { key: 'maintenance', label: 'Maintenance due' },
-      { key: 'documents', label: 'Token tax / fitness / insurance date' },
-      { key: 'dailySummary', label: 'Daily summary' },
+      { key: 'night', label: 'Vehicle moving at night', optIn: true },
     ],
   },
 ];

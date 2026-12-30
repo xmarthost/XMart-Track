@@ -98,7 +98,21 @@ public class RoadDataTest {
         assertFalse(prefs.on(RoadFeature.CAMERA));
         assertFalse(prefs.on(RoadFeature.NIGHT));
         assertTrue(prefs.on(RoadFeature.CAMERA_SPEED));
-        assertEquals(RoadVoice.Prefs.DEFAULT, RoadVoice.prefs(new User(), Set.of()));
+        RoadVoice.Prefs plain = RoadVoice.prefs(new User(), Set.of());
+        assertEquals("smart", plain.camera());
+        for (RoadFeature feature : RoadFeature.values()) {
+            // removed alerts never speak; night only when the account switched it on; the rest on by default
+            assertEquals(feature.use() == RoadFeature.Use.ON, plain.on(feature), feature.key());
+        }
+        User nightOwner = new User();
+        nightOwner.set(RoadVoice.KEY_ON, "night,toll");
+        nightOwner.set(RoadVoice.KEY_OFF, "night");
+        RoadVoice.Prefs withNight = RoadVoice.prefs(nightOwner, Set.of());
+        assertTrue(withNight.on(RoadFeature.NIGHT));
+        assertFalse(withNight.on(RoadFeature.TOLL));
+        assertFalse(RoadVoice.prefs(nightOwner, Set.of("night")).on(RoadFeature.NIGHT));
+        assertTrue(RoadVoice.userOff(new User(), RoadFeature.DAILY_SUMMARY));
+        assertFalse(RoadVoice.userOff(new User(), RoadFeature.POLICE));
         ZonedDateTime night = ZonedDateTime.of(2026, 12, 28, 23, 0, 0, 0, RoadVoice.ZONE);
         ZonedDateTime noon = night.withHour(12);
         assertTrue(RoadVoice.quiet("22-06", night));

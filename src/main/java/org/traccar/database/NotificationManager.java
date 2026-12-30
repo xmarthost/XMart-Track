@@ -33,6 +33,7 @@ import org.traccar.model.Notification;
 import org.traccar.model.Position;
 import org.traccar.model.User;
 import org.traccar.notification.NotificatorManager;
+import org.traccar.notification.SpeedAlertLimit;
 import org.traccar.notificators.NotificatorFirebase;
 import org.traccar.notificators.XmartVoice;
 import org.traccar.session.cache.CacheManager;
@@ -151,6 +152,13 @@ public class NotificationManager {
 
         if (System.currentTimeMillis() - event.getEventTime().getTime() > timeThreshold) {
             LOGGER.info("Skipping notifications for old event");
+            return;
+        }
+
+        // XMart: at most two speed alerts in 10 minutes, then a 15-minute pause (still kept in the history)
+        if (Event.TYPE_DEVICE_OVERSPEED.equals(event.getType())
+                && !SpeedAlertLimit.allow(event.getDeviceId(), System.currentTimeMillis())) {
+            LOGGER.info("Overspeed alert of device {} not sent: two in the last 10 minutes", event.getDeviceId());
             return;
         }
 

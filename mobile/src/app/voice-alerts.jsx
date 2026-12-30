@@ -220,18 +220,22 @@ export default function VoiceAlerts() {
     }
   };
 
-  // customer: road alerts off for this account (user attribute xm.road.off)
+  // customer: road alerts off for this account (user attribute xm.road.off); alerts off by default (optIn,
+  // e.g. vehicle moving at night) are on only when listed in xm.road.on
   const roadOff = new Set(listOf(user?.attributes?.['xm.road.off']));
-  const setRoadFeature = async (key, on) => {
-    const next = new Set(roadOff);
-    if (on) next.delete(key);
-    else next.add(key);
+  const roadOn = new Set(listOf(user?.attributes?.['xm.road.on']));
+  const roadIsOn = (item) => (item.optIn ? roadOn.has(item.key) : !roadOff.has(item.key));
+  const setRoadFeature = async (key, on, optIn) => {
+    const name = optIn ? 'xm.road.on' : 'xm.road.off';
+    const next = new Set(optIn ? roadOn : roadOff);
+    if (on === !!optIn) next.add(key);
+    else next.delete(key);
     setBusy(true);
     setMessage('');
     try {
       const attributes = { ...user.attributes };
-      if (next.size) attributes['xm.road.off'] = [...next].join(',');
-      else delete attributes['xm.road.off'];
+      if (next.size) attributes[name] = [...next].join(',');
+      else delete attributes[name];
       setUser(await apiJson(`api/users/${user.id}`, 'PUT', { ...user, attributes }));
     } catch (error) {
       setMessage(`Not saved: ${error?.message || 'try again'}`);
@@ -379,7 +383,7 @@ export default function VoiceAlerts() {
                 <View key={group.key}>
                   <Heading title={group.title} />
                   {group.items.map((item) => (
-                    <Row key={item.key} label={item.label} value={!roadOff.has(item.key)} onChange={(on) => setRoadFeature(item.key, on)} disabled={busy} />
+                    <Row key={item.key} label={item.label} value={roadIsOn(item)} onChange={(on) => setRoadFeature(item.key, on, item.optIn)} disabled={busy} />
                   ))}
                 </View>
               ))}

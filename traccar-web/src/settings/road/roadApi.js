@@ -70,6 +70,8 @@ export const CITIES = [
   'Motorway',
 ];
 
+// removed 2026-12-30 (too many alerts): fog, toll, usual trip, school, breaker, railway, danger, long drive,
+// harsh, maintenance, documents, daily summary (org.traccar.road.RoadFeature.Use.REMOVED)
 export const DRIVER_FEATURES = [
   ['camera', 'Camera alerts'],
   ['cameraSpeed', 'Speed near camera'],
@@ -78,26 +80,12 @@ export const DRIVER_FEATURES = [
   ['police', 'Police reports'],
   ['rush', 'Rush / traffic ahead'],
   ['route', 'Other route'],
-  ['usualTrip', 'Usual trip'],
   ['seatBelt', 'Seat belt'],
   ['newCity', 'New city'],
-  ['school', 'School zone'],
-  ['breaker', 'Speed breaker'],
-  ['toll', 'Toll plaza'],
-  ['railway', 'Railway crossing'],
-  ['danger', 'Danger'],
-  ['fog', 'Fog'],
   ['closure', 'Road closed'],
-  ['longDrive', 'Long drive (rest)'],
-  ['harsh', 'Harsh driving'],
 ];
 
-export const OWNER_FEATURES = [
-  ['night', 'Night driving'],
-  ['maintenance', 'Maintenance'],
-  ['documents', 'Documents'],
-  ['dailySummary', 'Daily summary'],
-];
+export const OWNER_FEATURES = [['night', 'Night driving (off until an account turns it on)']];
 
 export const ROAD_TYPES = [
   'motorway',
