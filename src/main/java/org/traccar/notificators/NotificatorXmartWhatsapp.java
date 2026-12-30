@@ -361,7 +361,9 @@ public class NotificatorXmartWhatsapp extends Notificator {
         String speed = position != null ? String.valueOf(Math.round(position.getSpeed() * 1.852)) : "-";
         String alarm = event.getString(Position.KEY_ALARM);
         String alarmName;
-        if ("en".equals(language) && alarm != null && CAMERA_ALARMS.containsKey(alarm)) {
+        if (alarm == null) {
+            alarmName = "-";
+        } else if ("en".equals(language) && CAMERA_ALARMS.containsKey(alarm)) {
             alarmName = CAMERA_ALARMS.get(alarm).replaceFirst("^\\S+\\s+", "");
         } else {
             alarmName = XmartVoice.alarmName(alarm, language);

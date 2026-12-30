@@ -5,6 +5,7 @@ import org.traccar.model.Device;
 import org.traccar.model.Event;
 import org.traccar.model.Position;
 import org.traccar.model.User;
+import org.traccar.whatsapp.WaTemplates;
 
 import java.util.List;
 
@@ -76,6 +77,31 @@ public class NotificatorXmartWhatsappTest {
         assertEquals("", NotificatorXmartWhatsapp.mapLink(nowhere));
         assertFalse(NotificatorXmartWhatsapp.compose("LEA-1234", "x", null, "now",
                 new Event(Event.TYPE_ALARM, 1), nowhere, true, "").contains("maps.google"));
+    }
+
+    @Test
+    public void testTemplateValuesForEveryAlert() {
+        // live bug 2026-12-30: ignition alerts (no alarm) crashed before reaching Chatwoot
+        Position position = new Position();
+        position.setLatitude(31.5204);
+        position.setLongitude(74.3587);
+        position.setSpeed(20);
+        for (WaTemplates.Template template : WaTemplates.ALL) {
+            for (String language : List.of("ur", "en")) {
+                for (Position located : java.util.Arrays.asList(position, null)) {
+                    Event event = new Event(template.key(), 1);
+                    List<String> values = NotificatorXmartWhatsapp.values(template, language, "LE 8720",
+                            "30-12-2026 12:51 PM", "Lahore", event, located, null);
+                    assertEquals(template.variables().size(), values.size(), template.key());
+                    assertTrue(values.stream().allMatch(value -> value != null && !value.isEmpty()), template.key());
+                }
+            }
+        }
+        Event alarm = new Event(Event.TYPE_ALARM, 1);
+        alarm.set(Position.KEY_ALARM, Position.ALARM_POWER_CUT);
+        List<String> values = NotificatorXmartWhatsapp.values(WaTemplates.forEvent(Event.TYPE_ALARM), "en",
+                "LE 8720", "now", "Lahore", alarm, position, null);
+        assertTrue(values.contains("power cut"), values.toString());
     }
 
 }

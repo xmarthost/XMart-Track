@@ -320,7 +320,8 @@ public final class XmartVoice {
 
     /** the alarm's name in words ("ur", "hi" or "en"), e.g. "power cut"; any other alarm is "danger" */
     public static String alarmName(String alarm, String lang) {
-        AlarmWords words = ALARMS.getOrDefault(alarm, ANY_ALARM);
+        // an immutable map throws on a null key: events without an alarm (ignition, geofence...) have none
+        AlarmWords words = alarm != null ? ALARMS.getOrDefault(alarm, ANY_ALARM) : ANY_ALARM;
         return switch (lang) {
             case "ur" -> words.ur();
             case "hi" -> words.hi();
@@ -429,7 +430,8 @@ public final class XmartVoice {
                 brief(result, "ٹریکر آف لائن۔", "ट्रैकर ऑफ़लाइन।", "Tracker offline.");
             }
             default -> {
-                AlarmWords words = ALARMS.getOrDefault(alarm, ANY_ALARM);
+                // an immutable map throws on a null key: events without an alarm (ignition, geofence...) have none
+                AlarmWords words = alarm != null ? ALARMS.getOrDefault(alarm, ANY_ALARM) : ANY_ALARM;
                 result.put("ur", "خبردار! گاڑی، " + ur + "، سے " + words.ur()
                         + " کا الارم موصول ہوا ہے۔ براہِ کرم فوری توجہ دیجیے۔");
                 result.put("hi", "ख़बरदार! गाड़ी, " + hi + ", से " + words.hi()
