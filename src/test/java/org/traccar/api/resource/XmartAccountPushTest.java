@@ -46,26 +46,47 @@ public class XmartAccountPushTest {
     public void testIphoneTokensAndTheirVehicles() {
         User owner = new User();
         // an iPhone that hears vehicles 5 and 7 only
-        assertTrue(XmartAccountResource.applyToken(owner, true, "iphone", true, true, List.of(5L, 7L)));
+        assertTrue(XmartAccountResource.applyToken(owner, true, "iphone", true, true, List.of(5L, 7L), null));
         assertEquals("iphone", owner.getString(XmartIosPush.TOKENS));
         assertTrue(XmartIosPush.hears(owner, "iphone", 5));
         assertFalse(XmartIosPush.hears(owner, "iphone", 6));
         assertEquals(List.of("iphone"), XmartIosPush.voiceTokens(owner, List.of("iphone", "android"), 7));
         assertEquals(List.of(), XmartIosPush.voiceTokens(owner, List.of("iphone", "android"), 6));
         // same again: nothing changes
-        assertFalse(XmartAccountResource.applyToken(owner, true, "iphone", true, true, List.of(5L, 7L)));
+        assertFalse(XmartAccountResource.applyToken(owner, true, "iphone", true, true, List.of(5L, 7L), null));
         // every vehicle again
-        assertTrue(XmartAccountResource.applyToken(owner, true, "iphone", true, true, null));
+        assertTrue(XmartAccountResource.applyToken(owner, true, "iphone", true, true, null, null));
         assertTrue(XmartIosPush.hears(owner, "iphone", 6));
         // an Android phone is no iPhone
         assertTrue(XmartAccountResource.applyToken(owner, true, "android", true));
         assertFalse(XmartIosPush.isIos(owner, "android"));
         // the iPhone signs in elsewhere: all of it goes
-        assertTrue(XmartAccountResource.applyToken(owner, true, "iphone", true, true, List.of(5L)));
-        assertTrue(XmartAccountResource.applyToken(owner, false, "iphone", true, true, null));
+        assertTrue(XmartAccountResource.applyToken(owner, true, "iphone", true, true, List.of(5L), null));
+        assertTrue(XmartAccountResource.applyToken(owner, false, "iphone", true, true, null, null));
         assertNull(owner.getString(XmartIosPush.TOKENS));
         assertNull(owner.getString(XmartIosPush.carsKey("iphone")));
         assertEquals("android", owner.getString("notificationTokens"));
+    }
+
+    @Test
+    public void testVehiclesForPushNotificationsPerPhone() {
+        User owner = new User();
+        // phone A: only vehicle 5 (Sohail's car); phone B: all
+        assertTrue(XmartAccountResource.applyToken(owner, true, "phone-a", true, false, null, List.of(5L)));
+        assertTrue(XmartAccountResource.applyToken(owner, true, "phone-b", true, false, null, null));
+        assertTrue(XmartIosPush.getsAlerts(owner, "phone-a", 5));
+        assertFalse(XmartIosPush.getsAlerts(owner, "phone-a", 6));
+        assertTrue(XmartIosPush.getsAlerts(owner, "phone-b", 6));
+        // nothing changes on the same choice
+        assertFalse(XmartAccountResource.applyToken(owner, true, "phone-a", true, false, null, List.of(5L)));
+        // an empty list means all vehicles
+        assertTrue(XmartAccountResource.applyToken(owner, true, "phone-a", true, false, null, List.of()));
+        assertTrue(XmartIosPush.getsAlerts(owner, "phone-a", 6));
+        // phone A signs in to another account: its choice goes from this one
+        assertTrue(XmartAccountResource.applyToken(owner, true, "phone-a", true, false, null, List.of(5L, 6L)));
+        assertTrue(XmartAccountResource.applyToken(owner, false, "phone-a", true, false, null, null));
+        assertNull(owner.getString(XmartIosPush.alertCarsKey("phone-a")));
+        assertEquals("phone-b", owner.getString("notificationTokens"));
     }
 
 }

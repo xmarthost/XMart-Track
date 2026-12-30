@@ -141,3 +141,33 @@ export async function saveVoiceCars(userId, ids) {
   else all[String(userId)] = ids.map(Number);
   await FileSystem.writeAsStringAsync(VOICE_CARS_FILE, JSON.stringify(all));
 }
+
+// Push notifications (ACC on/off, alarms...): the vehicles this phone gets them for, per account
+// ({ "<userId>": [deviceIds] }; no entry = all). The server keeps a copy for this phone's token and sends only those.
+const ALERT_CARS_FILE = `${FileSystem.documentDirectory || ''}alert-cars.json`;
+
+async function readAlertCars() {
+  try {
+    if (!FileSystem.documentDirectory) return {};
+    const info = await FileSystem.getInfoAsync(ALERT_CARS_FILE);
+    if (!info.exists) return {};
+    return JSON.parse(await FileSystem.readAsStringAsync(ALERT_CARS_FILE)) || {};
+  } catch {
+    return {};
+  }
+}
+
+// null = all vehicles
+export async function loadAlertCars(userId) {
+  const all = await readAlertCars();
+  const ids = all[String(userId)];
+  return Array.isArray(ids) ? ids.map(Number) : null;
+}
+
+export async function saveAlertCars(userId, ids) {
+  if (!FileSystem.documentDirectory || !userId) return;
+  const all = await readAlertCars();
+  if (ids === null) delete all[String(userId)];
+  else all[String(userId)] = ids.map(Number);
+  await FileSystem.writeAsStringAsync(ALERT_CARS_FILE, JSON.stringify(all));
+}

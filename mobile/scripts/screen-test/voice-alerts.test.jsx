@@ -5,6 +5,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import VoiceAlerts from '../../src/app/voice-alerts.jsx';
+import VoiceCars from '../../src/components/VoiceCars.jsx';
 
 const errors = [];
 const origError = console.error;
@@ -128,6 +129,26 @@ await act(async () => button('Hear Welcome to a new city').click());
 await flush();
 check(spokenTexts.includes('آگے کیمرہ ہے'), 'admin: AI failed -> phone speaks the server text');
 check(text().includes('No credit'), 'admin: reason shown');
+await act(async () => root.render(null));
+
+// ---- Notification Settings: vehicles whose notifications this phone gets ----
+reset(false, true);
+await act(async () => root.render(React.createElement(VoiceCars, { kind: 'alerts', user: globalThis.appState.user, devices })));
+await flush();
+check(text().includes('Vehicles on this phone') && text().includes('All vehicles'), 'alerts: picker shown, all by default');
+const lastButton = (label) => [...document.querySelectorAll('button')].filter((b) => b.getAttribute('aria-label') === label || b.textContent.trim().endsWith(label)).pop();
+await act(async () => lastButton('Choose vehicles').click());
+await flush();
+await act(async () => lastButton('All vehicles').click());
+await flush();
+await act(async () => lastButton('Save').click());
+await flush();
+check(text().includes('Choose at least one vehicle.'), 'alerts: cannot save with no vehicle');
+await act(async () => lastButton('LE 8720').click());
+await flush();
+await act(async () => lastButton('Save').click());
+await flush();
+check(text().includes('notifications of 1 vehicle only') && text().includes('LE 8720'), 'alerts: one vehicle saved');
 await act(async () => root.render(null));
 
 console.error = origError;

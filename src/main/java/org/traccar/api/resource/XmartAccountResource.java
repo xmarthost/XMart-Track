@@ -61,7 +61,7 @@ public class XmartAccountResource extends BaseResource {
 
     /** road = the app speaks road alerts (v2.42.3+); older apps (e.g. the Play Store one) do not send it */
     /** ios = an iPhone (voice alerts as visible notifications); cars = the vehicles that phone hears (null = all) */
-    public record PushToken(String token, Boolean road, Boolean ios, List<Long> cars) {
+    public record PushToken(String token, Boolean road, Boolean ios, List<Long> cars, List<Long> alertCars) {
     }
 
     @Inject
@@ -149,7 +149,7 @@ public class XmartAccountResource extends BaseResource {
                 result = user;
             }
             if (applyToken(user, user.getId() == target, token, road,
-                    body.ios() != null && body.ios(), body.cars())) {
+                    body.ios() != null && body.ios(), body.cars(), body.alertCars())) {
                 storage.updateObject(user, new Request(
                         new Columns.Include("attributes"), new Condition.Equals("id", user.getId())));
                 cacheManager.invalidateObject(true, User.class, user.getId(), ObjectOperation.UPDATE);
@@ -163,10 +163,16 @@ public class XmartAccountResource extends BaseResource {
      * account. Returns whether the user changed.
      */
     static boolean applyToken(User user, boolean mine, String token, boolean road) {
-        return applyToken(user, mine, token, road, false, null);
+        return applyToken(user, mine, token, road, false, null, null);
     }
 
-    static boolean applyToken(User user, boolean mine, String token, boolean road, boolean ios, List<Long> cars) {
+    /**
+     * cars: the vehicles an iPhone hears voice alerts for; alertCars: the vehicles whose push notifications this
+     * phone gets (null or empty = all; apps before v2.49.0 never send it, so their phones keep getting all).
+     */
+    static boolean applyToken(User user, boolean mine, String token, boolean road, boolean ios, List<Long> cars,
+            List<Long> alertCars) {
+        String alertKey = XmartIosPush.alertCarsKey(token);
         List<String> tokens = list(user.getString(TOKENS));
         List<String> roadTokens = list(user.getString(ROAD_TOKENS));
         List<String> iosTokens = list(user.getString(XmartIosPush.TOKENS));
@@ -189,11 +195,23 @@ public class XmartAccountResource extends BaseResource {
                 }
                 changed = true;
             }
-        } else if (tokens.contains(token) || roadTokens.contains(token) || iosTokens.contains(token)) {
+            String alertChosen = alertCars != null && !alertCars.isEmpty()
+                    ? String.join(",", alertCars.stream().map(String::valueOf).toList()) : null;
+            if (!Objects.equals(alertChosen, user.getString(alertKey))) {
+                if (alertChosen != null) {
+                    user.set(alertKey, alertChosen);
+                } else {
+                    user.removeAttribute(alertKey);
+                }
+                changed = true;
+            }
+        } else if (tokens.contains(token) || roadTokens.contains(token) || iosTokens.contains(token)
+                || user.hasAttribute(alertKey)) {
             tokens.removeIf(token::equals);
             roadTokens.removeIf(token::equals);
             iosTokens.removeIf(token::equals);
             user.removeAttribute(carsKey);
+            user.removeAttribute(alertKey);
             changed = true;
         }
         if (changed) {

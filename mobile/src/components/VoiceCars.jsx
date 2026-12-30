@@ -2,13 +2,49 @@ import { useEffect, useMemo, useState } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { colors } from '../state/status';
-import { loadVoiceCars, saveVoiceCars } from '../state/snapshot';
-import { syncVoiceCars } from '../state/push';
+import { loadAlertCars, loadVoiceCars, saveAlertCars, saveVoiceCars } from '../state/snapshot';
+import { syncAlertCars, syncVoiceCars } from '../state/push';
 import { Button, Card, ui } from './ui';
 
 // "My vehicles": which vehicles THIS phone speaks voice alerts for. Saved on the phone only, so family members
 // who share one login each choose their own cars. Nothing chosen = all vehicles.
-export default function VoiceCars({ user, devices }) {
+// kind "alerts": the same picker for push notifications (ACC on/off, alarms...) in Notification Settings; the
+// server keeps the choice for this phone and sends it only those vehicles' notifications.
+const KINDS = {
+  voice: {
+    load: loadVoiceCars,
+    save: async (user, ids) => {
+      await saveVoiceCars(user.id, ids);
+      syncVoiceCars(user); // iPhone: the server chooses which voice alerts this phone gets
+    },
+    title: 'My vehicles (this phone)',
+    subtitle: 'Choose the cars whose voice alerts you want on this phone. Others using the same login choose their own cars on their phones.',
+    all: 'Saved: this phone speaks for all vehicles.',
+    some: (n) => `Saved: this phone speaks for ${n} vehicle${n === 1 ? '' : 's'}.`,
+  },
+  alerts: {
+    load: loadAlertCars,
+    // the server does the choosing: saved on the phone, then sent; if the server was not told, the old
+    // choice comes back so the screen shows what really applies
+    save: async (user, ids) => {
+      const before = await loadAlertCars(user.id);
+      await saveAlertCars(user.id, ids);
+      try {
+        await syncAlertCars(user);
+      } catch (error) {
+        await saveAlertCars(user.id, before);
+        throw error;
+      }
+    },
+    title: 'Vehicles on this phone',
+    subtitle: 'Choose the cars whose notifications (vehicle started / stopped, alarms, geofence) come to this phone. Others using the same login choose their own cars on their phones.',
+    all: 'Saved: this phone gets notifications of all vehicles.',
+    some: (n) => `Saved: this phone gets notifications of ${n} vehicle${n === 1 ? '' : 's'} only.`,
+  },
+};
+
+export default function VoiceCars({ user, devices, kind = 'voice' }) {
+  const setup = KINDS[kind] || KINDS.voice;
   const list = useMemo(
     () => Object.values(devices || {}).sort((a, b) => String(a.name).localeCompare(String(b.name))),
     [devices],
@@ -21,7 +57,7 @@ export default function VoiceCars({ user, devices }) {
 
   useEffect(() => {
     if (!user?.id) return;
-    loadVoiceCars(user.id).then((ids) => {
+    setup.load(user.id).then((ids) => {
       setSaved(ids);
       setPicked(new Set(ids || list.map((d) => d.id)));
     });
@@ -45,14 +81,17 @@ export default function VoiceCars({ user, devices }) {
 
   const save = async () => {
     const ids = allPicked ? null : [...picked];
+    if (ids !== null && ids.length === 0) {
+      setMessage('Choose at least one vehicle.');
+      return;
+    }
     try {
-      await saveVoiceCars(user.id, ids);
-      syncVoiceCars(user); // iPhone: the server chooses which voice alerts this phone gets
+      await setup.save(user, ids);
       setSaved(ids);
       setOpen(false);
-      setMessage(ids === null ? 'Saved: this phone speaks for all vehicles.' : `Saved: this phone speaks for ${ids.length} vehicle${ids.length === 1 ? '' : 's'}.`);
+      setMessage(ids === null ? setup.all : setup.some(ids.length));
     } catch {
-      setMessage('Not saved, try again.');
+      setMessage('Not saved, check the internet and try again.');
     }
   };
 
@@ -65,8 +104,8 @@ export default function VoiceCars({ user, devices }) {
 
   return (
     <Card
-      title="My vehicles (this phone)"
-      subtitle="Choose the cars whose voice alerts you want on this phone. Others using the same login choose their own cars on their phones."
+      title={setup.title}
+      subtitle={setup.subtitle}
     >
       <Pressable
         onPress={() => setOpen(!open)}

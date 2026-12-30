@@ -5,3 +5,6 @@ export const useApp = () => globalThis.appState;
 export async function loadVoiceCars() { return null; }
 export async function saveVoiceCars() {}
 export async function syncVoiceCars() {}
+export async function loadAlertCars() { return null; }
+export async function saveAlertCars() {}
+export async function syncAlertCars() {}

@@ -40,9 +40,9 @@ export default function Me() {
     ...(!manager && rights.addTrackers ? [['add-circle-outline', 'Add a Tracker', () => router.push('/devices?add=1')]] : []),
     ...(manager ? [] : [['dashboard', 'Fleet Overview', () => router.push('/overview')]]),
     ...(!manager && rights.can('playback') ? [['assessment', 'Reports', () => router.push('/reports')]] : []),
-    // the notification setup page is for Android phones (battery and autostart settings)
-    ...(Platform.OS === 'android' ? [['notifications-active', 'Notification Settings', () => router.push('/notification-setup')]] : []),
-    ['record-voice-over', 'Voice Alerts (phone speaks)', () => router.push('/voice-alerts')],
+    // notification settings: which vehicles' notifications this phone gets; on Android also battery and auto-start
+    ['notifications-active', 'Notification Settings', () => router.push('/notification-setup')],
+    ['record-voice-over', 'AI Voice Alerts', () => router.push('/voice-alerts')],
     ...(manager ? [] : [['devices', 'My Vehicles', () => router.push('/devices')]]),
     ['dashboard-customize', 'Map & Display', () => router.push('/appearance')],
     ['security', 'Account & Security', () => router.push('/account')],

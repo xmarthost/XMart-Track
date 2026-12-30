@@ -381,3 +381,12 @@ git clone https://github.com/xmarthost/XMart-Track.git && cd XMart-Track && git 
   `traccar-web/src/settings/road/roadApi.js`.
 - `org.traccar.notification.SpeedAlertLimit`: per vehicle, two speed alerts within 10 min, then 15 min quiet
   (overspeed events in `NotificationManager.updateEvent`, road ROAD_LIMIT / MOTORWAY / CAMERA_SPEED in `RoadVoice.send`).
+
+## Vehicles on this phone (v2.49.0)
+
+- App Notification Settings (`mobile/src/app/notification-setup.jsx`, shown on Android and iPhone) has the picker
+  `VoiceCars kind="alerts"`; the choice is saved in `alert-cars.json` and sent as `alertCars` with the push token
+  (`POST api/xmart/account/push`). The server stores it per token as user attribute `xm.push.cars.<hash>`
+  (`XmartIosPush.alertCarsKey/getsAlerts`) and `NotificatorFirebase.sendAsync` leaves out phones that did not
+  choose the event's vehicle. Empty / missing = all vehicles (older apps).
+- Voice alerts keep their own "My vehicles (this phone)" choice. Menu title now "AI Voice Alerts".

@@ -288,7 +288,15 @@ public class NotificatorFirebase extends Notificator {
 
         List<String> registrationTokens = new ArrayList<>(
                 Arrays.asList(user.getString("notificationTokens").split("[, ]")));
+        registrationTokens.removeIf(String::isEmpty);
         registrationTokens.sort(Comparator.comparing(token -> token.length() == 22));
+        // each phone gets only the vehicles chosen on it (Notification Settings -> Vehicles on this phone)
+        if (event != null) {
+            registrationTokens.removeIf(token -> !XmartIosPush.getsAlerts(user, token, event.getDeviceId()));
+            if (registrationTokens.isEmpty()) {
+                return CompletableFuture.completedFuture(null);
+            }
+        }
         // an iPhone that hears this event as a voice notification does not get it twice
         if (event != null && XmartVoice.wanted(cacheManager.getServer(), user, event)) {
             registrationTokens.removeAll(XmartIosPush.voiceTokens(user, registrationTokens, event.getDeviceId()));

@@ -8,6 +8,8 @@ import { colors } from '../state/status';
 import { notificationSetupStatus } from '../state/push';
 import { loadPrefs, savePrefs } from '../state/snapshot';
 import { Button, Card, ui, useContentStyle } from '../components/ui';
+import VoiceCars from '../components/VoiceCars';
+import { useApp } from '../state/AppState';
 
 const PACKAGE = Constants.expoConfig?.android?.package || 'site.xmarttrack.app';
 
@@ -41,6 +43,7 @@ const open = async (action, params) => {
 // for an app; each button opens the right settings page).
 export default function NotificationSetup() {
   const contentStyle = useContentStyle();
+  const { user, devices } = useApp();
   const [status, setStatus] = useState({ permission: false, battery: false });
   // Android cannot tell whether auto-start is on: the user confirms it once after visiting the page
   const [autostartDone, setAutostartDone] = useState(false);
@@ -78,7 +81,9 @@ export default function NotificationSetup() {
 
   const allowNotifications = async () => {
     const { status: result, canAskAgain } = await Notifications.requestPermissionsAsync();
-    if (result !== 'granted' && !canAskAgain) {
+    if (result !== 'granted' && !canAskAgain && Platform.OS === 'ios') {
+      await Linking.openSettings();
+    } else if (result !== 'granted' && !canAskAgain) {
       await open(IntentLauncher.ActivityAction.APP_NOTIFICATION_SETTINGS, {
         extra: { 'android.provider.extra.APP_PACKAGE': PACKAGE },
       });
@@ -142,8 +147,12 @@ export default function NotificationSetup() {
 
   return (
     <ScrollView style={ui.screen} contentContainerStyle={contentStyle}>
+      {/* family members sharing one login: each phone chooses the cars whose notifications it gets */}
+      {user && Object.keys(devices || {}).length > 1 ? <VoiceCars kind="alerts" user={user} devices={devices} /> : null}
       <Text style={{ color: colors.muted, textAlign: 'center' }}>
-        Complete these steps so that ignition, alarm and geofence alerts arrive with sound even when XMart Track is closed.
+        {Platform.OS === 'android'
+          ? 'Complete these steps so that ignition, alarm and geofence alerts arrive with sound even when XMart Track is closed.'
+          : 'Allow notifications so that ignition, alarm and geofence alerts arrive with sound.'}
       </Text>
       <Step
         number={1}
@@ -153,8 +162,10 @@ export default function NotificationSetup() {
         action={allowNotifications}
         buttonTitle="Allow notifications"
       />
-      <Step
-        number={2}
+      {Platform.OS === 'android' ? (
+        <>
+          <Step
+            number={2}
         title="Battery usage: Unrestricted"
         text="Stops the phone from holding back alerts while the app is closed. Choose Allow, Unrestricted or No restrictions."
         done={status.battery}
@@ -170,6 +181,8 @@ export default function NotificationSetup() {
         action={autostart}
         buttonTitle="Open auto-start settings"
       />
+        </>
+      ) : null}
     </ScrollView>
   );
 }

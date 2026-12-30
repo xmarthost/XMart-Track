@@ -5,7 +5,7 @@ import * as Notifications from 'expo-notifications';
 import { router } from 'expo-router';
 import { apiJson } from '../api/server';
 import { logInfo, logWarn } from './log';
-import { loadVoiceCars } from './snapshot';
+import { loadAlertCars, loadVoiceCars } from './snapshot';
 
 // Channel the server's Firebase messages use ("xm_alerts"): loud, vibrating, shown as a pop-up.
 export const CHANNEL_ID = 'xm_alerts';
@@ -39,10 +39,12 @@ async function iosFirebaseToken() {
 
 // what the server needs to know about this phone: road = speaks road alerts; on an iPhone also the vehicles
 // chosen under Voice alerts -> My vehicles, because a closed iPhone app cannot choose by itself
+// alertCars: the vehicles whose push notifications this phone gets (Notification Settings; [] = all)
 async function pushBody(token, user) {
-  if (Platform.OS !== 'ios') return { token, road: true };
+  const alertCars = (user?.id ? await loadAlertCars(user.id) : null) || [];
+  if (Platform.OS !== 'ios') return { token, road: true, alertCars };
   const cars = user?.id ? await loadVoiceCars(user.id) : null;
-  return { token, road: true, ios: true, cars };
+  return { token, road: true, ios: true, cars, alertCars };
 }
 
 async function ensureChannel() {
@@ -118,6 +120,14 @@ export async function registerPush(user) {
     logWarn('push', 'registration failed', error);
     return null;
   }
+}
+
+// Notification Settings -> Vehicles on this phone changed: the server learns which vehicles' notifications this
+// phone gets. Throws when the server could not be told (the screen then says "not saved").
+export async function syncAlertCars(user) {
+  if (!user) return;
+  if (!currentToken) throw new Error('This phone is not registered for notifications yet');
+  await apiJson('api/xmart/account/push', 'POST', await pushBody(currentToken, user));
 }
 
 // iPhone: after Voice alerts -> My vehicles changed, the server learns which vehicles this phone hears.

@@ -34,8 +34,21 @@ public final class XmartIosPush {
     private XmartIosPush() {
     }
 
+    /** the vehicles whose push notifications (ACC on/off, alarms...) one phone gets; no entry = all */
+    public static final String ALERT_CARS = "xm.push.cars.";
+
     public static String carsKey(String token) {
         return CARS + Integer.toHexString(token.hashCode());
+    }
+
+    public static String alertCarsKey(String token) {
+        return ALERT_CARS + Integer.toHexString(token.hashCode());
+    }
+
+    /** whether this phone gets the push notifications of this vehicle (chosen in the app's Notification Settings) */
+    public static boolean getsAlerts(User user, String token, long deviceId) {
+        String cars = user.getString(alertCarsKey(token));
+        return cars == null || deviceId <= 0 || list(cars).contains(String.valueOf(deviceId));
     }
 
     public static List<String> list(String value) {
