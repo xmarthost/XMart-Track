@@ -1,0 +1,6 @@
+{
+  "name": "xm-store-update",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Asks Google Play (In-App Updates API) whether a newer version of the installed app is live"
+}

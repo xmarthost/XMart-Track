@@ -1,0 +1,6 @@
+{
+  "platforms": ["android"],
+  "android": {
+    "modules": ["site.xmarttrack.storeupdate.XmStoreUpdateModule"]
+  }
+}

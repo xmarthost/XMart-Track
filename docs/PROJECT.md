@@ -235,6 +235,9 @@ grep -a "353701092411038" /opt/xmart-track/logs/tracker-server.log | tail -50
   (`macos-15`, `macos-26`); Intel (`macos-15-intel`) cannot build Expo 58.
 - v2.40.0: Play build 1008 (`play-v1008`) to production; iOS build 8 submitted for App Review (the waiting
   2.39.2 submission was taken back and the version renamed to 2.40.0 by `asc_status.rb`).
+- Update popup (v2.51.0): Play app -> `mobile/modules/xm-store-update` (Play In-App Updates API, autolinked local Expo
+  module); iPhone -> `itunes.apple.com/lookup?bundleId=...&country=pk`; GitHub APK -> update.json. Logic in
+  `mobile/src/components/UpdatePrompt.jsx`; "Later" is kept in `update-later.json` for 2 days per version.
 - Apple warning ITMS-90725: from April 2027 builds need Xcode 27 / iOS 27 SDK.
 
 ## 6. Google Play status and next steps (December 2026)
