@@ -28,9 +28,10 @@ class XmVoiceMessagingService : ExpoFirebaseMessagingService() {
     val data = remoteMessage.data
     if (data.containsKey("xmSpeakUr") || data.containsKey("xmSpeakEn")) {
       // every voice alert, road alerts too: only the vehicles chosen on this phone (Voice alerts -> My vehicles)
-      if (XmVoice.chosen(applicationContext, data)) {
+      if (XmVoice.chosen(applicationContext, data) && XmVoice.first(applicationContext, data)) {
         if (!data["xmMapsUrl"].isNullOrBlank()) XmVoice.mapsNotice(applicationContext, data)
-        XmVoice.speak(applicationContext, data)
+        // the phone's own rules: silent, vibrate or Do Not Disturb = no voice; a late alert is not spoken
+        if (XmVoice.soundAllowed(applicationContext) && XmVoice.onTime(data)) XmVoice.speak(applicationContext, data)
       }
       return
     }
@@ -39,6 +40,42 @@ class XmVoiceMessagingService : ExpoFirebaseMessagingService() {
 }
 
 object XmVoice {
+  // the phone on silent / vibrate, or Do Not Disturb on: no voice (as with any other sound)
+  fun soundAllowed(context: Context): Boolean {
+    return try {
+      val audio = context.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+      if (audio.ringerMode != android.media.AudioManager.RINGER_MODE_NORMAL) return false
+      val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+      val filter = manager.currentInterruptionFilter
+      filter == NotificationManager.INTERRUPTION_FILTER_ALL || filter == NotificationManager.INTERRUPTION_FILTER_UNKNOWN
+    } catch (e: Exception) {
+      true
+    }
+  }
+
+  // spoken only within a minute of the server sending it (the ignition went on / off just now); later is pointless
+  private const val MAX_LATE_MS = 60_000L
+
+  fun onTime(data: Map<String, String>): Boolean {
+    val sent = data["xmSentAt"]?.toLongOrNull() ?: return true
+    return System.currentTimeMillis() - sent <= MAX_LATE_MS
+  }
+
+  // the same alert arriving again (Firebase can deliver a message twice) is spoken once
+  @Synchronized
+  fun first(context: Context, data: Map<String, String>): Boolean {
+    val key = data["xmKey"] ?: return true
+    return try {
+      val prefs = context.getSharedPreferences("xm_voice", Context.MODE_PRIVATE)
+      val seen = (prefs.getString("keys", "") ?: "").split(",").filter { it.isNotEmpty() }
+      if (seen.contains(key)) return false
+      prefs.edit().putString("keys", (seen.takeLast(49) + key).joinToString(",")).apply()
+      true
+    } catch (e: Exception) {
+      true
+    }
+  }
+
   // the vehicles chosen on this phone (app: Voice alerts -> My vehicles), per account; no choice = all vehicles
   fun chosen(context: Context, data: Map<String, String>): Boolean {
     val device = data["xmDeviceId"]?.toLongOrNull() ?: return true

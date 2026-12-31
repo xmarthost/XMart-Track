@@ -70,6 +70,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Singleton
 public class NotificatorFirebase extends Notificator {
@@ -142,9 +143,49 @@ public class NotificatorFirebase extends Notificator {
     }
 
     // voice alert: a separate data-only message the app speaks (XmVoiceMessagingService), even when it is closed
+    /** a vehicle voice alert is spoken only right away: older than this (late tracker data) it is skipped */
+    static final long VOICE_MAX_AGE = 60_000;
+    /** the same alert of the same vehicle is not spoken twice within this time */
+    static final long VOICE_REPEAT_GAP = 60_000;
+
+    private final Map<String, Long> lastVoice = new ConcurrentHashMap<>();
+
+    /** whether the event is recent enough to be spoken (an event a little in the future, tracker clock, counts) */
+    static boolean freshForVoice(Event event, long now) {
+        return event.getEventTime() == null || now - event.getEventTime().getTime() <= VOICE_MAX_AGE;
+    }
+
+    /** false when the same alert of this vehicle was spoken to this account a moment ago */
+    boolean firstVoice(long userId, Event event, long now) {
+        return firstVoice(lastVoice, userId, event, now);
+    }
+
+    static boolean firstVoice(Map<String, Long> lastVoice, long userId, Event event, long now) {
+        String key = userId + "|" + event.getDeviceId() + "|" + event.getType() + "|"
+                + (event.getString(Position.KEY_ALARM) != null ? event.getString(Position.KEY_ALARM) : "");
+        Long last = lastVoice.get(key);
+        if (last != null && now - last < VOICE_REPEAT_GAP) {
+            return false;
+        }
+        lastVoice.put(key, now);
+        if (lastVoice.size() > 20_000) {
+            lastVoice.values().removeIf(time -> now - time > VOICE_REPEAT_GAP);
+        }
+        return true;
+    }
+
     private void sendVoice(User user, Event event, Position position, List<String> tokens) {
         Server server = cacheManager.getServer();
         if (!XmartVoice.wanted(server, user, event)) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        if (!freshForVoice(event, now)) {
+            LOGGER.info("Voice alert of device {} not spoken: the event is {} s old", event.getDeviceId(),
+                    (now - event.getEventTime().getTime()) / 1000);
+            return;
+        }
+        if (!firstVoice(user.getId(), event, now)) {
             return;
         }
         Device device = cacheManager.getObject(Device.class, event.getDeviceId());
@@ -155,7 +196,10 @@ public class NotificatorFirebase extends Notificator {
         if (texts == null) {
             return;
         }
-        sendSpeech(user, event.getDeviceId(), texts, 120_000, Map.of(), tokens); // an old alert is not spoken
+        // an old alert is not spoken: the phone also drops it when it arrives more than a minute late
+        String key = event.getId() > 0 ? "e" + event.getId()
+                : "d" + event.getDeviceId() + event.getType() + event.getEventTime().getTime();
+        sendSpeech(user, event.getDeviceId(), texts, VOICE_MAX_AGE, Map.of("xmKey", key), tokens);
     }
 
     /**
@@ -223,7 +267,9 @@ public class NotificatorFirebase extends Notificator {
                     .putData("xmSpeakUr", XmartVoice.pick(texts, "ur", brief))
                     .putData("xmSpeakHi", XmartVoice.pick(texts, "hi", brief))
                     .putData("xmSpeakEn", XmartVoice.pick(texts, "en", brief))
-                    .putData("xmSpeakLang", english ? "en" : "ur");
+                    .putData("xmSpeakLang", english ? "en" : "ur")
+                    // when the server sent it: the phone does not speak it more than a minute later
+                    .putData("xmSentAt", String.valueOf(System.currentTimeMillis()));
             String voiceName = XmartVoice.setting(server, user, XmartVoice.KEY_VOICE);
             if (voiceName != null && !voiceName.isEmpty()) {
                 voice.putData("xmSpeakVoice", voiceName);
