@@ -5,7 +5,7 @@ import { router } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import { api, freshAuthHeaders, getBase } from '../../api/server';
 import { useApp } from '../../state/AppState';
-import { alarmLabels, colors, eventLabels, formatDateTime, kmh } from '../../state/status';
+import { alarmLabels, colors, eventLabels, formatDateTime, kmh, softAlarms } from '../../state/status';
 import TrackMap from '../../map/TrackMap';
 import { Button } from '../../components/ui';
 import { vehicleIcon } from '../../state/vehicleLook';
@@ -24,7 +24,7 @@ const distanceKm = (a, b) => {
 
 const alertTitle = (item) => {
   const alarm = item.attributes?.alarm;
-  if (item.type === 'alarm') return alarmLabels[alarm] || `Alarm: ${alarm || ''}`;
+  if (item.type === 'alarm') return String(alarm || '').split(',').filter(Boolean).map((a) => alarmLabels[a] || `Alarm: ${a}`).join(', ') || 'Alarm';
   return eventLabels[item.type] || item.type;
 };
 
@@ -166,9 +166,10 @@ function AlertDetails({ event, onClose }) {
     </Modal>
   );
 }
-const iconFor = (type) => {
+const iconFor = (type, alarm) => {
   if (type === 'ignitionOn') return ['vpn-key', colors.moving];
   if (type === 'ignitionOff') return ['key-off', colors.inactive];
+  if (type === 'alarm' && softAlarms.has(String(alarm || '').split(',')[0])) return ['speed', colors.amber];
   if (type === 'alarm') return ['warning', colors.offline];
   if (type === 'deviceOverspeed') return ['speed', colors.amber];
   if (type.startsWith('geofence')) return ['hexagon', colors.static];
@@ -228,7 +229,7 @@ export default function Alerts() {
         contentContainerStyle={{ padding: 12, gap: 10 }}
         ListEmptyComponent={!loading && <Text style={styles.empty}>No alerts</Text>}
         renderItem={({ item }) => {
-          const [icon, color] = iconFor(item.type);
+          const [icon, color] = iconFor(item.type, item.attributes?.alarm);
           return (
             <Pressable
               style={styles.card}

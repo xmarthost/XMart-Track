@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
@@ -12,6 +12,7 @@ import { colors, duration, formatDateTime, getState, isExpired, kmh, since, stat
 import { isManager, rightsOf } from '../state/role';
 import { useApp } from '../state/AppState';
 import { prefetchPlayback } from '../state/prefetch';
+import { vehicleIcon } from '../state/vehicleLook';
 import { videoChannels } from '../state/trackerSetup';
 
 const actionColors = {
@@ -401,7 +402,7 @@ export default function VehicleSheet({ device, position, onClose, onHeight, vari
             </View>
           </View>
         )}
-        <DeviceInfo device={device} attributes={attributes} user={user} fleet={fleet} />
+        <DeviceInfo device={device} attributes={attributes} user={user} fleet={fleet} state={getState(device, position)} />
       </ScrollView>
       <ShareLinkModal device={device} visible={sharing} onClose={() => setSharing(false)} />
     </View>
@@ -410,7 +411,7 @@ export default function VehicleSheet({ device, position, onClose, onHeight, vari
 
 // Like WanWay, under the address: IMEI (copy), model, whose vehicle it is, activation and expiry dates,
 // total and today's mileage
-function DeviceInfo({ device, attributes, user, fleet }) {
+function DeviceInfo({ device, attributes, user, fleet, state }) {
   const [today, setToday] = useState(null);
   const [copied, setCopied] = useState(false);
   useEffect(() => {
@@ -437,8 +438,16 @@ function DeviceInfo({ device, attributes, user, fleet }) {
   return (
     <View style={styles.section}>
       <View style={styles.infoTop}>
-        <View style={styles.infoIcon}>
-          <MaterialIcons name="directions-car" size={34} color={colors.teal} />
+        {/* the vehicle's own icon (type chosen for it) in the colour of its state, as on the map */}
+        <View style={[styles.infoIcon, { backgroundColor: `${stateColors[state] || colors.inactive}14`, borderColor: `${stateColors[state] || colors.inactive}40` }]}>
+          {vehicleIcon(device, state).image ? (
+            <Image source={vehicleIcon(device, state).image} style={styles.infoImage} resizeMode="contain" />
+          ) : (
+            <MaterialIcons name="directions-car" size={34} color={stateColors[state] || colors.teal} />
+          )}
+          <Text style={[styles.infoState, { color: stateColors[state] || colors.muted }]} numberOfLines={1}>
+            {stateNames[state] || ''}
+          </Text>
         </View>
         <View style={{ flex: 1, gap: 5 }}>
           <Pressable
@@ -473,9 +482,15 @@ function DeviceInfo({ device, attributes, user, fleet }) {
 
 export const durationText = duration;
 
+const stateColors = { moving: colors.moving, idle: colors.idle, static: colors.static, offline: colors.offline, inactive: colors.inactive };
+const stateNames = { moving: 'Moving', idle: 'Idle', static: 'Static', offline: 'Offline', inactive: 'Inactive' };
+
 const styles = StyleSheet.create({
-  infoTop: { flexDirection: 'row', gap: 14, alignItems: 'flex-start' },
-  infoIcon: { width: 72, height: 72, borderRadius: 10, backgroundColor: colors.subtle, alignItems: 'center', justifyContent: 'center' },
+  // space from the card's top edge, so the icon and the IMEI do not touch it
+  infoTop: { flexDirection: 'row', gap: 14, alignItems: 'center', marginTop: 14, paddingTop: 4 },
+  infoIcon: { width: 78, height: 84, borderRadius: 16, borderWidth: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 6 },
+  infoImage: { width: 54, height: 54 },
+  infoState: { fontSize: 11, fontWeight: '700', marginTop: 4 },
   imeiRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   infoText: { fontSize: 14, color: colors.muted },
   infoLine: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 10, borderTopWidth: 1, borderTopColor: colors.background, marginTop: 10 },

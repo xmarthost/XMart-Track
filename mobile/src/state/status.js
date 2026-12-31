@@ -163,6 +163,19 @@ export const formatDateTime = (time, seconds = true) => {
 
 // AI dash cam alarms (driver camera and road camera), same words as the push notification
 export const alarmLabels = {
+  // tracker alarms (GT06 shock-sensor "accident" arrives as harsh braking or vibration since v2.50.0)
+  sos: 'SOS',
+  powerCut: 'Power cut',
+  vibration: 'Vibration / shock',
+  hardBraking: 'Harsh braking',
+  hardAcceleration: 'Sudden speed-up',
+  hardCornering: 'Sharp turn',
+  accident: 'Accident',
+  lowBattery: 'Low battery',
+  lowPower: 'Low power',
+  tampering: 'Tampering',
+  removing: 'Tracker removed',
+  movement: 'Vehicle moved',
   fatigueDriving: 'Driver tired / sleeping',
   yawning: 'Driver yawning',
   phoneCall: 'Driver using phone',
@@ -180,6 +193,9 @@ export const alarmLabels = {
   roadSignOverspeed: 'Faster than the road sign',
   obstacle: 'Obstacle ahead',
 };
+
+// driving style and small shocks: orange, not red like a real alarm
+export const softAlarms = new Set(['vibration', 'hardBraking', 'hardAcceleration', 'hardCornering', 'movement']);
 
 export const eventLabels = {
   ignitionOn: 'Ignition on',
