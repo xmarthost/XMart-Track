@@ -152,6 +152,24 @@ public class NotificatorFirebase extends Notificator {
 
     /** whether the event is recent enough to be spoken (an event a little in the future, tracker clock, counts) */
     static boolean freshForVoice(Event event, long now) {
+        return freshForVoice(event, null, now);
+    }
+
+    /**
+     * Late = stored data the tracker sends afterwards (archive flag, or a valid GPS time more than a minute old).
+     * Without a GPS fix (engine just started in a garage) the tracker repeats the time of its LAST fix, often
+     * hours old although the alert is new: then the time the server received it counts.
+     */
+    static boolean freshForVoice(Event event, Position position, long now) {
+        if (position != null) {
+            if (position.getBoolean(Position.KEY_ARCHIVE)) {
+                return false;
+            }
+            boolean gpsTime = position.getValid() && !position.getOutdated();
+            if (!gpsTime && position.getServerTime() != null) {
+                return now - position.getServerTime().getTime() <= VOICE_MAX_AGE;
+            }
+        }
         return event.getEventTime() == null || now - event.getEventTime().getTime() <= VOICE_MAX_AGE;
     }
 
@@ -180,7 +198,7 @@ public class NotificatorFirebase extends Notificator {
             return;
         }
         long now = System.currentTimeMillis();
-        if (!freshForVoice(event, now)) {
+        if (!freshForVoice(event, position, now)) {
             LOGGER.info("Voice alert of device {} not spoken: the event is {} s old", event.getDeviceId(),
                     (now - event.getEventTime().getTime()) / 1000);
             return;

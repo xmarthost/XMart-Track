@@ -31,7 +31,7 @@ class XmVoiceMessagingService : ExpoFirebaseMessagingService() {
       if (XmVoice.chosen(applicationContext, data) && XmVoice.first(applicationContext, data)) {
         if (!data["xmMapsUrl"].isNullOrBlank()) XmVoice.mapsNotice(applicationContext, data)
         // the phone's own rules: silent, vibrate or Do Not Disturb = no voice; a late alert is not spoken
-        if (XmVoice.soundAllowed(applicationContext) && XmVoice.onTime(data)) XmVoice.speak(applicationContext, data)
+        if (XmVoice.soundAllowed(applicationContext) && XmVoice.onTime(remoteMessage.sentTime)) XmVoice.speak(applicationContext, data)
       }
       return
     }
@@ -54,12 +54,18 @@ object XmVoice {
   }
 
   // spoken only within a minute of the server sending it (the ignition went on / off just now); later is pointless
-  private const val MAX_LATE_MS = 60_000L
+  private const val MAX_LATE_MS = 90_000L
 
-  fun onTime(data: Map<String, String>): Boolean {
-    val sent = data["xmSentAt"]?.toLongOrNull() ?: return true
-    return System.currentTimeMillis() - sent <= MAX_LATE_MS
+  // Firebase's own send time (not the VPS clock). A phone whose clock is set wrong by hand (over 10 minutes off)
+  // must not lose every alert: then the message's 60-second lifetime at Firebase is the only limit.
+  fun onTime(sentTime: Long): Boolean {
+    if (sentTime <= 0) return true
+    val late = System.currentTimeMillis() - sentTime
+    if (late < -CLOCK_WRONG_MS || late > CLOCK_WRONG_MS) return true
+    return late <= MAX_LATE_MS
   }
+
+  private const val CLOCK_WRONG_MS = 10 * 60_000L
 
   // the same alert arriving again (Firebase can deliver a message twice) is spoken once
   @Synchronized
