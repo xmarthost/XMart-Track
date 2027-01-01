@@ -7,6 +7,7 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { api, apiJson, getBase, logout } from '../../api/server';
 import { unregisterPush } from '../../state/push';
 import { clearSnapshot } from '../../state/snapshot';
+import { clearPreload, loaders, peek, put as keepPreloaded, refresh } from '../../state/preload';
 import { useApp } from '../../state/AppState';
 import { colors } from '../../state/status';
 import { isAdmin, isManager, rightsOf, roleName } from '../../state/role';
@@ -18,15 +19,17 @@ export default function Me() {
   const rights = rightsOf(user);
   const admin = isAdmin(user);
   // administrator only: public Register in the app on / off (server setting)
-  const [server, setServer] = useState(null);
+  const [server, setServer] = useState(() => (admin ? peek('server') || null : null));
   const [savingServer, setSavingServer] = useState(false);
   useEffect(() => {
-    if (admin) api('api/server').then(setServer).catch(() => {});
+    if (admin) refresh('server', loaders.server).then(setServer).catch(() => {});
   }, [admin]);
   const setRegistration = async (on) => {
     setSavingServer(true);
     try {
-      setServer(await apiJson('api/server', 'PUT', { ...server, registration: on }));
+      const saved = await apiJson('api/server', 'PUT', { ...server, registration: on });
+      setServer(saved);
+      keepPreloaded('server', saved);
     } catch {
       // keep the old value
     } finally {
@@ -92,6 +95,7 @@ export default function Me() {
               await unregisterPush(user);
               await logout();
               await clearSnapshot();
+              clearPreload();
               setUser(null);
               router.replace('/login');
             }}

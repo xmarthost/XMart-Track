@@ -5,6 +5,10 @@ import { logInfo, logWarn } from './log';
 import { handleNotificationTaps, promptSetupOnce, registerPush } from './push';
 import { loadAccountsCache, saveAccountsCache, saveSnapshot } from './snapshot';
 import { isAdmin, isManager } from './role';
+import { loadTodayKm, refresh as refreshPreload, restorePreload, warmUp } from './preload';
+
+// the settings screens' answers saved last time: in memory before the first screen opens
+restorePreload();
 
 const AppContext = createContext(null);
 const TRAIL_LENGTH = 3000;
@@ -151,6 +155,23 @@ export function AppProvider({ children }) {
     latestRef.current = {};
     customerDevicesRef.current = new Set();
   }, [user?.id]);
+
+  // after sign-in (and for each account switched into): load in the background what the settings screens
+  // show first (server settings, AI voice and road switches), so they open ready
+  useEffect(() => {
+    if (!user) return;
+    const admin = isAdmin(user);
+    restorePreload().then(() => warmUp(admin, user.id));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id]);
+
+  // once the vehicle list is there: today's km of every vehicle (one request), for the vehicle card
+  useEffect(() => {
+    if (!loaded || !user) return;
+    const ids = Object.keys(devices).map(Number);
+    if (ids.length) refreshPreload('todayKm', () => loadTodayKm(ids)).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded, user?.id]);
 
   // the saved list from the last time the app was open: shown at once while the server answers
   const hydrate = useCallback((snapshot) => {

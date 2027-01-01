@@ -9,6 +9,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { useKeepAwake } from 'expo-keep-awake';
 import { AppProvider, useApp } from '../state/AppState';
 import { checkSession, hasSavedSession, restoreSession } from '../api/server';
+import { clearPreload } from '../state/preload';
 import { clearSnapshot, loadSnapshot } from '../state/snapshot';
 import { colors } from '../state/status';
 import EventBanner from '../components/EventBanner';
@@ -117,6 +118,7 @@ function Gate() {
               } else {
                 logInfo('session', 'saved session no longer valid');
                 clearSnapshot();
+                clearPreload();
                 setUser(null);
                 router.replace('/login');
               }

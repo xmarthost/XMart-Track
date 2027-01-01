@@ -10,6 +10,7 @@ import { Button, Card, Chips, SwitchRow, ui, useContentStyle } from '../componen
 import { isAdmin } from '../state/role';
 import VoiceCars from '../components/VoiceCars';
 import { ROAD_GROUPS, ROAD_KEYS as ROAD_KEY_LIST, roadApi } from '../api/road';
+import { loaders, peek, put as keepPreloaded, refresh } from '../state/preload';
 import { ALL_TYPES, VOICE_TYPES, phoneVoices, speakSample, speakText, speakWithVoice } from '../state/voiceText';
 
 const TYPES_KEY = 'xm.voice';
@@ -91,67 +92,77 @@ export default function VoiceAlerts() {
   const admin = isAdmin(user);
   const own = user?.attributes?.[TYPES_KEY];
 
-  const [server, setServer] = useState(null);
-  const [defaults, setDefaults] = useState([]);
-  const [allOff, setAllOff] = useState(false);
+  // everything this screen shows first was loaded after sign-in (state/preload.js): the switches open in
+  // their real position at once and the fresh answers replace them quietly
+  const serverState = (data) => {
+    const a = data?.attributes || {};
+    return {
+      defaults: a['xm.voice.default'] === undefined ? ALL_TYPES : listOf(a['xm.voice.default']),
+      allOff: Boolean(a['xm.voice.off']),
+      roadServer: { camera: a['xm.road.camera'] || 'smart', first: Number(a['xm.road.first'] || 3), lead: Number(a['xm.road.lead'] || 45) },
+      chosen: a['xm.voice.name'] || '',
+      style: a['xm.voice.style'] === 'short' ? 'short' : 'medium',
+    };
+  };
+  const first = serverState(peek('server'));
+  const roadOffFrom = () => new Set((admin ? peek('roadSettings')?.serverOff : null) || peek('roadFeatures')?.off || []);
+
+  const [server, setServer] = useState(() => peek('server') || null);
+  const [defaults, setDefaults] = useState(first.defaults);
+  const [allOff, setAllOff] = useState(first.allOff);
   const language = 'ur';
-  const [voices, setVoices] = useState([]);
-  const [chosen, setChosen] = useState('');
+  const [voices, setVoices] = useState(() => peek('phoneVoices') || []);
+  const [chosen, setChosen] = useState(first.chosen);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   // online Urdu voices (Google / Microsoft): key stays on the server
-  const [cloud, setCloud] = useState({ provider: 'off', region: '', voice: '', hasKey: false });
+  const [cloud, setCloud] = useState(() => (admin && peek('voiceCloud')) || { provider: 'off', region: '', voice: '', hasKey: false });
   const [cloudKey, setCloudKey] = useState('');
-  const [cloudVoices, setCloudVoices] = useState([]);
+  const [cloudVoices, setCloudVoices] = useState(() => (admin && peek('cloudVoices')) || []);
   const [cloudMessage, setCloudMessage] = useState('');
   const [pickCloud, setPickCloud] = useState(false);
   const [pickPhone, setPickPhone] = useState(false);
   // road alerts: switched off for everyone (administrator, road settings file) and the server road options
-  const [roadOffAll, setRoadOffAll] = useState(new Set());
-  const [roadSettings, setRoadSettings] = useState(null);
-  const [roadServer, setRoadServer] = useState({ camera: 'smart', first: 3, lead: 45 });
+  const [roadOffAll, setRoadOffAll] = useState(roadOffFrom);
+  const [roadSettings, setRoadSettings] = useState(() => (admin && peek('roadSettings')) || null);
+  const [roadServer, setRoadServer] = useState(first.roadServer);
   const [testNote, setTestNote] = useState({ key: '', text: '' });
   // alert length for all accounts (administrator) and this account's own choice
-  const [style, setStyle] = useState('medium');
+  const [style, setStyle] = useState(first.style);
 
   useEffect(() => {
-    api('api/server')
+    refresh('server', loaders.server)
       .then((data) => {
         setServer(data);
-        const a = data.attributes || {};
-        setDefaults(a['xm.voice.default'] === undefined ? ALL_TYPES : listOf(a['xm.voice.default']));
-        setAllOff(Boolean(a['xm.voice.off']));
-        setRoadServer({
-          camera: a['xm.road.camera'] || 'smart',
-          first: Number(a['xm.road.first'] || 3),
-          lead: Number(a['xm.road.lead'] || 45),
-        });
-        setChosen(a['xm.voice.name'] || '');
-        setStyle(a['xm.voice.style'] === 'short' ? 'short' : 'medium');
+        const s = serverState(data);
+        setDefaults(s.defaults);
+        setAllOff(s.allOff);
+        setRoadServer(s.roadServer);
+        setChosen(s.chosen);
+        setStyle(s.style);
       })
-      .catch(() => setServer(null));
-    phoneVoices().then(setVoices);
-    roadApi
-      .features()
-      .then((data) => setRoadOffAll(new Set(data?.off || [])))
+      .catch(() => setServer((now) => now || null));
+    refresh('phoneVoices', loaders.phoneVoices).then(setVoices).catch(() => {});
+    refresh('roadFeatures', loaders.roadFeatures)
+      .then((data) => !admin && setRoadOffAll(new Set(data?.off || [])))
       .catch(() => {});
     if (admin) {
-      roadApi
-        .settings()
+      refresh('roadSettings', loaders.roadSettings)
         .then((data) => {
           setRoadSettings(data);
           setRoadOffAll(new Set(data?.serverOff || []));
         })
         .catch(() => {});
-      api('api/xmart/voice/cloud')
+      refresh('voiceCloud', loaders.voiceCloud)
         .then((data) => {
           setCloud(data);
           if (data.hasKey && data.provider !== 'off') {
-            api('api/xmart/voice/cloud/voices').then((list) => Array.isArray(list) && setCloudVoices(list)).catch(() => {});
+            refresh('cloudVoices', loaders.cloudVoices).then((list) => Array.isArray(list) && setCloudVoices(list)).catch(() => {});
           }
         })
         .catch(() => {});
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [admin]);
 
 
@@ -258,11 +269,13 @@ export default function VoiceAlerts() {
       });
       const saved = await api('api/xmart/voice/cloud');
       setCloud(saved);
+      keepPreloaded('voiceCloud', saved);
       setCloudKey('');
       if (saved.hasKey && saved.provider !== 'off') {
         const list = await api('api/xmart/voice/cloud/voices');
         if (Array.isArray(list)) {
           setCloudVoices(list);
+          keepPreloaded('cloudVoices', list);
           setCloudMessage(list.length ? `${list.length} Urdu voices found. Tap one to hear it.` : 'No Urdu voice found for this key.');
         }
       } else {
@@ -322,11 +335,14 @@ export default function VoiceAlerts() {
       put('xm.road.camera', roadServer.camera === 'smart' ? undefined : roadServer.camera);
       put('xm.road.first', roadServer.first === 3 ? undefined : String(roadServer.first));
       put('xm.road.lead', roadServer.lead === 45 ? undefined : String(roadServer.lead));
-      setServer(await apiJson('api/server', 'PUT', { ...server, attributes }));
+      const savedServer = await apiJson('api/server', 'PUT', { ...server, attributes });
+      setServer(savedServer);
+      keepPreloaded('server', savedServer);
       if (roadSettings) {
         const next = { ...roadSettings, serverOff: [...roadOffAll] };
         await roadApi.saveSettings(next);
         setRoadSettings(next);
+        keepPreloaded('roadSettings', next);
       }
       // the administrator's own account follows the same settings
       if (own !== undefined || user.attributes?.['xm.voiceStyle'] !== undefined) {

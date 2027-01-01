@@ -13,6 +13,7 @@ import { isManager, rightsOf } from '../state/role';
 import { useApp } from '../state/AppState';
 import { prefetchPlayback } from '../state/prefetch';
 import { vehicleIcon } from '../state/vehicleLook';
+import { keepTodayKm, todayKmOf, todayStart } from '../state/preload';
 import { videoChannels } from '../state/trackerSetup';
 
 const actionColors = {
@@ -412,14 +413,19 @@ export default function VehicleSheet({ device, position, onClose, onHeight, vari
 // Like WanWay, under the address: IMEI (copy), model, whose vehicle it is, activation and expiry dates,
 // total and today's mileage
 function DeviceInfo({ device, attributes, user, fleet, state }) {
-  const [today, setToday] = useState(null);
+  // today's km: loaded for all vehicles after sign-in (state/preload.js), refreshed for this one now
+  const [today, setToday] = useState(() => todayKmOf(device.id));
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     let active = true;
-    const from = new Date();
-    from.setHours(0, 0, 0, 0);
+    setToday(todayKmOf(device.id));
+    const from = todayStart();
     api(`api/reports/summary?deviceId=${device.id}&from=${from.toISOString()}&to=${new Date().toISOString()}`, { timeout: 15000 })
-      .then((rows) => active && setToday(rows?.[0]?.distance ?? null))
+      .then((rows) => {
+        const distance = rows?.[0]?.distance ?? null;
+        if (distance != null) keepTodayKm(device.id, distance);
+        if (active) setToday(distance);
+      })
       .catch(() => {});
     return () => {
       active = false;

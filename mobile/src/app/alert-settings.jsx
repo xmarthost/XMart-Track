@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Alert, ScrollView, Text } from 'react-native';
 import { api, apiJson } from '../api/server';
 import { useApp } from '../state/AppState';
+import { loaders, peek, refresh } from '../state/preload';
 import { colors } from '../state/status';
 import { Button, Card, SwitchRow, ui, useContentStyle } from '../components/ui';
 
@@ -25,27 +26,42 @@ export default function AlertSettings() {
   const { user, setUser } = useApp();
   const [smsOn, setSmsOn] = useState(!user?.attributes?.[SMS_OFF]);
   const blocked = Boolean(user?.attributes?.['xm.rights.noSms']);
-  const [notifications, setNotifications] = useState([]);
-  const [enabled, setEnabled] = useState({});
-  const [available, setAvailable] = useState({ sms: true, whatsapp: true, push: false });
+  // loaded after sign-in (state/preload.js): the switches open in their real position
+  const alertsKey = `alerts-${user?.id}`;
+  const fromAnswer = (answer) => {
+    const [items, notificatorItems] = answer || [[], null];
+    const types = (notificatorItems || []).map((it) => it.type);
+    const state = {};
+    alertTypes.forEach((alert) => {
+      state[alert.key] = alert.types.every((type) =>
+        items.some((n) => n.type === type && ['sms', WHATSAPP, PUSH].some((c) => notificatorList(n).includes(c))),
+      );
+    });
+    return {
+      items,
+      available: notificatorItems
+        ? { sms: types.includes('sms'), whatsapp: types.includes(WHATSAPP), push: types.includes(PUSH) }
+        : { sms: true, whatsapp: true, push: false },
+      state,
+    };
+  };
+  const first = fromAnswer(peek(alertsKey));
+  const [notifications, setNotifications] = useState(first.items);
+  const [enabled, setEnabled] = useState(first.state);
+  const [available, setAvailable] = useState(first.available);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    Promise.all([api('api/notifications'), api('api/notifications/notificators')])
-      .then(([items, notificatorItems]) => {
-        const types = notificatorItems.map((it) => it.type);
-        setNotifications(items);
-        setAvailable({ sms: types.includes('sms'), whatsapp: types.includes(WHATSAPP), push: types.includes(PUSH) });
-        const state = {};
-        alertTypes.forEach((alert) => {
-          state[alert.key] = alert.types.every((type) =>
-            items.some((n) => n.type === type && ['sms', WHATSAPP, PUSH].some((c) => notificatorList(n).includes(c))),
-          );
-        });
-        setEnabled(state);
+    refresh(alertsKey, loaders.alerts)
+      .then((answer) => {
+        const fresh = fromAnswer(answer);
+        setNotifications(fresh.items);
+        setAvailable(fresh.available);
+        setEnabled(fresh.state);
       })
-      .catch((error) => Alert.alert('Could not load alerts', String(error.message || error)));
-  }, []);
+      .catch((error) => !peek(alertsKey) && Alert.alert('Could not load alerts', String(error.message || error)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [alertsKey]);
 
   const save = async () => {
     setSaving(true);
@@ -84,6 +100,7 @@ export default function AlertSettings() {
         }
       }
       setNotifications(updated);
+      refresh(alertsKey, loaders.alerts).catch(() => {});
       Alert.alert('Saved', 'Alert settings saved.');
     } catch (error) {
       Alert.alert('Save failed', String(error.message || error));

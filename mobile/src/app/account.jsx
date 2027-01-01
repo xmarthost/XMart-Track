@@ -6,6 +6,7 @@ import { unregisterPush } from '../state/push';
 import { colors } from '../state/status';
 import { useApp } from '../state/AppState';
 import { Button, Card, Field, ui, useContentStyle } from '../components/ui';
+import { clearPreload } from '../state/preload';
 import { clearSnapshot } from '../state/snapshot';
 
 export default function Account() {
@@ -58,6 +59,7 @@ export default function Account() {
             await apiJson(`api/users/${user.id}`, 'DELETE');
             await logout();
             await clearSnapshot();
+            clearPreload();
             setUser(null);
             router.replace('/login');
             Alert.alert('Account deleted', 'Your account has been deleted.');
