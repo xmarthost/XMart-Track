@@ -240,6 +240,9 @@ grep -a "353701092411038" /opt/xmart-track/logs/tracker-server.log | tail -50
   `mobile/src/components/UpdatePrompt.jsx`; "Later" is kept in `update-later.json` for 2 days per version.
 - v2.51.0 (2026-12-31): Play AAB to **production** (completed) -> Google review; iOS build 11 uploaded and 2.51.0
   **submitted for App Review** (live before: 2.40.0).
+- v2.52.2 (2027-01-02): Play AAB to production (completed) -> Google review. iOS 2.52.3 build 14 submitted for App
+  Review (2.51.0 with the store update popup is live). `ios-appstore.yml` now removes old "Created via API"
+  development certificates first (`.github/scripts/asc_dev_certs.rb`): Apple's limit had stopped the archive.
 - Apple warning ITMS-90725: from April 2027 builds need Xcode 27 / iOS 27 SDK.
 
 ## 6. Google Play status and next steps (December 2026)
