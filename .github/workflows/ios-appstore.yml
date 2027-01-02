@@ -79,6 +79,19 @@ jobs:
           mkdir -p "$RUNNER_TEMP/asc"
           printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/asc/AuthKey_$ASC_KEY_ID.p8"
 
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+
+      # each cloud build makes a new development certificate; at Apple's limit the archive fails
+      - name: Remove old CI development certificates
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          gem install fastlane --no-document
+          ASC_KEY_PATH="$RUNNER_TEMP/asc/AuthKey_$ASC_KEY_ID.p8" ruby "$GITHUB_WORKSPACE/.github/scripts/asc_dev_certs.rb"
+
       - name: Archive (signed for the App Store)
         working-directory: mobile/ios
         env:
