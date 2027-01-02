@@ -175,7 +175,12 @@ object XmVoice {
 
   fun speak(context: Context, data: Map<String, String>) {
     val url = data["xmSpeakUrl"]
-    if (!url.isNullOrBlank() && play(url)) return
+    // the AI sound; one more try after a short wait (mobile data can drop for a moment) before the phone voice
+    if (!url.isNullOrBlank()) {
+      if (play(url)) return
+      try { Thread.sleep(1500) } catch (e: InterruptedException) {}
+      if (play(url)) return
+    }
     val ready = CountDownLatch(1)
     val done = CountDownLatch(1)
     var ok = false

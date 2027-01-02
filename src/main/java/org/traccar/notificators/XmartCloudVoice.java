@@ -47,6 +47,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -431,7 +433,36 @@ public class XmartCloudVoice {
         }
     }
 
+    /** one sentence made at a time per sound file: two alerts with the same sentence wait for one AI call */
+    private final Map<String, Object> making = new ConcurrentHashMap<>();
+    /** ElevenLabs (and the others) refuse more than a few requests at once (HTTP 429): two at a time */
+    private final Semaphore slots = new Semaphore(2);
+
+    /** "too many requests at once" is not "no credit": wait a moment and try the same key again */
+    static boolean busy(String message) {
+        String m = message == null ? "" : message.toLowerCase(Locale.ROOT);
+        return m.startsWith("http 429") && (m.contains("concurrent") || m.contains("too_many") || m.contains("rate"));
+    }
+
     public String synthesize(String text, String voiceName) {
+        Settings current = getSettings();
+        boolean chosen = voiceName != null && !voiceName.isEmpty();
+        String voice = chosen ? voiceName : current.voice();
+        if (text == null || text.isBlank() || voice == null) {
+            return synthesizeNow(text, voiceName);
+        }
+        String name = nameOf(current, voice, text);
+        Object lock = making.computeIfAbsent(name, k -> new Object());
+        try {
+            synchronized (lock) {
+                return synthesizeNow(text, voiceName);
+            }
+        } finally {
+            making.remove(name, lock);
+        }
+    }
+
+    private String synthesizeNow(String text, String voiceName) {
         Settings current = getSettings();
         boolean chosenHere = voiceName != null && !voiceName.isEmpty();
         String voice = chosenHere ? voiceName : current.voice();
@@ -456,7 +487,7 @@ public class XmartCloudVoice {
         for (String key : order) {
             String id = keyId(key);
             try {
-                byte[] audio = engine.make(current.withKey(key), voiceFor(current, key, voice, chosenHere), spokenText);
+                byte[] audio = make(current.withKey(key), voiceFor(current, key, voice, chosenHere), spokenText);
                 Files.createDirectories(cache);
                 Path part = cache.resolve(name + ".part");
                 Files.write(part, audio);
@@ -472,7 +503,9 @@ public class XmartCloudVoice {
                 String message = String.valueOf(e.getMessage());
                 LOGGER.warn("Online voice failed with key {}: {}", hint(key), message);
                 keyErrors.put(id, message.substring(0, Math.min(message.length(), 200)));
-                if (outOfCredit(message)) {
+                if (busy(message)) {
+                    keyErrors.remove(id); // only busy: the next key (or the same one a moment later) works
+                } else if (outOfCredit(message)) {
                     pausedUntil.put(id, now + PAUSE_MS);
                 }
                 errors.add("key " + hint(key) + ": " + message);
@@ -484,6 +517,25 @@ public class XmartCloudVoice {
         }
         lastError = errors.isEmpty() ? null : String.join(" | ", errors);
         return null;
+    }
+
+    /** the AI call, at most two at a time; "busy" (HTTP 429 too many at once): up to 2 more tries */
+    private byte[] make(Settings settings, String voice, String text) throws IOException, InterruptedException {
+        for (int attempt = 0;; attempt++) {
+            if (!slots.tryAcquire(20, TimeUnit.SECONDS)) {
+                throw new IOException("voice service busy");
+            }
+            try {
+                return engine.make(settings, voice, text);
+            } catch (IOException e) {
+                if (attempt >= 2 || !busy(e.getMessage())) {
+                    throw e;
+                }
+            } finally {
+                slots.release();
+            }
+            Thread.sleep(1500L * (attempt + 1));
+        }
     }
 
     private static String languageOf(String voice) {

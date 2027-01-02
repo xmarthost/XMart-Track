@@ -313,6 +313,8 @@ public final class XmartVoice {
             Map.entry(Position.ALARM_LOW_BATTERY, new AlarmWords("کم بیٹری", "कम बैटरी", "low battery")),
             Map.entry(Position.ALARM_TAMPERING, new AlarmWords("چھیڑ چھاڑ", "छेड़छाड़", "tampering")),
             Map.entry(Position.ALARM_ACCIDENT, new AlarmWords("حادثے", "हादसे", "accident")),
+            Map.entry(Position.ALARM_BRAKING,
+                    new AlarmWords("اچانک سخت بریک", "अचानक सख़्त ब्रेक", "harsh braking")),
             Map.entry(Position.ALARM_FATIGUE_DRIVING,
                     new AlarmWords("ڈرائیور کی تھکاوٹ", "ड्राइवर की थकावट", "tired driver")));
 
