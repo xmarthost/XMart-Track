@@ -318,10 +318,40 @@ export default function VoiceAlerts() {
   const keys = Array.isArray(cloud.keys) ? cloud.keys : [];
   const paused = keys.filter((k) => k.paused).length;
 
+  // tapping a voice saves it at once: before, it was kept only after "Use this voice for everyone" at the end of
+  // the long list, and "Save for all accounts" left the server without a voice (= phones used their own voice)
+  const chooseCloudVoice = async (v) => {
+    setCloud((now) => ({ ...now, voice: v.name }));
+    try {
+      await apiJson('api/xmart/voice/cloud', 'PUT', {
+        provider: cloud.provider,
+        key: '',
+        region: cloud.region || '',
+        voice: v.name,
+        removeKeys: [],
+      });
+      const saved = await api('api/xmart/voice/cloud');
+      setCloud(saved);
+      keepPreloaded('voiceCloud', saved);
+      setCloudMessage(`Saved: ${voiceLabel(v.name, v.label)} now speaks every alert.`);
+      setPickCloud(false); // the card shows the chosen voice with a Change button
+    } catch (error) {
+      setCloudMessage(`Voice not saved: ${error?.message || 'try again'}`);
+    }
+  };
+
   const saveForAll = async (pushToEveryone) => {
     setBusy(true);
     setMessage('');
     try {
+      // a voice tapped in the list but not yet saved: saved together with the rest
+      const savedCloud = peek('voiceCloud');
+      if (admin && cloud.provider !== 'off' && cloud.voice && savedCloud && savedCloud.voice !== cloud.voice) {
+        await apiJson('api/xmart/voice/cloud', 'PUT', { provider: cloud.provider, key: '', region: cloud.region || '', voice: cloud.voice, removeKeys: [] });
+        const fresh = await api('api/xmart/voice/cloud');
+        setCloud(fresh);
+        keepPreloaded('voiceCloud', fresh);
+      }
       const attributes = { ...(server.attributes || {}) };
       const put = (key, value) => {
         if (value) attributes[key] = value;
@@ -484,10 +514,15 @@ export default function VoiceAlerts() {
           </View>
         ) : (
           <>
-            <Chips options={PROVIDERS} value={cloud.provider} onChange={(value) => setCloud({ ...cloud, provider: value, voice: '' })} />
+            <Chips options={PROVIDERS} value={cloud.provider} onChange={(value) => value !== cloud.provider && setCloud({ ...cloud, provider: value, voice: '' })} />
             {cloud.provider !== 'off' ? (
               <>
                 <Text style={[ui.help, { marginTop: 8 }]}>{`Key: ${WHERE[cloud.provider] || ''}`}</Text>
+                {cloud.hasKey && !cloud.voice ? (
+                  <Text style={{ color: colors.offline, fontWeight: '700', marginTop: 8 }}>
+                    No AI voice chosen: phones use their own voice. Tap a voice in the list below to use it.
+                  </Text>
+                ) : null}
                 {keys.map((k, index) => (
                   <View key={k.id} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 6 }}>
                     <MaterialIcons name={k.paused ? 'error-outline' : 'vpn-key'} size={20} color={k.paused ? '#DC2626' : colors.teal} />
@@ -551,8 +586,8 @@ export default function VoiceAlerts() {
                   <Pressable
                     key={v.name}
                     onPress={() => {
-                      setCloud({ ...cloud, voice: v.name });
                       hearCloud(v.name);
+                      chooseCloudVoice(v);
                     }}
                     style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 8 }}
                   >
